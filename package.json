@@ -1,0 +1,24 @@
+{
+  "name": "dragon-leap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dragon Leap — a browser platform game built with Phaser.",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "check": "tsc --noEmit",
+    "dev": "http-server . -c-1 -p 8080 -o",
+    "start": "http-server . -c-1 -p 8080"
+  },
+  "dependencies": {
+    "eventemitter3": "5.0.1",
+    "phaser": "4.2.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.1",
+    "http-server": "14.1.1",
+    "typescript": "4.9.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
