@@ -39,6 +39,69 @@
       height: 100%;
       touch-action: none;
     }
+    #orientation-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: none;
+      place-items: center;
+      padding: 32px;
+      background: linear-gradient(145deg, #8edcca, #d9f3c7);
+      color: #173c38;
+      text-align: center;
+    }
+    .portrait-blocked #orientation-gate {
+      display: grid;
+    }
+    .portrait-blocked #game-container {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .rotate-card {
+      max-width: 360px;
+      padding: 28px 24px;
+      border: 3px solid rgba(23, 60, 56, 0.18);
+      border-radius: 28px;
+      background: rgba(255, 255, 255, 0.86);
+      box-shadow: 0 18px 45px rgba(23, 60, 56, 0.18);
+    }
+    .rotate-phone {
+      width: 70px;
+      height: 116px;
+      margin: 0 auto 24px;
+      border: 7px solid #32675f;
+      border-radius: 14px;
+      animation: rotate-device 1.8s ease-in-out infinite;
+    }
+    .rotate-card h1 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 7vw, 38px);
+      line-height: 1.05;
+    }
+    .rotate-card p {
+      margin: 0;
+      font-size: clamp(17px, 4.5vw, 22px);
+      line-height: 1.3;
+    }
+    #build-info {
+      position: fixed;
+      right: max(10px, env(safe-area-inset-right));
+      bottom: max(8px, env(safe-area-inset-bottom));
+      z-index: 1100;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.45);
+      color: rgba(255, 255, 255, 0.9);
+      font: 12px/1.2 Arial, sans-serif;
+      pointer-events: none;
+    }
+    @keyframes rotate-device {
+      0%, 28% { transform: rotate(0deg); }
+      60%, 100% { transform: rotate(90deg); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .rotate-phone { animation: none; transform: rotate(90deg); }
+    }
   </style>
   <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/phaser@4.2.1/dist/phaser.min.js" crossorigin="anonymous"></script>
@@ -46,6 +109,14 @@
 <body>
   <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-family:'Tovari Sans',sans-serif;">Adventures are loading... Приключения загружаются Прыг-Дракоша Эпизод 1: Тёмный лес 1234567890 ABC</div>
   <div id="game-container"></div>
-  <script src="dist/bundle.js"></script>
+  <div id="orientation-gate" role="status" aria-live="polite">
+    <div class="rotate-card">
+      <div class="rotate-phone" aria-hidden="true"></div>
+      <h1>Поверните устройство</h1>
+      <p>Игра работает только в горизонтальной ориентации.<br>Rotate your device to landscape.</p>
+    </div>
+  </div>
+  <div id="build-info" aria-label="Номер сборки">Build 2</div>
+  <script src="dist/bundle.js?v=2"></script>
 </body>
 </html>

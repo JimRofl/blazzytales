@@ -6665,8 +6665,10 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     width: window.innerWidth,
     height: window.innerHeight,
     backgroundColor: "#a6e3d3",
-    pixelArt: true,
-    roundPixels: true,
+    antialias: true,
+    antialiasGL: true,
+    pixelArt: false,
+    roundPixels: false,
     scale: {
       mode: import_phaser4.default.Scale.RESIZE,
       autoCenter: import_phaser4.default.Scale.CENTER_BOTH
@@ -6683,8 +6685,45 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     },
     scene: [BootScene, GameScene, HudScene]
   };
-  var phaserGame = new import_phaser4.default.Game(config);
-  window.__phaserGame = phaserGame;
+  var phaserGame = null;
+  var orientationGate = document.getElementById("orientation-gate");
+  var gameContainer = document.getElementById("game-container");
+  var buildInfo = document.getElementById("build-info");
+  if (buildInfo) {
+    buildInfo.textContent = `Build ${"2"}`;
+  }
+  var isLandscape = () => window.innerWidth >= window.innerHeight;
+  var startGame = () => {
+    const game = new import_phaser4.default.Game({
+      ...config,
+      width: window.innerWidth,
+      height: window.innerHeight
+    });
+    window.__phaserGame = game;
+    console.info(`[Blazzy Tales] Build ${"2"}`);
+    return game;
+  };
+  var applyOrientation = () => {
+    const landscape = isLandscape();
+    document.body.classList.toggle("portrait-blocked", !landscape);
+    orientationGate?.setAttribute("aria-hidden", String(landscape));
+    gameContainer?.setAttribute("aria-hidden", String(!landscape));
+    if (!landscape) {
+      phaserGame?.loop.sleep();
+      phaserGame?.sound.pauseAll();
+      return;
+    }
+    if (!phaserGame) {
+      phaserGame = startGame();
+      return;
+    }
+    phaserGame.scale.resize(window.innerWidth, window.innerHeight);
+    phaserGame.loop.wake();
+    phaserGame.sound.resumeAll();
+  };
+  window.addEventListener("orientationchange", applyOrientation);
+  window.addEventListener("resize", applyOrientation);
+  applyOrientation();
   window.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
   });

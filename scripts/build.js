@@ -1,4 +1,5 @@
 const esbuild = require('esbuild');
+const packageJson = require('../package.json');
 
 const phaserGlobalPlugin = {
   name: 'phaser-global',
@@ -23,6 +24,9 @@ esbuild
     format: 'iife',
     platform: 'browser',
     target: ['es2020'],
+    define: {
+      __BUILD_NUMBER__: JSON.stringify(String(packageJson.buildNumber)),
+    },
     plugins: [phaserGlobalPlugin],
     logLevel: 'info',
   })
