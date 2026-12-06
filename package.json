@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Dragon Leap — a browser platform game built with Phaser.",
+  "homepage": "https://jimrofl.github.io/blazzytales/",
   "scripts": {
     "build": "node scripts/build.js",
     "check": "tsc --noEmit",

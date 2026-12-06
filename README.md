@@ -2,6 +2,10 @@
 
 Dragon Leap is a browser platform game about a young dragon exploring the Dark Forest. The game includes keyboard and touch controls, multiple levels, enemies, checkpoints, collectibles, audio, and local save progress.
 
+## Play online
+
+**[Launch Blazzy Tales](https://jimrofl.github.io/blazzytales/)**
+
 ## Play locally
 
 Requirements: Node.js 18 or newer.
