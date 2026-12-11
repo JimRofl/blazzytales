@@ -1,11 +1,20 @@
 import Phaser from 'phaser';
 import { AudioManager } from '../audio';
+import { getLogicalSize, getRenderDpr } from '../display';
 import { gameBus } from '../events';
-import { countStarMaskBits, getLevelName, getTranslations, type Translations } from '../i18n';
+import { countStarMaskBits, EPISODE_COUNT, getLevelName, getTranslations, type Translations } from '../i18n';
 import { LEVELS, type LevelDef, type PointDef } from '../levels';
-import { DEFAULT_SAVE, persistSaveData, registerAutoSave, setTouchControls } from '../platform';
+import {
+  createDefaultEpisodeProgress,
+  createDefaultEpisodes,
+  DEFAULT_SAVE,
+  isEpisodeCompleted,
+  persistSaveData,
+  registerAutoSave,
+  setTouchControls,
+} from '../platform';
 import { resetTouchInput, touchInputState } from '../touchInput';
-import type { FlameStats, HudState, SaveData, ScreenState } from '../types';
+import type { EpisodeProgress, FlameStats, HudState, SaveData, ScreenState } from '../types';
 
 const GRAVITY_Y = 1280;
 const MOVE_SPEED = 248;
@@ -24,6 +33,13 @@ const DOOR_GROUND_SINK = 6;
 const DOOR_LEFT_HINGE_OFFSET = (58 - 128) * DOOR_SCALE;
 const DOOR_RIGHT_HINGE_OFFSET = (198 - 128) * DOOR_SCALE;
 const DOOR_LOCK_Y_OFFSET = (256 - 159.5) * DOOR_SCALE;
+const CHECKPOINT_POLE_SCALE = 0.62;
+const CHECKPOINT_GROUND_SINK = 5;
+const CHECKPOINT_FLAG_SCALE = 0.165;
+const CHECKPOINT_FLAG_STRIPS = 20;
+const CHECKPOINT_FLAG_ATTACH_X = 1.2;
+const CHECKPOINT_FLAG_TOP_OFFSET = 68.5;
+const CHECKPOINT_FLAG_LOW_OFFSET = 30.5;
 const BAT_SCALE = 0.145;
 const BAT_ANIM_SCALE = BAT_SCALE * 1.146;
 const BOSS_SCALE = 0.245;
@@ -40,14 +56,48 @@ const DEFAULT_FLAME_STATS: FlameStats = {
   speed: 145, // 50% of previous 290 px/s speed
   damage: 1,
 };
-const FLAME_BONUS_POINTS = 150;
 const HEDGEHOG_MAX_HP = 1;
 const BAT_MAX_HP = 2;
 const ENEMY_HP_BAR_W = 34;
 const ENEMY_HP_BAR_H = 4;
 const HEART_DROP_CHANCE = 0.25;
-const HEART_DROP_LIFETIME = 10.0;
-const HEART_DROP_BLINK_START = 8.0;
+const COIN_DROP_CHANCE = 0.25;
+const HEDGEHOG_COIN_VALUE = 1;
+const BAT_COIN_VALUE = 3;
+const DROP_LIFETIME = 10.0;
+const DROP_BLINK_START = 8.0;
+
+interface FlameTrailNode {
+  sprite: Phaser.GameObjects.Image;
+  x: number;
+  y: number;
+  phase: number;
+}
+
+interface ActiveFlame {
+  sprite: Phaser.Physics.Arcade.Sprite;
+  aura: Phaser.GameObjects.Image;
+  core: Phaser.GameObjects.Image;
+  trail: FlameTrailNode[];
+  dir: 1 | -1;
+  spawnX: number;
+  spawnY: number;
+  maxRange: number;
+  speed: number;
+  damage: number;
+  powerScale: number;
+  speedFactor: number;
+  baseScaleX: number;
+  baseScaleY: number;
+  age: number;
+  seed: number;
+  emberTimer: number;
+  smokeTimer: number;
+  dissipating: boolean;
+  dissipateTimer: number;
+  dissipateDuration: number;
+  vx: number;
+}
 
 interface MovingPlatformRuntime {
   sprite: Phaser.Physics.Arcade.Image;
@@ -103,6 +153,13 @@ interface HeartDropRuntime {
   maxAge: number;
 }
 
+interface CoinDropRuntime {
+  sprite: Phaser.Physics.Arcade.Image;
+  value: number;
+  age: number;
+  maxAge: number;
+}
+
 type BossState =
   | 'idle'
   | 'telegraph'
@@ -140,10 +197,19 @@ interface BossRuntime {
 interface CheckpointRuntime {
   x: number;
   y: number;
+  baseY: number;
+  flagLowY: number;
+  flagTopY: number;
   pole: Phaser.GameObjects.Image;
-  flag: Phaser.GameObjects.Image;
+  glow: Phaser.GameObjects.Image;
+  flagStrips: Phaser.GameObjects.Image[];
   zone: Phaser.GameObjects.Zone;
   activated: boolean;
+  raiseProgress: number;
+  unfurlProgress: number;
+  wavePhase: number;
+  gustBoost: number;
+  hoistSparkleTimer: number;
 }
 
 interface RockDropperRuntime {
@@ -170,16 +236,17 @@ export class GameScene extends Phaser.Scene {
     completedLevels: [],
     levelStars: {},
     levelStarMasks: {},
+    currentEpisode: 0,
+    episodes: createDefaultEpisodes(),
   };
   private audio!: AudioManager;
   private unsubscribeAutoSave?: () => void;
 
   // State
   private screen: ScreenState = 'title';
+  private episodeIndex = 0;
   private levelIndex = 0;
   private levelBuildId = 0;
-  private score = 0;
-  private levelStartScore = 0;
   private lives = DEFAULT_MAX_LIVES;
   private maxLives = DEFAULT_MAX_LIVES;
   private flameStats: FlameStats = { ...DEFAULT_FLAME_STATS };
@@ -191,7 +258,6 @@ export class GameScene extends Phaser.Scene {
   private celebrating = false;
   private invulnTimer = 0;
   private respawnTimer = 0;
-  private levelBonus = 0;
   private baseZoom = 1.65;
   private zoomPulseActive = false;
   private activeCheckpoint: PointDef | null = null;
@@ -213,15 +279,20 @@ export class GameScene extends Phaser.Scene {
   private lastFlamePressed = false;
   private lastPausePressed = false;
   private flameCooldown = 0;
+  private flameInputSuppressTimer = 0;
   private flameAnimTimer = 0;
+  private flameAnimDuration = 0.34;
   private pendingFlameShot = false;
   private pendingFlameDelay = 0;
   private flameMouthEmberTimer = 0;
+  private flameMouthGlow?: Phaser.GameObjects.Image;
   private airborneAnimGrace = 0;
   private animTime = 0;
   private idleBlinkTimer = 2.6;
   private idleBlinkActive = 0;
   private runStepDustTimer = 0;
+  private runStepSoundTimer = 0;
+  private runStepAlt = false;
   private landAnimTimer = 0;
   private runStopping = false;
 
@@ -264,8 +335,11 @@ export class GameScene extends Phaser.Scene {
   private rockGroup?: Phaser.Physics.Arcade.Group;
   private starGroup?: Phaser.Physics.Arcade.Group;
   private flameGroup?: Phaser.Physics.Arcade.Group;
+  private activeFlames: ActiveFlame[] = [];
   private heartDropGroup?: Phaser.Physics.Arcade.Group;
   private heartDrops: HeartDropRuntime[] = [];
+  private coinDropGroup?: Phaser.Physics.Arcade.Group;
+  private coinDrops: CoinDropRuntime[] = [];
   private keySprite?: Phaser.Physics.Arcade.Sprite;
   private doorSprite?: Phaser.Physics.Arcade.Sprite;
   private doorGlow?: Phaser.GameObjects.Image;
@@ -289,6 +363,28 @@ export class GameScene extends Phaser.Scene {
     return getTranslations(this.saveData.language);
   }
 
+  private getEpisodeProgress(epIdx = this.episodeIndex): EpisodeProgress {
+    const clamped = Phaser.Math.Clamp(epIdx, 0, EPISODE_COUNT - 1);
+    const key = String(clamped + 1);
+    if (!this.saveData.episodes) {
+      this.saveData.episodes = createDefaultEpisodes();
+    }
+    if (!this.saveData.episodes[key]) {
+      this.saveData.episodes[key] = createDefaultEpisodeProgress(clamped === 0 ? 1 : 0);
+    }
+    return this.saveData.episodes[key];
+  }
+
+  private syncLegacySaveFields(): void {
+    const ep1 = this.getEpisodeProgress(0);
+    this.saveData.unlockedLevel = ep1.unlockedLevel;
+    this.saveData.bestLevel = Math.max(this.saveData.bestLevel, ep1.unlockedLevel);
+    this.saveData.completedLevels = [...ep1.completedLevels];
+    this.saveData.levelStars = { ...ep1.levelStars };
+    this.saveData.levelStarMasks = { ...ep1.levelStarMasks };
+    this.saveData.currentEpisode = this.episodeIndex;
+  }
+
   private syncDocumentLanguage(): void {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = this.saveData.language;
@@ -298,20 +394,43 @@ export class GameScene extends Phaser.Scene {
 
   public init(data?: { save?: SaveData }): void {
     if (data?.save) {
+      const episodes: Record<string, EpisodeProgress> = createDefaultEpisodes();
+      if (data.save.episodes && typeof data.save.episodes === 'object') {
+        for (let ep = 1; ep <= EPISODE_COUNT; ep++) {
+          const k = String(ep);
+          const rawEp = data.save.episodes[k];
+          if (rawEp) {
+            episodes[k] = {
+              unlockedLevel: rawEp.unlockedLevel ?? (ep === 1 ? 1 : 0),
+              completedLevels: [...(rawEp.completedLevels ?? [])],
+              levelStars: { ...(rawEp.levelStars ?? {}) },
+              levelStarMasks: { ...(rawEp.levelStarMasks ?? {}) },
+            };
+          }
+        }
+      } else {
+        episodes['1'] = {
+          unlockedLevel: data.save.unlockedLevel ?? 1,
+          completedLevels: [...(data.save.completedLevels ?? [])],
+          levelStars: { ...(data.save.levelStars ?? {}) },
+          levelStarMasks: { ...(data.save.levelStarMasks ?? {}) },
+        };
+      }
       this.saveData = {
         ...DEFAULT_SAVE,
         ...data.save,
-        completedLevels: [...(data.save.completedLevels ?? [])],
-        levelStars: { ...(data.save.levelStars ?? {}) },
-        levelStarMasks: { ...(data.save.levelStarMasks ?? {}) },
+        completedLevels: [...episodes['1'].completedLevels],
+        levelStars: { ...episodes['1'].levelStars },
+        levelStarMasks: { ...episodes['1'].levelStarMasks },
+        currentEpisode: Phaser.Math.Clamp(data.save.currentEpisode ?? 0, 0, EPISODE_COUNT - 1),
+        episodes,
         language: data.save.language === 'ru' ? 'ru' : 'en',
       };
     }
     this.syncDocumentLanguage();
     this.screen = 'title';
+    this.episodeIndex = Phaser.Math.Clamp(this.saveData.currentEpisode ?? 0, 0, EPISODE_COUNT - 1);
     this.levelIndex = 0;
-    this.score = 0;
-    this.levelStartScore = 0;
     this.maxLives = DEFAULT_MAX_LIVES;
     this.lives = this.maxLives;
     this.flameStats = { ...DEFAULT_FLAME_STATS };
@@ -340,14 +459,18 @@ export class GameScene extends Phaser.Scene {
     this.lastPausePressed = false;
     this.flameCooldown = 0;
     this.flameAnimTimer = 0;
+    this.flameAnimDuration = 0.34;
     this.pendingFlameShot = false;
     this.pendingFlameDelay = 0;
     this.flameMouthEmberTimer = 0;
+    this.flameMouthGlow = undefined;
     this.airborneAnimGrace = 0;
     this.animTime = 0;
     this.idleBlinkTimer = 2.6;
     this.idleBlinkActive = 0;
     this.runStepDustTimer = 0;
+    this.runStepSoundTimer = 0;
+    this.runStepAlt = false;
     this.landAnimTimer = 0;
     this.runStopping = false;
 
@@ -366,8 +489,11 @@ export class GameScene extends Phaser.Scene {
     this.rockGroup = undefined;
     this.starGroup = undefined;
     this.flameGroup = undefined;
+    this.activeFlames = [];
     this.heartDropGroup = undefined;
     this.heartDrops = [];
+    this.coinDropGroup = undefined;
+    this.coinDrops = [];
     this.keySprite = undefined;
     this.doorSprite = undefined;
     this.doorGlow = undefined;
@@ -408,7 +534,7 @@ export class GameScene extends Phaser.Scene {
       lifespan: 4200,
       speedY: { min: -18, max: -6 },
       speedX: { min: -12, max: 12 },
-      scale: { start: 0.45, end: 0.05 },
+      scale: { start: 0.24, end: 0.03 },
       alpha: { start: 0.45, end: 0 },
       frequency: 160,
       quantity: 1,
@@ -463,8 +589,12 @@ export class GameScene extends Phaser.Scene {
     this.rockGroup = undefined;
     this.starGroup = undefined;
     this.flameGroup = undefined;
+    this.activeFlames = [];
+    this.flameMouthGlow = undefined;
     this.heartDropGroup = undefined;
     this.heartDrops = [];
+    this.coinDropGroup = undefined;
+    this.coinDrops = [];
     this.keySprite = undefined;
     this.doorSprite = undefined;
     this.doorGlow = undefined;
@@ -539,9 +669,10 @@ export class GameScene extends Phaser.Scene {
 
   private layoutParallax(): void {
     const cam = this.cameras.main;
+    const { width: vw, height: vh } = getLogicalSize(this);
     const zoom = Math.max(0.5, this.baseZoom);
-    const visW = this.scale.width / zoom;
-    const visH = this.scale.height / zoom;
+    const visW = vw / zoom;
+    const visH = vh / zoom;
 
     if (this.bgOverlay) {
       this.bgOverlay.setPosition(cam.width * 0.5, cam.height * 0.5);
@@ -604,6 +735,16 @@ export class GameScene extends Phaser.Scene {
         this.handleMenuConfirm();
       }
     });
+    kb.on('keydown-LEFT', () => {
+      if (this.screen === 'selector') {
+        this.onUiChangeEpisode(-1);
+      }
+    });
+    kb.on('keydown-RIGHT', () => {
+      if (this.screen === 'selector') {
+        this.onUiChangeEpisode(1);
+      }
+    });
   }
 
   private onUiStart = (): void => {
@@ -624,6 +765,12 @@ export class GameScene extends Phaser.Scene {
     this.openSettings();
   };
 
+  private onUiOpenStories = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.55);
+    this.openStories();
+  };
+
   private onUiResetProgress = (): void => {
     this.audio.unlockAndStartBgm();
     this.audio.playSfx('sfx_click', 0.55);
@@ -634,6 +781,18 @@ export class GameScene extends Phaser.Scene {
     this.audio.unlockAndStartBgm();
     this.audio.playSfx('sfx_click', 0.55);
     this.unlockAllLevels();
+  };
+
+  private onUiCompleteAllLevels = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.55);
+    this.completeAllLevels();
+  };
+
+  private onUiUnlockAllOrbs = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.55);
+    this.unlockAllOrbs();
   };
 
   private onUiToggleLanguage = (): void => {
@@ -655,12 +814,34 @@ export class GameScene extends Phaser.Scene {
   };
 
   private onUiSelectLevel = (levelIndex: number): void => {
-    if (levelIndex + 1 > this.saveData.unlockedLevel) {
+    const epProg = this.getEpisodeProgress();
+    if (levelIndex + 1 > epProg.unlockedLevel) {
       return;
     }
     this.audio.unlockAndStartBgm();
     this.audio.playSfx('sfx_click', 0.55);
     this.selectLevel(levelIndex);
+  };
+
+  private onUiSelectEpisode = (episodeIndex: number): void => {
+    const next = Phaser.Math.Clamp(Math.floor(episodeIndex), 0, EPISODE_COUNT - 1);
+    if (next === this.episodeIndex) return;
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.5);
+    this.episodeIndex = next;
+    this.saveData.currentEpisode = next;
+    persistSaveData(this.saveData);
+    this.emitHudState();
+  };
+
+  private onUiChangeEpisode = (delta: number): void => {
+    const next = ((this.episodeIndex + delta) % EPISODE_COUNT + EPISODE_COUNT) % EPISODE_COUNT;
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.5);
+    this.episodeIndex = next;
+    this.saveData.currentEpisode = next;
+    persistSaveData(this.saveData);
+    this.emitHudState();
   };
 
   private onUiNextLevel = (): void => {
@@ -701,9 +882,67 @@ export class GameScene extends Phaser.Scene {
   };
 
   private onUiFireFlame = (): void => {
-    if (this.screen === 'playing' && !this.celebrating && this.respawnTimer <= 0 && this.flameCooldown <= 0) {
+    if (
+      this.screen === 'playing' &&
+      !this.celebrating &&
+      this.respawnTimer <= 0 &&
+      this.flameCooldown <= 0 &&
+      this.flameInputSuppressTimer <= 0
+    ) {
       this.audio?.unlockAndStartBgm();
       this.fireFlame();
+    }
+  };
+
+  private onUiCheatDelta = (kind: 'heart' | 'star' | 'coin', delta: number): void => {
+    if (this.screen !== 'playing' || this.celebrating) return;
+    this.audio?.unlockAndStartBgm();
+
+    let changed = false;
+    if (kind === 'heart') {
+      const next = Phaser.Math.Clamp(this.lives + delta, 0, 99);
+      if (next !== this.lives) {
+        this.lives = next;
+        changed = true;
+      }
+    } else if (kind === 'star') {
+      const maxStars = Math.max(3, this.starsTotal || 3);
+      const next = Phaser.Math.Clamp(this.starsCollected + delta, 0, maxStars);
+      if (next !== this.starsCollected) {
+        this.starsCollected = next;
+        const mask = next > 0 ? (1 << Math.min(next, 3)) - 1 : 0;
+        this.runStarMask = mask;
+        const levelNum = this.levelIndex + 1;
+        const key = String(levelNum);
+        const epProg = this.getEpisodeProgress();
+        epProg.levelStars = {
+          ...epProg.levelStars,
+          [key]: next,
+        };
+        epProg.levelStarMasks = {
+          ...epProg.levelStarMasks,
+          [key]: mask,
+        };
+        this.syncLegacySaveFields();
+        persistSaveData(this.saveData);
+        changed = true;
+      }
+    } else if (kind === 'coin') {
+      const next = Math.max(0, this.saveData.coins + delta);
+      if (next !== this.saveData.coins) {
+        this.saveData.coins = next;
+        persistSaveData(this.saveData);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      if (delta > 0) {
+        this.audio?.playSfx('sfx_gem', 0.42, 1.22);
+      } else {
+        this.audio?.playSfx('sfx_click', 0.36, 0.85);
+      }
+      this.emitHudState();
     }
   };
 
@@ -711,9 +950,12 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:start', this.onUiStart);
     gameBus.on('ui:open-selector', this.onUiOpenSelector);
     gameBus.on('ui:open-settings', this.onUiOpenSettings);
+    gameBus.on('ui:open-stories', this.onUiOpenStories);
     gameBus.on('ui:back-to-title', this.onUiBackToTitle);
     gameBus.on('ui:exit-to-selector', this.onUiExitToSelector);
     gameBus.on('ui:select-level', this.onUiSelectLevel);
+    gameBus.on('ui:select-episode', this.onUiSelectEpisode);
+    gameBus.on('ui:change-episode', this.onUiChangeEpisode);
     gameBus.on('ui:next-level', this.onUiNextLevel);
     gameBus.on('ui:restart-game', this.onUiRestartGame);
     gameBus.on('ui:resume', this.onUiResume);
@@ -721,18 +963,24 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:toggle-mute', this.onUiToggleMute);
     gameBus.on('ui:reset-progress', this.onUiResetProgress);
     gameBus.on('ui:unlock-all-levels', this.onUiUnlockAllLevels);
+    gameBus.on('ui:complete-all-levels', this.onUiCompleteAllLevels);
+    gameBus.on('ui:unlock-all-orbs', this.onUiUnlockAllOrbs);
     gameBus.on('ui:toggle-language', this.onUiToggleLanguage);
     gameBus.on('ui:unlock-audio', this.onUiUnlockAudio);
     gameBus.on('ui:fire-flame', this.onUiFireFlame);
+    gameBus.on('ui:cheat-delta', this.onUiCheatDelta);
   }
 
   private unbindUiEvents(): void {
     gameBus.off('ui:start', this.onUiStart);
     gameBus.off('ui:open-selector', this.onUiOpenSelector);
     gameBus.off('ui:open-settings', this.onUiOpenSettings);
+    gameBus.off('ui:open-stories', this.onUiOpenStories);
     gameBus.off('ui:back-to-title', this.onUiBackToTitle);
     gameBus.off('ui:exit-to-selector', this.onUiExitToSelector);
     gameBus.off('ui:select-level', this.onUiSelectLevel);
+    gameBus.off('ui:select-episode', this.onUiSelectEpisode);
+    gameBus.off('ui:change-episode', this.onUiChangeEpisode);
     gameBus.off('ui:next-level', this.onUiNextLevel);
     gameBus.off('ui:restart-game', this.onUiRestartGame);
     gameBus.off('ui:resume', this.onUiResume);
@@ -740,9 +988,12 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:toggle-mute', this.onUiToggleMute);
     gameBus.off('ui:reset-progress', this.onUiResetProgress);
     gameBus.off('ui:unlock-all-levels', this.onUiUnlockAllLevels);
+    gameBus.off('ui:complete-all-levels', this.onUiCompleteAllLevels);
+    gameBus.off('ui:unlock-all-orbs', this.onUiUnlockAllOrbs);
     gameBus.off('ui:toggle-language', this.onUiToggleLanguage);
     gameBus.off('ui:unlock-audio', this.onUiUnlockAudio);
     gameBus.off('ui:fire-flame', this.onUiFireFlame);
+    gameBus.off('ui:cheat-delta', this.onUiCheatDelta);
   }
 
   private handleMenuConfirm(): void {
@@ -750,7 +1001,13 @@ export class GameScene extends Phaser.Scene {
       this.onUiOpenSelector();
     } else if (this.screen === 'level_clear') {
       this.onUiNextLevel();
-    } else if (this.screen === 'gameover' || this.screen === 'victory') {
+    } else if (this.screen === 'victory') {
+      if (this.episodeIndex + 1 < EPISODE_COUNT) {
+        this.onUiNextLevel();
+      } else {
+        this.onUiRestartGame();
+      }
+    } else if (this.screen === 'gameover') {
       this.onUiRestartGame();
     } else if (this.screen === 'paused') {
       this.onUiResume();
@@ -759,7 +1016,12 @@ export class GameScene extends Phaser.Scene {
 
   private syncBgmForScreen(): void {
     if (!this.audio) return;
-    if (this.screen === 'title' || this.screen === 'selector' || this.screen === 'settings') {
+    if (
+      this.screen === 'title' ||
+      this.screen === 'selector' ||
+      this.screen === 'settings' ||
+      this.screen === 'stories'
+    ) {
       this.audio.setBgmTrack('bgm_menu', 0.34);
       return;
     }
@@ -772,11 +1034,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   private setScreen(next: ScreenState): void {
+    const prev = this.screen;
     this.screen = next;
     if (this.startHintText?.active) {
       this.startHintText.setVisible(next === 'playing');
     }
     if (next === 'playing') {
+      if (prev !== 'playing') {
+        resetTouchInput();
+        this.lastFlamePressed = true;
+        this.lastJumpPressed = true;
+        this.flameInputSuppressTimer = Math.max(this.flameInputSuppressTimer, 0.26);
+      }
       this.physics.world.resume();
       setTouchControls('playing');
     } else {
@@ -813,17 +1082,37 @@ export class GameScene extends Phaser.Scene {
     this.setScreen('settings');
   }
 
+  private openStories(): void {
+    this.setScreen('stories');
+  }
+
+  private getTotalCollectedStars(): number {
+    let total = 0;
+    const episodes = this.saveData.episodes ?? {};
+    for (const epProg of Object.values(episodes)) {
+      if (!epProg || !epProg.levelStars) continue;
+      for (const count of Object.values(epProg.levelStars)) {
+        if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+          total += Math.min(3, Math.floor(count));
+        }
+      }
+    }
+    return total;
+  }
+
   private resetProgress(): void {
+    this.episodeIndex = 0;
     this.saveData = {
       ...DEFAULT_SAVE,
       completedLevels: [],
       levelStars: {},
       levelStarMasks: {},
+      currentEpisode: 0,
+      episodes: createDefaultEpisodes(),
+      orbsUnlockedCheat: false,
       muted: this.saveData.muted,
       language: this.saveData.language,
     };
-    this.score = 0;
-    this.levelStartScore = 0;
     this.starsCollected = 0;
     this.runStarMask = 0;
     persistSaveData(this.saveData);
@@ -832,11 +1121,41 @@ export class GameScene extends Phaser.Scene {
   }
 
   private unlockAllLevels(): void {
-    this.saveData.unlockedLevel = LEVELS.length;
+    for (let ep = 0; ep < EPISODE_COUNT; ep++) {
+      const epProg = this.getEpisodeProgress(ep);
+      epProg.unlockedLevel = LEVELS.length;
+    }
+    this.syncLegacySaveFields();
     this.saveData.bestLevel = LEVELS.length;
     persistSaveData(this.saveData);
     this.emitHudState();
     gameBus.emit('hud:toast', this.t.toastAllUnlocked, '#a8ffbe');
+  }
+
+  private completeAllLevels(): void {
+    const allLevelIds = LEVELS.map((lvl) => lvl.id);
+    for (let ep = 0; ep < EPISODE_COUNT; ep++) {
+      const epProg = this.getEpisodeProgress(ep);
+      epProg.unlockedLevel = LEVELS.length;
+      epProg.completedLevels = [...allLevelIds];
+      for (const lvlId of allLevelIds) {
+        const key = String(lvlId);
+        epProg.levelStars[key] = 3;
+        epProg.levelStarMasks[key] = 0b111;
+      }
+    }
+    this.syncLegacySaveFields();
+    this.saveData.bestLevel = LEVELS.length;
+    persistSaveData(this.saveData);
+    this.emitHudState();
+    gameBus.emit('hud:toast', this.t.toastAllCompleted, '#ffe885');
+  }
+
+  private unlockAllOrbs(): void {
+    this.saveData.orbsUnlockedCheat = true;
+    persistSaveData(this.saveData);
+    this.emitHudState();
+    gameBus.emit('hud:toast', this.t.toastAllOrbsUnlocked, '#ffe885');
   }
 
   private toggleLanguage(): void {
@@ -852,9 +1171,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private exitToSelector(): void {
-    // Discard current level run state (previously persisted stars stay saved) and return to selector
-    this.score = 0;
-    this.levelStartScore = 0;
+    // Discard current level run state (persisted stars & coins stay saved) and return to selector
     this.lives = this.maxLives;
     this.hasKey = false;
     this.starsCollected = 0;
@@ -872,61 +1189,76 @@ export class GameScene extends Phaser.Scene {
 
   private selectLevel(idx: number): void {
     const clamped = Phaser.Math.Clamp(idx, 0, LEVELS.length - 1);
-    this.score = 0;
-    this.levelStartScore = 0;
     this.lives = this.maxLives;
     this.enemiesDefeated = 0;
     this.levelIndex = clamped;
     this.buildLevel(clamped);
     this.setScreen('playing');
+    gameBus.emit('hud:level-intro', LEVELS[this.levelIndex].id, this.episodeIndex + 1);
   }
 
   private restartCurrentLevel(): void {
-    this.score = this.levelStartScore;
     this.lives = this.maxLives;
     this.buildLevel(this.levelIndex);
     this.setScreen('playing');
+    gameBus.emit('hud:level-intro', LEVELS[this.levelIndex].id, this.episodeIndex + 1);
   }
 
   private completeCurrentLevel(): void {
     const levelNum = this.levelIndex + 1;
-    if (!this.saveData.completedLevels.includes(levelNum)) {
-      this.saveData.completedLevels = [...this.saveData.completedLevels, levelNum].sort((a, b) => a - b);
+    const epProg = this.getEpisodeProgress();
+    if (!epProg.completedLevels.includes(levelNum)) {
+      epProg.completedLevels = [...epProg.completedLevels, levelNum].sort((a, b) => a - b);
     }
     const key = String(levelNum);
-    const prevMask = this.saveData.levelStarMasks[key] ?? 0;
+    const prevMask = epProg.levelStarMasks[key] ?? 0;
     const mergedMask = (prevMask | this.runStarMask) & 0b111;
     this.runStarMask = mergedMask;
     this.starsCollected = countStarMaskBits(mergedMask);
-    this.saveData.levelStarMasks = {
-      ...this.saveData.levelStarMasks,
+    epProg.levelStarMasks = {
+      ...epProg.levelStarMasks,
       [key]: mergedMask,
     };
-    this.saveData.levelStars = {
-      ...this.saveData.levelStars,
+    epProg.levelStars = {
+      ...epProg.levelStars,
       [key]: this.starsCollected,
     };
     if (levelNum < LEVELS.length) {
-      this.saveData.unlockedLevel = Math.max(this.saveData.unlockedLevel, levelNum + 1);
-      this.saveData.bestLevel = Math.max(this.saveData.bestLevel, levelNum + 1);
+      epProg.unlockedLevel = Math.max(epProg.unlockedLevel, levelNum + 1);
     }
+    if ((isEpisodeCompleted(epProg) || levelNum >= LEVELS.length) && this.episodeIndex + 1 < EPISODE_COUNT) {
+      const nextEpProg = this.getEpisodeProgress(this.episodeIndex + 1);
+      nextEpProg.unlockedLevel = Math.max(nextEpProg.unlockedLevel, 1);
+    }
+    this.syncLegacySaveFields();
     persistSaveData(this.saveData);
   }
 
   private advanceToNextLevel(): void {
     const nextIdx = this.levelIndex + 1;
     if (nextIdx >= LEVELS.length) {
+      if (this.episodeIndex + 1 < EPISODE_COUNT) {
+        this.episodeIndex += 1;
+        this.saveData.currentEpisode = this.episodeIndex;
+        const nextEpProg = this.getEpisodeProgress(this.episodeIndex);
+        nextEpProg.unlockedLevel = Math.max(nextEpProg.unlockedLevel, 1);
+        this.syncLegacySaveFields();
+        persistSaveData(this.saveData);
+        this.selectLevel(0);
+        return;
+      }
       this.setScreen('victory');
       return;
     }
     this.levelIndex = nextIdx;
-    this.levelStartScore = this.score;
     this.lives = this.maxLives;
-    this.saveData.unlockedLevel = Math.max(this.saveData.unlockedLevel, this.levelIndex + 1);
-    this.saveData.bestLevel = Math.max(this.saveData.bestLevel, this.levelIndex + 1);
+    const epProg = this.getEpisodeProgress();
+    epProg.unlockedLevel = Math.max(epProg.unlockedLevel, this.levelIndex + 1);
+    this.syncLegacySaveFields();
     persistSaveData(this.saveData);
     this.buildLevel(this.levelIndex);
     this.setScreen('playing');
+    gameBus.emit('hud:level-intro', LEVELS[this.levelIndex].id, this.episodeIndex + 1);
   }
 
   private clearLevelObjects(): void {
@@ -937,6 +1269,7 @@ export class GameScene extends Phaser.Scene {
     this.checkpoints = [];
     this.rockDroppers = [];
     this.heartDrops = [];
+    this.coinDrops = [];
     this.startPlatformImgs = [];
     this.startPlatformCollider = undefined;
     this.startPlatformBounds = undefined;
@@ -959,8 +1292,12 @@ export class GameScene extends Phaser.Scene {
     if (this.platformGroup?.children) this.platformGroup.clear(true, true);
     if (this.rockGroup?.children) this.rockGroup.clear(true, true);
     if (this.starGroup?.children) this.starGroup.clear(true, true);
+    this.clearAllActiveFlames();
+    if (this.flameMouthGlow?.active) this.flameMouthGlow.destroy();
+    this.flameMouthGlow = undefined;
     if (this.flameGroup?.children) this.flameGroup.clear(true, true);
     if (this.heartDropGroup?.children) this.heartDropGroup.clear(true, true);
+    if (this.coinDropGroup?.children) this.coinDropGroup.clear(true, true);
     if (this.levelGroup?.children) this.levelGroup.clear(true, true);
   }
 
@@ -970,7 +1307,8 @@ export class GameScene extends Phaser.Scene {
     const level: LevelDef = LEVELS[idx] ?? LEVELS[0];
 
     this.hasKey = false;
-    const savedStarMask = (this.saveData.levelStarMasks[String(level.id)] ?? 0) & 0b111;
+    const epProg = this.getEpisodeProgress();
+    const savedStarMask = (epProg.levelStarMasks[String(level.id)] ?? 0) & 0b111;
     this.runStarMask = savedStarMask;
     this.starsCollected = countStarMaskBits(savedStarMask);
     this.starsTotal = level.stars.length;
@@ -982,6 +1320,10 @@ export class GameScene extends Phaser.Scene {
     this.jumpBufferTimer = 0;
     this.zoomPulseActive = false;
     this.flameCooldown = 0;
+    this.flameInputSuppressTimer = 0.26;
+    this.lastFlamePressed = true;
+    this.lastJumpPressed = true;
+    resetTouchInput();
     this.flameAnimTimer = 0;
     this.pendingFlameShot = false;
     this.pendingFlameDelay = 0;
@@ -990,6 +1332,8 @@ export class GameScene extends Phaser.Scene {
     this.idleBlinkTimer = 2.6;
     this.idleBlinkActive = 0;
     this.runStepDustTimer = 0;
+    this.runStepSoundTimer = 0.08;
+    this.runStepAlt = false;
     this.landAnimTimer = 0;
     this.runStopping = false;
     this.playerPlatformId = null;
@@ -1015,11 +1359,13 @@ export class GameScene extends Phaser.Scene {
     const starGroup = this.physics.add.group({ allowGravity: false, immovable: true });
     const flameGroup = this.physics.add.group({ allowGravity: false, immovable: false });
     const heartDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
+    const coinDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
     this.platformGroup = platformGroup;
     this.rockGroup = rockGroup;
     this.starGroup = starGroup;
     this.flameGroup = flameGroup;
     this.heartDropGroup = heartDropGroup;
+    this.coinDropGroup = coinDropGroup;
 
     // 1. Floating Earth Platforms (one-way pass-through from below)
     for (const plat of level.platforms) {
@@ -1107,30 +1453,69 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // 4. Checkpoint Flags
-    for (const cp of level.checkpoints) {
-      const pole = this.add.image(cp.x, cp.y, 'checkpoint_pole').setOrigin(0.5, 1).setScale(0.32).setDepth(6);
-      const flag = this.add
-        .image(cp.x + 2, cp.y - 22, 'checkpoint_flag')
-        .setOrigin(0.05, 0.5)
-        .setScale(0.085, 0.12)
-        .setAlpha(0.78)
-        .setTint(0xb8b8b8)
-        .setDepth(7);
-      const zone = this.add.zone(cp.x, cp.y - 40, 44, 84);
-      this.physics.add.existing(zone, true);
+    // 4. Checkpoint Flags (v3 pole + mossy base nestled on grass + multi-strip waving flag)
+    for (let cpIdx = 0; cpIdx < level.checkpoints.length; cpIdx++) {
+      const cp = level.checkpoints[cpIdx];
+      const baseY = cp.y + CHECKPOINT_GROUND_SINK;
+      const flagLowY = baseY - CHECKPOINT_FLAG_LOW_OFFSET;
+      const flagTopY = baseY - CHECKPOINT_FLAG_TOP_OFFSET;
+
+      const glow = this.add
+        .image(cp.x + 6, flagTopY - 4, 'checkpoint_glow')
+        .setOrigin(0.5, 0.5)
+        .setScale(0.25)
+        .setAlpha(0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(6.2);
+      levelGroup.add(glow);
+
+      const pole = this.add
+        .image(cp.x, baseY, 'checkpoint_pole_v3')
+        .setOrigin(0.5, 1)
+        .setScale(CHECKPOINT_POLE_SCALE)
+        .setDepth(6.4);
       levelGroup.add(pole);
-      levelGroup.add(flag);
+
+      const flagStrips: Phaser.GameObjects.Image[] = [];
+      const texW = 256;
+      const texH = 256;
+      for (let i = 0; i < CHECKPOINT_FLAG_STRIPS; i++) {
+        const sx = Math.floor((i * texW) / CHECKPOINT_FLAG_STRIPS);
+        const nextSx = Math.floor(((i + 1) * texW) / CHECKPOINT_FLAG_STRIPS);
+        const cropW = i < CHECKPOINT_FLAG_STRIPS - 1 ? nextSx - sx + 1.5 : texW - sx;
+        const strip = this.add
+          .image(cp.x + CHECKPOINT_FLAG_ATTACH_X, flagLowY, 'checkpoint_flag_v3')
+          .setOrigin(0, 0.5)
+          .setScale(CHECKPOINT_FLAG_SCALE)
+          .setCrop(sx, 0, cropW, texH)
+          .setDepth(6.7);
+        levelGroup.add(strip);
+        flagStrips.push(strip);
+      }
+
+      const zone = this.add.zone(cp.x, cp.y - 46, 52, 96);
+      this.physics.add.existing(zone, true);
       levelGroup.add(zone);
 
-      this.checkpoints.push({
+      const cpRuntime: CheckpointRuntime = {
         x: cp.x,
         y: cp.y,
+        baseY,
+        flagLowY,
+        flagTopY,
         pole,
-        flag,
+        glow,
+        flagStrips,
         zone,
         activated: false,
-      });
+        raiseProgress: 0,
+        unfurlProgress: 0,
+        wavePhase: cpIdx * 1.7,
+        gustBoost: 0,
+        hoistSparkleTimer: 0,
+      };
+      this.renderCheckpointFlag(cpRuntime);
+      this.checkpoints.push(cpRuntime);
     }
 
     // 5. Layered Exit Door (portal glow + aura + double hinged wooden wings + mossy stone arch + golden lock)
@@ -1183,38 +1568,46 @@ export class GameScene extends Phaser.Scene {
 
     // 6. Golden Key (spawned after player exists, or dropped by boss on defeat)
 
-    // 7. Star-Berry Collectibles (persistent per-star tracking)
+    // 7. Star Collectibles (persistent per-star tracking)
     level.stars.forEach((s, starIdx) => {
       const alreadyCollected = Boolean(savedStarMask & (1 << starIdx));
       if (alreadyCollected) {
         const ghost = this.add
-          .image(s.x, s.y, 'berry_gem')
+          .image(s.x, s.y, 'hud_star')
           .setOrigin(0.5, 0.5)
-          .setScale(0.14)
-          .setAlpha(0.28)
+          .setScale(0.62)
+          .setAlpha(0.32)
           .setTint(0xb8c8b8)
           .setDepth(7.5);
         levelGroup.add(ghost);
         return;
       }
       const star = this.physics.add
-        .sprite(s.x, s.y, 'berry_gem_anim', 0)
+        .image(s.x, s.y, 'hud_star')
         .setOrigin(0.5, 0.5)
-        .setScale(0.15)
+        .setScale(0.66)
         .setDepth(8);
       starGroup.add(star);
       star.setData('starIndex', starIdx);
       const sBody = star.body as Phaser.Physics.Arcade.Body;
       sBody.setAllowGravity(false);
       sBody.setImmovable(true);
-      sBody.setSize(220, 220);
-      sBody.setOffset(146, 146);
+      sBody.setSize(52, 52);
+      sBody.setOffset(5, 4);
       sBody.updateFromGameObject();
-      star.play('star_float');
       this.tweens.add({
         targets: star,
         y: s.y - 6,
         duration: 850 + Math.random() * 250,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+      this.tweens.add({
+        targets: star,
+        scaleX: 0.72,
+        scaleY: 0.72,
+        duration: 1050 + Math.random() * 200,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
@@ -1377,7 +1770,7 @@ export class GameScene extends Phaser.Scene {
         .setDepth(4);
       const warnIcon = this.add
         .image(rd.x, rd.warnY, 'warn_px')
-        .setScale(1.1)
+        .setScale(0.275)
         .setAlpha(0)
         .setDepth(15);
       levelGroup.add(warnLine);
@@ -1400,7 +1793,8 @@ export class GameScene extends Phaser.Scene {
     if (idx === 0) {
       this.startHintText = this.add
         .text(level.spawn.x + 50, level.spawn.y + 62, this.t.hintLevel1, {
-          fontFamily: "'Tovari Sans', sans-serif",
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
           fontSize: '15px',
           color: '#fff9e6',
           backgroundColor: '#3a271c',
@@ -1416,7 +1810,8 @@ export class GameScene extends Phaser.Scene {
     } else if (level.boss) {
       this.startHintText = this.add
         .text(level.spawn.x + 25, level.spawn.y + 62, this.t.hintBoss, {
-          fontFamily: "'Tovari Sans', sans-serif",
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
           fontSize: '15px',
           color: '#fff9e6',
           backgroundColor: '#3a271c',
@@ -1486,11 +1881,16 @@ export class GameScene extends Phaser.Scene {
     // Colliders & Overlaps (moving platforms use swept AABB one-way landing + carry in updateMovingPlatforms)
     this.physics.add.collider(this.player, platformGroup);
     this.physics.add.collider(heartDropGroup, platformGroup);
+    this.physics.add.collider(coinDropGroup, platformGroup);
     for (const mp of this.movingPlatforms) {
       this.physics.add.collider(heartDropGroup, mp.sprite);
+      this.physics.add.collider(coinDropGroup, mp.sprite);
     }
     this.physics.add.overlap(this.player, heartDropGroup, (_p, heartObj) => {
       this.handleHeartDropPickup(heartObj as Phaser.Physics.Arcade.Image);
+    });
+    this.physics.add.overlap(this.player, coinDropGroup, (_p, coinObj) => {
+      this.handleCoinDropPickup(coinObj as Phaser.Physics.Arcade.Image);
     });
 
     for (const m of this.mushrooms) {
@@ -1560,41 +1960,34 @@ export class GameScene extends Phaser.Scene {
 
   private spawnGoldenKey(x: number, y: number, stationary = false): void {
     const levelGroup = this.levelGroup ?? (this.levelGroup = this.add.group());
-    if (stationary) {
-      this.keySprite = this.physics.add
-        .sprite(x, y, 'golden_key')
-        .setOrigin(0.5, 0.5)
-        .setScale(0.21)
-        .setDepth(8);
-      const keyBody = this.keySprite.body as Phaser.Physics.Arcade.Body;
-      keyBody.setAllowGravity(false);
-      keyBody.setImmovable(true);
-      keyBody.moves = false;
-      keyBody.setSize(90, 210);
-      keyBody.setOffset(19, 23);
-      keyBody.updateFromGameObject();
-      keyBody.prev.copy(keyBody.position);
-      keyBody.prevFrame.copy(keyBody.position);
-    } else {
-      this.keySprite = this.physics.add
-        .sprite(x, y, 'golden_key_anim', 0)
-        .setOrigin(0.5, 0.5)
-        .setScale(0.21)
-        .setDepth(8);
-      const keyBody = this.keySprite.body as Phaser.Physics.Arcade.Body;
-      keyBody.setAllowGravity(false);
-      keyBody.setImmovable(true);
-      keyBody.moves = false;
-      keyBody.setSize(150, 250);
-      keyBody.setOffset(181, 131);
-      keyBody.updateFromGameObject();
-      keyBody.prev.copy(keyBody.position);
-      keyBody.prevFrame.copy(keyBody.position);
-      this.keySprite.play('key_float');
+    this.keySprite = this.physics.add
+      .sprite(x, y, 'hud_key_gold')
+      .setOrigin(0.5, 0.5)
+      .setScale(0.76)
+      .setDepth(8);
+    const keyBody = this.keySprite.body as Phaser.Physics.Arcade.Body;
+    keyBody.setAllowGravity(false);
+    keyBody.setImmovable(true);
+    keyBody.moves = false;
+    keyBody.setSize(52, 56);
+    keyBody.setOffset(4, 4);
+    keyBody.updateFromGameObject();
+    keyBody.prev.copy(keyBody.position);
+    keyBody.prevFrame.copy(keyBody.position);
+    if (!stationary) {
       this.tweens.add({
         targets: this.keySprite,
         y: y - 8,
         duration: 950,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+      this.tweens.add({
+        targets: this.keySprite,
+        scaleX: 0.82,
+        scaleY: 0.82,
+        duration: 1100,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
@@ -1608,38 +2001,181 @@ export class GameScene extends Phaser.Scene {
   private activateCheckpoint(cp: CheckpointRuntime): void {
     if (cp.activated || this.celebrating) return;
     cp.activated = true;
+    cp.gustBoost = 1.0;
+    cp.hoistSparkleTimer = 0.04;
     this.activeCheckpoint = { x: cp.x, y: cp.y };
 
-    cp.flag.clearTint();
-    cp.flag.setAlpha(1);
-    this.tweens.killTweensOf(cp.flag);
+    // 1. Juicy squash-and-stretch spring bounce on the pole
+    this.tweens.killTweensOf(cp.pole);
+    cp.pole.setScale(CHECKPOINT_POLE_SCALE);
     this.tweens.add({
-      targets: cp.flag,
-      y: cp.y - 65,
-      scaleX: 0.17,
-      scaleY: 0.16,
-      duration: 420,
-      ease: 'Back.easeOut',
+      targets: cp.pole,
+      scaleX: CHECKPOINT_POLE_SCALE * 1.13,
+      scaleY: CHECKPOINT_POLE_SCALE * 0.93,
+      duration: 95,
+      ease: 'Quad.easeOut',
       onComplete: () => {
-        if (cp.flag.active) {
-          this.tweens.add({
-            targets: cp.flag,
-            angle: { from: -4, to: 5 },
-            scaleX: { from: 0.17, to: 0.148 },
-            duration: 620,
-            yoyo: true,
-            repeat: -1,
-            ease: 'Sine.easeInOut',
-          });
-        }
+        if (!cp.pole.active) return;
+        this.tweens.add({
+          targets: cp.pole,
+          scaleX: CHECKPOINT_POLE_SCALE,
+          scaleY: CHECKPOINT_POLE_SCALE,
+          duration: 340,
+          ease: 'Back.easeOut',
+        });
       },
     });
 
-    this.audio.playSfx('sfx_checkpoint', 0.72);
-    this.spawnSparkleBurst(cp.x + 8, cp.y - 64, 18, [0xffd740, 0xa8ffbe, 0xffffff]);
-    this.spawnFloatingPopup(cp.x, cp.y - 90, this.t.popupSaved, '#a8ffbe');
+    // 2. Smooth springy hoist from base to top + unfurl from furled to full width
+    this.tweens.killTweensOf(cp);
+    this.tweens.add({
+      targets: cp,
+      raiseProgress: 1,
+      duration: 560,
+      ease: 'Back.easeOut',
+    });
+    this.tweens.add({
+      targets: cp,
+      unfurlProgress: 1,
+      duration: 460,
+      ease: 'Cubic.easeOut',
+    });
+
+    // 3. Warm golden glow flare settling into a gentle breathing halo
+    if (cp.glow.active) {
+      this.tweens.killTweensOf(cp.glow);
+      cp.glow.setPosition(cp.x + 12, cp.flagTopY - 2);
+      cp.glow.setScale(0.28).setAlpha(0);
+      this.tweens.add({
+        targets: cp.glow,
+        scale: 1.18,
+        alpha: 0.9,
+        duration: 240,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (!cp.glow.active) return;
+          this.tweens.add({
+            targets: cp.glow,
+            scale: 0.72,
+            alpha: 0.36,
+            duration: 420,
+            ease: 'Sine.easeInOut',
+            onComplete: () => {
+              if (!cp.glow.active) return;
+              this.tweens.add({
+                targets: cp.glow,
+                scale: { from: 0.68, to: 0.8 },
+                alpha: { from: 0.28, to: 0.46 },
+                duration: 1350,
+                yoyo: true,
+                repeat: -1,
+                ease: 'Sine.easeInOut',
+              });
+            },
+          });
+        },
+      });
+    }
+
+    // 4. Crisp expanding golden halo ring around the finial
+    const ring = this.add
+      .image(cp.x, cp.flagTopY - 12, 'unlock_ring_px')
+      .setOrigin(0.5)
+      .setScale(0.14)
+      .setAlpha(0.95)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(19);
+    this.tweens.add({
+      targets: ring,
+      scale: 0.86,
+      alpha: 0,
+      duration: 460,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+
+    // 5. Golden sparkles & festive confetti burst
+    this.audio.playSfx('sfx_checkpoint', 0.78);
+    this.spawnSparkleBurst(cp.x + 10, cp.flagTopY - 4, 24, [0xffd740, 0xfff8c4, 0xffb347, 0xffffff]);
+    this.spawnConfettiBurst(cp.x + 10, cp.flagTopY - 6, 22);
     gameBus.emit('hud:toast', this.t.toastCheckpoint, '#a8ffbe');
     this.emitHudState();
+  }
+
+  private updateCheckpoints(dt: number): void {
+    for (const cp of this.checkpoints) {
+      if (!cp.pole.active) continue;
+
+      if (cp.gustBoost > 0) {
+        cp.gustBoost = Math.max(0, cp.gustBoost - dt * 0.85);
+      }
+
+      // Emit a short sparkle trail while the flag is actively hoisting up the pole
+      if (cp.activated && cp.raiseProgress < 0.96) {
+        cp.hoistSparkleTimer -= dt;
+        if (cp.hoistSparkleTimer <= 0) {
+          cp.hoistSparkleTimer = 0.065;
+          const curY = Phaser.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
+          this.spawnSparkleBurst(cp.x + 8, curY, 4, [0xffd740, 0xfff8c4, 0xffffff]);
+        }
+      }
+
+      const waveSpeed = cp.activated ? 5.6 + cp.gustBoost * 4.4 : 2.1;
+      cp.wavePhase += dt * waveSpeed;
+      this.renderCheckpointFlag(cp);
+    }
+  }
+
+  private renderCheckpointFlag(cp: CheckpointRuntime): void {
+    const strips = cp.flagStrips;
+    const count = strips.length;
+    if (count === 0) return;
+
+    const uProgress = Phaser.Math.Clamp(cp.unfurlProgress, 0, 1);
+    const flagY = Phaser.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
+    const attachX = cp.x + CHECKPOINT_FLAG_ATTACH_X;
+
+    // Furled width/height when lowered -> full vibrant size with a slight celebratory billow when raised
+    const gustStretch = cp.gustBoost * 0.09;
+    const scaleX = CHECKPOINT_FLAG_SCALE * (0.58 + 0.42 * uProgress + gustStretch);
+    const scaleY = CHECKPOINT_FLAG_SCALE * (0.86 + 0.14 * uProgress);
+    const alpha = 0.92 + 0.08 * uProgress;
+
+    // Wave amplitude: subtle idle rustle when lowered, rich wind flutter when raised
+    const ampY = cp.activated ? 3.2 + cp.gustBoost * 2.9 : 0.85;
+    const horizAmp = cp.activated ? 1.35 + cp.gustBoost * 1.15 : 0.35;
+    const droopAmp = (1 - uProgress) * 6.5;
+
+    for (let i = 0; i < count; i++) {
+      const strip = strips[i];
+      if (!strip.active) continue;
+
+      const u = count > 1 ? i / (count - 1) : 0;
+      // Pin left edge (u = 0) strictly to the pole while letting the right tip flutter freely
+      const pin = Math.pow(u, 1.35);
+      const primaryWave = Math.sin(cp.wavePhase - u * 4.4);
+      const secondaryFlutter = Math.sin(cp.wavePhase * 1.9 - u * 7.6 + 1.1) * 0.28;
+      const wave = primaryWave + secondaryFlutter;
+
+      const dy = pin * wave * ampY + Math.pow(u, 1.45) * droopAmp;
+      const dx = -Math.pow(u, 1.55) * (0.65 + 0.55 * Math.cos(cp.wavePhase * 1.1 - u * 3.8)) * horizAmp;
+
+      // Subtle cloth ripple shading (brighter on crests, slightly shaded in troughs)
+      const crestShade = Math.cos(cp.wavePhase - u * 4.4) * pin;
+      if (uProgress > 0.02) {
+        const shade = Phaser.Math.Clamp(0.93 + crestShade * 0.07, 0.85, 1.0);
+        const r = Math.round(Phaser.Math.Linear(0xc6, 0xff, uProgress) * shade);
+        const g = Math.round(Phaser.Math.Linear(0xcc, 0xfb, uProgress) * shade);
+        const b = Math.round(Phaser.Math.Linear(0xd2, 0xf6, uProgress) * shade);
+        strip.setTint((r << 16) | (g << 8) | b);
+      } else {
+        strip.setTint(0xc6ccd2);
+      }
+
+      strip.setPosition(attachX + dx, flagY + dy);
+      strip.setScale(scaleX, scaleY);
+      strip.setAlpha(alpha);
+    }
   }
 
   private getDragonScaleMult(textureKey?: string): number {
@@ -1697,8 +2233,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateCameraLayout(): void {
-    const vw = this.scale.width;
-    const vh = this.scale.height;
+    const { width: vw, height: vh, dpr } = getLogicalSize(this);
     const level = LEVELS[this.levelIndex] ?? LEVELS[0];
     const isBossLevel = Boolean(level.boss);
 
@@ -1712,14 +2247,19 @@ export class GameScene extends Phaser.Scene {
     this.baseZoom = Math.max(targetZoom, fitWorldZoom);
 
     if (!this.zoomPulseActive) {
-      this.cameras.main.setZoom(this.baseZoom);
+      this.cameras.main.setZoom(this.baseZoom * dpr);
     }
     this.layoutParallax();
   }
 
   public update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
-    if (this.screen === 'title' || this.screen === 'selector' || this.screen === 'settings') {
+    if (
+      this.screen === 'title' ||
+      this.screen === 'selector' ||
+      this.screen === 'settings' ||
+      this.screen === 'stories'
+    ) {
       this.animTime += dt;
       if (this.player?.active) {
         this.updateIdlePose(dt);
@@ -1806,6 +2346,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.animTime += dt;
+    if (this.flameInputSuppressTimer > 0) {
+      this.flameInputSuppressTimer = Math.max(0, this.flameInputSuppressTimer - dt);
+    }
     if (this.flameCooldown > 0) {
       this.flameCooldown = Math.max(0, this.flameCooldown - dt);
       gameBus.emit('hud:cooldown', this.flameCooldown, this.flameStats.cooldown);
@@ -1901,6 +2444,8 @@ export class GameScene extends Phaser.Scene {
     this.updateRockDroppers(dt);
     this.updateFlames(dt, level.worldWidth);
     this.updateHeartDrops(dt, level.worldHeight);
+    this.updateCoinDrops(dt, level.worldHeight);
+    this.updateCheckpoints(dt);
 
     // Clean up off-world rocks
     for (const obj of this.rockGroup?.getChildren() ?? []) {
@@ -1949,10 +2494,15 @@ export class GameScene extends Phaser.Scene {
     const onGround = body.blocked.down || body.touching.down || ridingMovingPlatform;
 
     if (onGround) {
-      const landedFromFall = !this.wasOnGround && (this.airborneAnimGrace > 0.08 || body.velocity.y > 140);
+      const fallDuration = this.airborneAnimGrace;
+      const landedFromFall = !this.wasOnGround && (fallDuration > 0.08 || body.velocity.y > 140);
       this.airborneAnimGrace = 0;
       if (landedFromFall) {
         this.spawnDustBurst(this.player.x, this.player.y, 5);
+        const landVol = Phaser.Math.Clamp(0.4 + fallDuration * 0.25, 0.4, 0.62);
+        const landRate = 0.94 + Math.random() * 0.12;
+        this.audio.playSfx('sfx_land', landVol, landRate);
+        this.runStepSoundTimer = 0.14;
         this.landAnimTimer = 0.24;
         const isLandingAnim =
           this.player.anims.isPlaying &&
@@ -2033,7 +2583,7 @@ export class GameScene extends Phaser.Scene {
       this.jumpHeld = false;
     }
 
-    if (input.flameJustPressed && this.flameCooldown <= 0) {
+    if (input.flameJustPressed && this.flameCooldown <= 0 && this.flameInputSuppressTimer <= 0) {
       this.fireFlame();
     }
 
@@ -2050,10 +2600,24 @@ export class GameScene extends Phaser.Scene {
       if (!this.pendingFlameShot) {
         this.flameMouthEmberTimer -= dt;
         if (this.flameMouthEmberTimer <= 0) {
-          this.flameMouthEmberTimer = 0.055;
-          this.spawnFlameBurst(this.player.x + this.facingDir * 24, this.player.y - 34, 3);
+          this.flameMouthEmberTimer = 0.052;
+          const dir = this.facingDir;
+          this.spawnDirectionalEmbers(
+            this.player.x + dir * 26,
+            this.player.y - 34,
+            dir,
+            2,
+            0.55
+          );
         }
       }
+      if (this.flameAnimTimer <= 0 && this.flameMouthGlow?.active) {
+        this.flameMouthGlow.destroy();
+        this.flameMouthGlow = undefined;
+      }
+    } else if (this.flameMouthGlow?.active) {
+      this.flameMouthGlow.destroy();
+      this.flameMouthGlow = undefined;
     }
 
     // 9. Player Animations
@@ -2509,22 +3073,28 @@ export class GameScene extends Phaser.Scene {
   private handleFlameHitBoss(flame: Phaser.Physics.Arcade.Sprite): void {
     const boss = this.boss;
     if (!flame.active || !boss || !boss.sprite.active || boss.hp <= 0 || this.celebrating) return;
+    const af = this.findActiveFlame(flame);
+    if (af?.dissipating) return;
     if (!boss.engaged) {
-      flame.destroy();
+      if (af) this.destroyActiveFlame(af);
+      else flame.destroy();
       return;
     }
 
     const fx = flame.x;
     const fy = flame.y;
-    flame.destroy();
+    const dmg = af?.damage ?? this.flameStats.damage;
+    const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+    const dir = af?.dir ?? this.facingDir;
+    if (af) this.destroyActiveFlame(af);
+    else flame.destroy();
 
-    const dmg = this.flameStats.damage;
     boss.hp = Math.max(0, boss.hp - dmg);
     boss.hitFlashTimer = 0.14;
     boss.sprite.setTint(0xffd080).setTintMode(Phaser.TintModes.FILL);
 
     this.audio.playSfx('sfx_boss_hit', 0.72);
-    this.spawnFlameBurst(fx, fy, 14);
+    this.spawnFlameImpact(fx, fy, powerScale, boss.hp <= 0, dir);
     this.spawnFloatingPopup(boss.sprite.x, boss.sprite.y - 108, `-${dmg}`, '#ffdf78');
     this.emitHudState();
 
@@ -2544,14 +3114,11 @@ export class GameScene extends Phaser.Scene {
     this.boss = undefined;
 
     this.enemiesDefeated += 1;
-    this.score += 1000;
-    this.updateHighScore();
     this.audio.playSfx('sfx_enemy_poof', 0.85);
     this.cameras.main.shake(220, 0.01);
 
     this.spawnFlameBurst(bx, by, 28);
     this.spawnSparkleBurst(bx, by, 30, [0xffd740, 0xfff9c4, 0xff9a3c, 0xffffff]);
-    this.spawnFloatingPopup(bx, by - 26, '+1000', '#ffe675');
 
     // Spawn the final Golden Key cleanly above the arena platform surface at collectible height
     this.spawnGoldenKey(bx, keyY, true);
@@ -2594,13 +3161,54 @@ export class GameScene extends Phaser.Scene {
       this.idleBlinkActive = 0;
       this.landAnimTimer = 0;
       this.runStopping = false;
-      this.player.anims.timeScale = 1;
+      const animDur = Math.max(0.14, this.flameAnimDuration);
+      const progress = Phaser.Math.Clamp(1 - this.flameAnimTimer / animDur, 0, 1);
+      this.player.anims.timeScale = Phaser.Math.Clamp(0.33 / animDur, 0.9, 2.2);
       if (this.player.texture.key !== 'dragon_boy_flame_sheet') {
         this.player.play('dragon_boy_breath', true);
       }
+
+      // Smooth anticipation lean + exhale recoil nudge (zero scale change, zero rotation clipping)
+      const dir = this.facingDir;
+      let recoilOffset = 0;
+      if (progress < 0.18) {
+        const u = progress / 0.18;
+        recoilOffset = -dir * 0.025 * Math.sin(u * Math.PI * 0.5);
+      } else if (progress < 0.42) {
+        const u = (progress - 0.18) / 0.24;
+        const ease = 1 - Math.pow(1 - u, 2);
+        recoilOffset = dir * (-0.025 + 0.07 * ease);
+      } else {
+        const u = (progress - 0.42) / 0.58;
+        const ease = 1 - Math.pow(1 - u, 2);
+        recoilOffset = dir * (0.045 * (1 - ease));
+      }
       this.player.setAngle(0);
+      this.player.setOrigin(0.5 + recoilOffset, 1);
       this.applyDragonScale();
+
+      // Keep warm mouth glow synced to character mouth during inhale & exhale
+      if (this.flameMouthGlow?.active) {
+        const mouthX = this.player.x + dir * 25;
+        const mouthY = this.player.y - 34;
+        this.flameMouthGlow.setPosition(mouthX, mouthY);
+        const powerScale = this.getFlamePowerScale(this.flameStats.damage);
+        if (this.pendingFlameShot) {
+          const chargeU = Phaser.Math.Clamp(progress / 0.18, 0, 1);
+          this.flameMouthGlow.setScale((0.18 + chargeU * 0.28) * powerScale);
+          this.flameMouthGlow.setAlpha(0.35 + chargeU * 0.5);
+        } else {
+          const fadeU = Phaser.Math.Clamp((progress - 0.18) / 0.82, 0, 1);
+          const flicker = 0.88 + 0.12 * Math.sin(this.animTime * 55);
+          this.flameMouthGlow.setScale((0.52 * (1 - fadeU * 0.65)) * powerScale * flicker);
+          this.flameMouthGlow.setAlpha((1 - fadeU) * 0.72 * flicker);
+        }
+      }
       return;
+    }
+
+    if (this.player.originX !== 0.5 || this.player.originY !== 1) {
+      this.player.setOrigin(0.5, 1);
     }
 
     const showAirborne = !onGround && (vy < -25 || vy > 70 || this.airborneAnimGrace > 0.045);
@@ -2658,11 +3266,24 @@ export class GameScene extends Phaser.Scene {
         this.runStepDustTimer = 0.24;
         this.spawnDustBurst(this.player.x - (this.facingDir > 0 ? 8 : -8), this.player.y, 2);
       }
+
+      if (absVx > 28) {
+        this.runStepSoundTimer -= dt * rate;
+        if (this.runStepSoundTimer <= 0) {
+          this.runStepSoundTimer = 0.23;
+          this.runStepAlt = !this.runStepAlt;
+          const basePitch = this.runStepAlt ? 0.94 : 1.08;
+          const jitter = (Math.random() - 0.5) * 0.06;
+          this.audio.playSfx('sfx_step', 0.34, basePitch + jitter);
+        }
+      }
     } else if (this.landAnimTimer > 0) {
+      this.runStepSoundTimer = 0.09;
       this.landAnimTimer = Math.max(0, this.landAnimTimer - dt);
       this.player.anims.timeScale = 1;
       this.applyDragonScale();
     } else {
+      this.runStepSoundTimer = 0.07;
       const curAnim = this.player.anims.isPlaying ? this.player.anims.currentAnim?.key : undefined;
       if (curAnim === 'dragon_boy_run_loop' || curAnim === 'dragon_boy_run_start') {
         this.runStopping = true;
@@ -2680,84 +3301,623 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private getFlamePowerScale(damage: number): number {
+    return Phaser.Math.Clamp(1 + (Math.max(1, damage) - 1) * 0.12, 0.92, 1.48);
+  }
+
+  private findActiveFlame(sprite: Phaser.Physics.Arcade.Sprite): ActiveFlame | undefined {
+    return this.activeFlames.find((af) => af.sprite === sprite);
+  }
+
+  private destroyActiveFlame(af: ActiveFlame): void {
+    if (af.aura?.active) af.aura.destroy();
+    if (af.core?.active) af.core.destroy();
+    for (const node of af.trail) {
+      if (node.sprite?.active) node.sprite.destroy();
+    }
+    if (af.sprite?.active) af.sprite.destroy();
+    this.activeFlames = this.activeFlames.filter((item) => item !== af);
+  }
+
+  private clearAllActiveFlames(): void {
+    for (const af of [...this.activeFlames]) {
+      this.destroyActiveFlame(af);
+    }
+    this.activeFlames = [];
+  }
+
   private fireFlame(): void {
     if (!this.flameGroup || !this.player?.active) return;
-    this.flameCooldown = this.flameStats.cooldown;
-    gameBus.emit('hud:cooldown', this.flameCooldown, this.flameStats.cooldown);
-    this.flameAnimTimer = 0.30;
+    const cooldown = Math.max(0.12, this.flameStats.cooldown);
+    this.flameCooldown = cooldown;
+    gameBus.emit('hud:cooldown', this.flameCooldown, cooldown);
+
+    const animDur = Phaser.Math.Clamp(cooldown * 0.65, 0.16, 0.34);
+    this.flameAnimDuration = animDur;
+    this.flameAnimTimer = animDur;
     this.pendingFlameShot = true;
-    this.pendingFlameDelay = 0.055;
+    this.pendingFlameDelay = Math.min(0.06, animDur * 0.2);
     this.flameMouthEmberTimer = 0;
     this.idleBlinkActive = 0;
     this.landAnimTimer = 0;
     this.runStopping = false;
 
-    this.player.anims.timeScale = 1;
+    this.player.anims.timeScale = Phaser.Math.Clamp(0.33 / animDur, 0.9, 2.2);
     this.player.play('dragon_boy_breath', true);
     this.applyDragonScale();
     this.syncDragonBody();
+
+    // Warm golden-orange charge glow gathering at the character's mouth during inhale
+    if (this.flameMouthGlow?.active) {
+      this.flameMouthGlow.destroy();
+    }
+    const dir = this.facingDir;
+    const powerScale = this.getFlamePowerScale(this.flameStats.damage);
+    this.flameMouthGlow = this.add
+      .image(this.player.x + dir * 25, this.player.y - 34, 'flame_aura_glow')
+      .setDepth(14)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.2 * powerScale)
+      .setAlpha(0.42);
   }
 
   private spawnFlameProjectile(): void {
     if (!this.flameGroup || !this.player?.active || this.celebrating) return;
-    this.audio.playSfx('sfx_flame', 0.68);
+    const stats = this.flameStats;
+    const powerScale = this.getFlamePowerScale(stats.damage);
+    const speed = Math.max(40, stats.speed);
+    const maxRange = Math.max(36, stats.range);
+    const speedFactor = Phaser.Math.Clamp(speed / DEFAULT_FLAME_STATS.speed, 0.72, 2.1);
 
-    const dir = this.facingDir;
-    const spawnX = this.player.x + dir * 28;
-    const spawnY = this.player.y - 34;
+    this.audio.playSfx('sfx_flame', Math.min(0.88, 0.68 + (powerScale - 1) * 0.3));
 
+    const dir: 1 | -1 = this.facingDir >= 0 ? 1 : -1;
+    const mouthX = this.player.x + dir * 27;
+    const mouthY = this.player.y - 34;
+    const spawnX = mouthX + dir * 8;
+    const spawnY = mouthY;
+
+    // 1. Crisp multi-layered muzzle burst right at the character's mouth
+    this.spawnMuzzleBurst(mouthX, mouthY, dir, powerScale, speedFactor);
+
+    // 2. Main animated fireball/flame stream physics sprite
+    const baseScaleX = 0.255 * powerScale * (0.94 + Math.min(0.32, (speedFactor - 1) * 0.22));
+    const baseScaleY = 0.26 * powerScale;
     const flame = this.physics.add
-      .sprite(spawnX, spawnY, 'flame_proj')
+      .sprite(spawnX, spawnY, 'flame_stream_sheet', 0)
       .setOrigin(0.5, 0.5)
-      .setScale(1.18)
-      .setFlipX(this.facingDir < 0)
+      .setScale(baseScaleX * 0.72, baseScaleY * 0.72)
+      .setFlipX(dir < 0)
       .setDepth(12);
+    flame.play('flame_stream_loop');
+    flame.anims.timeScale = Phaser.Math.Clamp(0.85 + speedFactor * 0.25, 0.85, 1.55);
     this.flameGroup.add(flame);
 
     const fBody = flame.body as Phaser.Physics.Arcade.Body;
-    fBody.setAllowGravity(false);
-    fBody.setVelocityX(dir * this.flameStats.speed);
-    fBody.setSize(30, 20);
+    fBody.setSize(148, 76, false);
+    fBody.setOffset(dir > 0 ? 84 : 24, 26);
     fBody.updateFromGameObject();
-    flame.setData('spawnX', spawnX);
-    flame.setData('maxRange', this.flameStats.range);
-    flame.setData('emberTimer', 0);
+    fBody.prev.copy(fBody.position);
+    fBody.prevFrame.copy(fBody.position);
+    fBody.setAllowGravity(false);
+    fBody.setVelocityX(dir * speed);
 
-    this.spawnFlameBurst(spawnX + dir * 4, spawnY, 9);
+    // 3. Deep red-orange additive outer aura behind the flame
+    const aura = this.add
+      .image(spawnX, spawnY, 'flame_aura_glow')
+      .setDepth(11)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.62 * powerScale, 0.44 * powerScale)
+      .setAlpha(0.74);
+
+    // 4. Intense hot white-gold core flare anchored at the fireball nose
+    const core = this.add
+      .image(spawnX + dir * 10 * powerScale, spawnY, 'flame_core_tex')
+      .setDepth(13)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.42 * powerScale, 0.34 * powerScale)
+      .setAlpha(0.95);
+
+    // 5. Dynamic trailing flame-wisp ribbon behind the fireball
+    const trailTints = [0xffd86b, 0xff9424, 0xff5514, 0xd62b0c, 0x9e1808];
+    const trail: FlameTrailNode[] = trailTints.map((tint, i) => {
+      const wisp = this.add
+        .image(spawnX - dir * (i + 1) * 5, spawnY, 'flame_wisp_tex')
+        .setOrigin(0.65, 0.5)
+        .setFlipX(dir < 0)
+        .setDepth(11.5 - i * 0.05)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(tint)
+        .setScale((0.5 - i * 0.072) * powerScale, (0.36 - i * 0.05) * powerScale)
+        .setAlpha(0.58 - i * 0.09);
+      return {
+        sprite: wisp,
+        x: spawnX - dir * (i + 1) * 5,
+        y: spawnY,
+        phase: i * 1.15,
+      };
+    });
+
+    this.activeFlames.push({
+      sprite: flame,
+      aura,
+      core,
+      trail,
+      dir,
+      spawnX,
+      spawnY,
+      maxRange,
+      speed,
+      damage: stats.damage,
+      powerScale,
+      speedFactor,
+      baseScaleX,
+      baseScaleY,
+      age: 0,
+      seed: Math.random() * Math.PI * 2,
+      emberTimer: 0.01,
+      smokeTimer: 0.04,
+      dissipating: false,
+      dissipateTimer: 0,
+      dissipateDuration: 0.24,
+      vx: dir * speed,
+    });
+  }
+
+  private spawnMuzzleBurst(
+    x: number,
+    y: number,
+    dir: 1 | -1,
+    powerScale: number,
+    speedFactor: number
+  ): void {
+    // 1. Bright white-gold muzzle flash core
+    const flash = this.add
+      .image(x + dir * 4, y, 'flame_core_tex')
+      .setDepth(16)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.32 * powerScale)
+      .setAlpha(0.98);
+    this.tweens.add({
+      targets: flash,
+      x: x + dir * 14,
+      scaleX: 0.82 * powerScale,
+      scaleY: 0.62 * powerScale,
+      alpha: 0,
+      duration: 135,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (flash.active) flash.destroy();
+      },
+    });
+
+    // 2. Crisp directional heat-wave / glow ring expanding from the mouth
+    const ring = this.add
+      .image(x + dir * 6, y, 'flame_ring_tex')
+      .setDepth(15)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.14 * powerScale, 0.28 * powerScale)
+      .setAlpha(0.92);
+    this.tweens.add({
+      targets: ring,
+      x: x + dir * (22 + speedFactor * 8),
+      scaleX: 0.42 * powerScale,
+      scaleY: 0.78 * powerScale,
+      alpha: 0,
+      duration: 195,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (ring.active) ring.destroy();
+      },
+    });
+
+    // 3. Multi-layered directional flame tongues fanning outward from the mouth
+    const tongues: Array<{ deg: number; dist: number; sx: number; sy: number; tint: number; dur: number }> = [
+      { deg: -24, dist: 32, sx: 0.54, sy: 0.26, tint: 0xff6e1a, dur: 175 },
+      { deg: -7, dist: 44, sx: 0.68, sy: 0.34, tint: 0xffc845, dur: 195 },
+      { deg: 7, dist: 42, sx: 0.64, sy: 0.32, tint: 0xffa024, dur: 185 },
+      { deg: 24, dist: 30, sx: 0.5, sy: 0.25, tint: 0xe83b12, dur: 170 },
+    ];
+    for (const t of tongues) {
+      const rad = Phaser.Math.DegToRad(t.deg);
+      const tongue = this.add
+        .image(x + dir * 3, y, 'flame_wisp_tex')
+        .setOrigin(0.15, 0.5)
+        .setFlipX(dir < 0)
+        .setAngle(dir > 0 ? t.deg : -t.deg)
+        .setDepth(15)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(t.tint)
+        .setScale(t.sx * 0.35 * powerScale, t.sy * 0.55 * powerScale)
+        .setAlpha(0.95);
+      const travel = t.dist * powerScale * (0.85 + speedFactor * 0.2);
+      this.tweens.add({
+        targets: tongue,
+        x: x + dir * (6 + Math.cos(rad) * travel),
+        y: y + Math.sin(rad) * travel,
+        scaleX: t.sx * 1.18 * powerScale,
+        scaleY: t.sy * 0.28 * powerScale,
+        alpha: 0,
+        duration: t.dur,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          if (tongue.active) tongue.destroy();
+        },
+      });
+    }
+
+    // 4. Directional burst of streaked glowing sparks & embers
+    const sparkCount = Math.round(7 * powerScale);
+    this.spawnDirectionalSparks(x + dir * 6, y, dir, sparkCount, powerScale, speedFactor);
+    this.spawnDirectionalEmbers(x + dir * 5, y, dir, Math.round(8 * powerScale), powerScale);
+  }
+
+  private spawnDirectionalSparks(
+    x: number,
+    y: number,
+    dir: 1 | -1,
+    count: number,
+    powerScale: number,
+    speedFactor: number
+  ): void {
+    const baseAngle = dir > 0 ? 0 : 180;
+    const minSpeed = (95 + speedFactor * 55) * powerScale;
+    const maxSpeed = (210 + speedFactor * 95) * powerScale;
+    const emitter = this.add.particles(x, y, 'flame_spark_tex', {
+      speed: { min: minSpeed, max: maxSpeed },
+      angle: { min: baseAngle - 28, max: baseAngle + 28 },
+      gravityY: -35,
+      scaleX: { start: 0.65 * powerScale, end: 0.1 },
+      scaleY: { start: 0.45 * powerScale, end: 0.08 },
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 150, max: 310 },
+      blendMode: Phaser.BlendModes.ADD,
+      rotate: {
+        onEmit: (p) => {
+          const vx = p?.velocityX ?? dir;
+          const vy = p?.velocityY ?? 0;
+          return Phaser.Math.RadToDeg(Math.atan2(vy, vx));
+        },
+      },
+      emitting: false,
+    });
+    emitter.setDepth(17);
+    emitter.explode(count);
+    this.time.delayedCall(360, () => emitter.destroy());
+  }
+
+  private spawnDirectionalEmbers(
+    x: number,
+    y: number,
+    dir: 1 | -1,
+    count: number,
+    scaleMult = 1
+  ): void {
+    const baseAngle = dir > 0 ? 0 : 180;
+    const emitter = this.add.particles(x, y, 'ember_px', {
+      speed: { min: 45, max: 160 },
+      angle: { min: baseAngle - 36, max: baseAngle + 36 },
+      gravityY: -75,
+      scale: { start: 0.95 * scaleMult, end: 0 },
+      alpha: { start: 0.96, end: 0 },
+      lifespan: { min: 200, max: 420 },
+      tint: [0xfff6b0, 0xffaa2b, 0xff521b],
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    });
+    emitter.setDepth(17);
+    emitter.explode(count);
+    this.time.delayedCall(470, () => emitter.destroy());
+  }
+
+  private spawnFlameSmoke(x: number, y: number, dir: 1 | -1, count: number, scaleMult = 1): void {
+    const backAngle = dir > 0 ? 180 : 0;
+    const emitter = this.add.particles(x, y, 'flame_smoke_tex', {
+      speed: { min: 14, max: 42 },
+      angle: { min: backAngle - 45, max: backAngle + 45 },
+      gravityY: -48,
+      scale: { start: 0.24 * scaleMult, end: 0.62 * scaleMult },
+      alpha: { start: 0.24, end: 0 },
+      lifespan: { min: 280, max: 480 },
+      tint: [0x6e4a3a, 0x8a6452, 0x523b32],
+      rotate: { min: 0, max: 360 },
+      emitting: false,
+    });
+    emitter.setDepth(10.5);
+    emitter.explode(count);
+    this.time.delayedCall(540, () => emitter.destroy());
+  }
+
+  private beginFlameDissipation(af: ActiveFlame): void {
+    if (af.dissipating) return;
+    af.dissipating = true;
+    af.dissipateTimer = 0;
+
+    // Immediately disable physics so the fizzling visual never hits enemies past maxRange
+    const fBody = af.sprite.body as Phaser.Physics.Arcade.Body | undefined;
+    if (fBody) {
+      fBody.enable = false;
+      fBody.setVelocity(0, 0);
+    }
+
+    // Release a soft cluster of drifting embers and a faint curling smoke wisp
+    const emberCount = Math.round(5 * af.powerScale);
+    const emitter = this.add.particles(af.sprite.x, af.sprite.y, 'ember_px', {
+      speed: { min: 18, max: 68 },
+      angle: { min: 0, max: 360 },
+      gravityY: -85,
+      scale: { start: 0.85 * af.powerScale, end: 0 },
+      alpha: { start: 0.9, end: 0 },
+      lifespan: { min: 260, max: 520 },
+      tint: [0xfff2a6, 0xff9b26, 0xe84214],
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    });
+    emitter.setDepth(16);
+    emitter.explode(emberCount);
+    this.time.delayedCall(560, () => emitter.destroy());
+
+    this.spawnFlameSmoke(af.sprite.x, af.sprite.y, af.dir, 2, af.powerScale * 0.95);
+  }
+
+  private spawnFlameImpact(
+    x: number,
+    y: number,
+    powerScale: number,
+    isKill: boolean,
+    dir: 1 | -1
+  ): void {
+    const burstScale = powerScale * (isKill ? 1.24 : 1.0);
+
+    // 1. Bright white-gold impact flash core
+    const core = this.add
+      .image(x, y, 'flame_core_tex')
+      .setDepth(19)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.42 * burstScale)
+      .setAlpha(1);
+    this.tweens.add({
+      targets: core,
+      scale: 1.35 * burstScale,
+      alpha: 0,
+      duration: 145,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (core.active) core.destroy();
+      },
+    });
+
+    // 2. Fiery expanding shockwave glow ring
+    const ring = this.add
+      .image(x, y, 'flame_ring_tex')
+      .setDepth(18)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.18 * burstScale)
+      .setAlpha(0.95);
+    this.tweens.add({
+      targets: ring,
+      scale: 0.96 * burstScale,
+      alpha: 0,
+      duration: 215,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (ring.active) ring.destroy();
+      },
+    });
+
+    // 3. Radial curling flame petals bursting outward
+    const petalCount = isKill ? 6 : 4;
+    for (let i = 0; i < petalCount; i++) {
+      const angleDeg = (360 / petalCount) * i + Phaser.Math.Between(-14, 14);
+      const rad = Phaser.Math.DegToRad(angleDeg);
+      const petal = this.add
+        .image(x, y, 'flame_wisp_tex')
+        .setDepth(17)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAngle(angleDeg)
+        .setTint(i % 2 === 0 ? 0xffb336 : 0xff5a18)
+        .setScale(0.32 * burstScale, 0.24 * burstScale)
+        .setAlpha(0.92);
+      const dist = Phaser.Math.FloatBetween(20, 38) * burstScale;
+      this.tweens.add({
+        targets: petal,
+        x: x + Math.cos(rad) * dist,
+        y: y + Math.sin(rad) * dist,
+        scaleX: 0.56 * burstScale,
+        scaleY: 0.1 * burstScale,
+        alpha: 0,
+        duration: 210,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          if (petal.active) petal.destroy();
+        },
+      });
+    }
+
+    // 4. Radial streaked sparks
+    const sparkCount = Math.round((isKill ? 14 : 9) * powerScale);
+    const sparkEmitter = this.add.particles(x, y, 'flame_spark_tex', {
+      speed: { min: 90 * burstScale, max: 260 * burstScale },
+      angle: { min: 0, max: 360 },
+      gravityY: 120,
+      scaleX: { start: 0.72 * burstScale, end: 0.08 },
+      scaleY: { start: 0.5 * burstScale, end: 0.08 },
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 170, max: 340 },
+      blendMode: Phaser.BlendModes.ADD,
+      rotate: {
+        onEmit: (p) => {
+          const vx = p?.velocityX ?? 1;
+          const vy = p?.velocityY ?? 0;
+          return Phaser.Math.RadToDeg(Math.atan2(vy, vx));
+        },
+      },
+      emitting: false,
+    });
+    sparkEmitter.setDepth(19);
+    sparkEmitter.explode(sparkCount);
+    this.time.delayedCall(390, () => sparkEmitter.destroy());
+
+    // 5. Glowing radial embers & warm smoke wisps
+    this.spawnFlameBurst(x, y, Math.round((isKill ? 18 : 11) * powerScale));
+    this.spawnFlameSmoke(x, y, dir, isKill ? 4 : 2, burstScale);
+
+    if (isKill || powerScale >= 1.2) {
+      this.cameras.main.shake(95, 0.0035 * Math.min(1.5, powerScale));
+    }
   }
 
   private updateFlames(dt: number, worldWidth: number): void {
-    if (!this.flameGroup) return;
-    for (const obj of [...this.flameGroup.getChildren()]) {
-      const flame = obj as Phaser.Physics.Arcade.Sprite;
-      if (!flame.active) continue;
-      const spawnX = (flame.getData('spawnX') as number) ?? flame.x;
-      const maxRange = (flame.getData('maxRange') as number) ?? this.flameStats.range;
-      const traveled = Math.abs(flame.x - spawnX);
+    if (this.activeFlames.length === 0) return;
 
-      const pulse = 1.12 + 0.16 * Math.sin(this.animTime * 42);
-      flame.setScale(pulse);
-
-      let emberTimer = ((flame.getData('emberTimer') as number) ?? 0) - dt;
-      if (emberTimer <= 0) {
-        emberTimer = 0.045;
-        this.spawnFlameBurst(flame.x, flame.y, 2);
+    for (const af of [...this.activeFlames]) {
+      if (!af.sprite.active) {
+        this.destroyActiveFlame(af);
+        continue;
       }
-      flame.setData('emberTimer', emberTimer);
 
-      if (traveled >= maxRange || flame.x < -60 || flame.x > worldWidth + 60) {
-        flame.destroy();
+      af.age += dt;
+      const dir = af.dir;
+
+      if (af.dissipating) {
+        af.dissipateTimer += dt;
+        const u = Phaser.Math.Clamp(af.dissipateTimer / af.dissipateDuration, 0, 1);
+        const fade = 1 - u;
+
+        // Smooth deceleration as the flame fizzles out
+        af.vx *= Math.pow(0.05, dt);
+        af.sprite.x += af.vx * dt;
+        af.sprite.y -= 18 * dt;
+
+        // Core shrinks first, then flame body and aura fade gracefully
+        const bodyScale = Math.max(0.02, 1 - u * 0.88);
+        af.sprite.setScale(af.baseScaleX * bodyScale, af.baseScaleY * (1 - u * 0.78));
+        af.sprite.setAlpha(Math.pow(fade, 1.2));
+
+        const coreFade = Math.max(0, 1 - u * 1.85);
+        af.core.setPosition(af.sprite.x + dir * 6 * af.powerScale * fade, af.sprite.y);
+        af.core.setScale(0.4 * af.powerScale * coreFade);
+        af.core.setAlpha(coreFade * 0.9);
+
+        af.aura.setPosition(af.sprite.x, af.sprite.y);
+        af.aura.setScale(0.62 * af.powerScale * (1 - u * 0.55), 0.44 * af.powerScale * (1 - u * 0.55));
+        af.aura.setAlpha(0.65 * Math.pow(fade, 1.3));
+
+        for (let i = 0; i < af.trail.length; i++) {
+          const node = af.trail[i];
+          node.x += af.vx * 0.45 * dt;
+          node.y -= (24 + i * 6) * dt;
+          node.sprite.setPosition(node.x, node.y);
+          const tFade = Math.max(0, fade * (0.68 - i * 0.1));
+          node.sprite.setAlpha(tFade);
+          node.sprite.setScale(
+            (0.45 - i * 0.06) * af.powerScale * (0.4 + fade * 0.6),
+            (0.32 - i * 0.04) * af.powerScale * (0.4 + fade * 0.6)
+          );
+        }
+
+        if (u >= 1) {
+          this.destroyActiveFlame(af);
+        }
+        continue;
+      }
+
+      // Active flying flame
+      const traveled = Math.abs(af.sprite.x - af.spawnX);
+      const rangeRatio = Phaser.Math.Clamp(traveled / af.maxRange, 0, 1);
+
+      // Smooth spawn bloom-in over the first 75ms
+      const launchEase = Phaser.Math.Clamp(af.age / 0.075, 0, 1);
+      const spawnGrow = 0.72 + 0.28 * (1 - Math.pow(1 - launchEase, 2));
+
+      // Gentle pre-dissipation taper in the final 16% of flight distance
+      const tailTaper = rangeRatio > 0.84 ? 1 - ((rangeRatio - 0.84) / 0.16) * 0.2 : 1;
+
+      // Dynamic organic flame pulse & flickering tendrils
+      const wave1 = Math.sin(af.age * 34 + af.seed);
+      const wave2 = Math.cos(af.age * 48 + af.seed * 1.7);
+      const sx = af.baseScaleX * spawnGrow * tailTaper * (1 + 0.075 * wave1);
+      const sy = af.baseScaleY * spawnGrow * tailTaper * (1 + 0.095 * wave2);
+      af.sprite.setScale(sx, sy);
+
+      // Update deep red-orange outer aura
+      const auraStretch = 0.64 * af.powerScale * spawnGrow * tailTaper * (0.95 + Math.min(0.28, (af.speedFactor - 1) * 0.2));
+      af.aura.setPosition(af.sprite.x - dir * 4 * af.powerScale, af.sprite.y);
+      af.aura.setScale(
+        auraStretch * (1 + 0.08 * wave1),
+        0.46 * af.powerScale * spawnGrow * tailTaper * (1 + 0.08 * wave2)
+      );
+      af.aura.setAlpha((0.68 + 0.14 * wave1) * tailTaper);
+
+      // Update intense hot white-gold nose core
+      const coreX = af.sprite.x + dir * (13 * af.powerScale * spawnGrow);
+      const coreY = af.sprite.y + Math.sin(af.age * 52 + af.seed) * 1.2;
+      af.core.setPosition(coreX, coreY);
+      af.core.setScale(
+        0.46 * af.powerScale * spawnGrow * tailTaper * (0.92 + 0.14 * wave2),
+        0.35 * af.powerScale * spawnGrow * tailTaper * (0.92 + 0.14 * wave1)
+      );
+      af.core.setAlpha((0.88 + 0.12 * wave2) * tailTaper);
+
+      // Update trailing flame-wisp ribbon nodes with velocity-adapted spacing & heat wave flutter
+      const trailSpacing = (7.5 + Math.min(9, af.speedFactor * 4.2)) * af.powerScale;
+      const followRate = Math.min(1, dt * (18 + af.speedFactor * 7));
+      for (let i = 0; i < af.trail.length; i++) {
+        const node = af.trail[i];
+        const targetX = af.sprite.x - dir * (6 + (i + 1) * trailSpacing);
+        const flutterY = Math.sin(af.age * 26 - node.phase + af.seed) * (2.6 + i * 1.15) * af.powerScale;
+        const targetY = af.sprite.y + flutterY;
+        node.x = Phaser.Math.Linear(node.x, targetX, followRate);
+        node.y = Phaser.Math.Linear(node.y, targetY, followRate);
+        node.sprite.setPosition(node.x, node.y);
+        const nodePulse = 0.9 + 0.14 * Math.sin(af.age * 38 - i * 1.3 + af.seed);
+        node.sprite.setScale(
+          (0.5 - i * 0.072) * af.powerScale * spawnGrow * tailTaper * nodePulse,
+          (0.35 - i * 0.048) * af.powerScale * spawnGrow * tailTaper * nodePulse
+        );
+        node.sprite.setAlpha((0.58 - i * 0.09) * tailTaper);
+      }
+
+      // Emit trailing glowing embers & streaked sparks (rate scales cleanly with flight speed)
+      af.emberTimer -= dt;
+      if (af.emberTimer <= 0) {
+        af.emberTimer = Phaser.Math.Clamp(0.042 / Math.sqrt(af.speedFactor), 0.022, 0.05);
+        const emitX = af.sprite.x - dir * (10 * af.powerScale);
+        const emitY = af.sprite.y + Phaser.Math.FloatBetween(-6, 6) * af.powerScale;
+        this.spawnDirectionalEmbers(emitX, emitY, (dir > 0 ? -1 : 1), af.powerScale > 1.2 ? 3 : 2, 0.72 * af.powerScale);
+      }
+
+      // Emit subtle rising fading smoke wisps from the flame tail
+      af.smokeTimer -= dt;
+      if (af.smokeTimer <= 0) {
+        af.smokeTimer = Phaser.Math.Clamp(0.085 / Math.sqrt(af.speedFactor), 0.045, 0.1);
+        const smokeX = af.sprite.x - dir * (18 * af.powerScale);
+        const smokeY = af.sprite.y + Phaser.Math.FloatBetween(-4, 4);
+        this.spawnFlameSmoke(smokeX, smokeY, dir, 1, 0.75 * af.powerScale);
+      }
+
+      if (af.sprite.x < -80 || af.sprite.x > worldWidth + 80) {
+        this.destroyActiveFlame(af);
+      } else if (traveled >= af.maxRange) {
+        this.beginFlameDissipation(af);
       }
     }
   }
 
   private handleFlameHitHedgehog(flame: Phaser.Physics.Arcade.Sprite, h: HedgehogRuntime): void {
     if (!flame.active || !h.sprite.active || this.celebrating) return;
+    const af = this.findActiveFlame(flame);
+    if (af?.dissipating) return;
+
     const hx = h.sprite.x;
     const hy = h.sprite.y - 18;
-    const dmg = this.flameStats.damage;
+    const dmg = af?.damage ?? this.flameStats.damage;
+    const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+    const dir = af?.dir ?? this.facingDir;
 
-    flame.destroy();
+    if (af) this.destroyActiveFlame(af);
+    else flame.destroy();
+
     h.hp = Math.max(0, h.hp - dmg);
     h.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (h.hp / h.maxHp));
 
@@ -2765,7 +3925,7 @@ export class GameScene extends Phaser.Scene {
       h.hitFlashTimer = 0.12;
       h.sprite.setTint(0xffd080).setTintMode(Phaser.TintModes.FILL);
       this.audio.playSfx('sfx_boss_hit', 0.52, 1.25);
-      this.spawnFlameBurst(hx, hy, 10);
+      this.spawnFlameImpact(hx, hy, powerScale, false, dir);
       this.spawnFloatingPopup(hx, hy - 18, `-${dmg}`, '#ffdf78');
       return;
     }
@@ -2776,24 +3936,28 @@ export class GameScene extends Phaser.Scene {
     this.hedgehogs = this.hedgehogs.filter((item) => item !== h);
 
     this.enemiesDefeated += 1;
-    this.score += FLAME_BONUS_POINTS;
-    this.updateHighScore();
     this.audio.playSfx('sfx_enemy_poof', 0.72);
 
-    this.spawnFlameBurst(hx, hy, 18);
+    this.spawnFlameImpact(hx, hy, powerScale, true, dir);
     this.spawnSparkleBurst(hx, hy, 10, [0xffe066, 0xff9a3c, 0xffffff]);
-    this.spawnFloatingPopup(hx, hy - 14, `+${FLAME_BONUS_POINTS}`, '#ffb347');
-    this.maybeSpawnHeartDrop(hx, hy);
+    this.maybeSpawnEnemyDrop(hx, hy, HEDGEHOG_COIN_VALUE);
     this.emitHudState();
   }
 
   private handleFlameHitBat(flame: Phaser.Physics.Arcade.Sprite, b: BatRuntime): void {
     if (!flame.active || !b.sprite.active || this.celebrating) return;
+    const af = this.findActiveFlame(flame);
+    if (af?.dissipating) return;
+
     const bx = b.sprite.x;
     const by = b.sprite.y;
-    const dmg = this.flameStats.damage;
+    const dmg = af?.damage ?? this.flameStats.damage;
+    const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+    const dir = af?.dir ?? this.facingDir;
 
-    flame.destroy();
+    if (af) this.destroyActiveFlame(af);
+    else flame.destroy();
+
     b.hp = Math.max(0, b.hp - dmg);
     b.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (b.hp / b.maxHp));
 
@@ -2801,7 +3965,7 @@ export class GameScene extends Phaser.Scene {
       b.hitFlashTimer = 0.12;
       b.sprite.setTint(0xffd080).setTintMode(Phaser.TintModes.FILL);
       this.audio.playSfx('sfx_boss_hit', 0.52, 1.25);
-      this.spawnFlameBurst(bx, by, 10);
+      this.spawnFlameImpact(bx, by, powerScale, false, dir);
       this.spawnFloatingPopup(bx, by - 18, `-${dmg}`, '#ffdf78');
       return;
     }
@@ -2812,28 +3976,29 @@ export class GameScene extends Phaser.Scene {
     this.bats = this.bats.filter((item) => item !== b);
 
     this.enemiesDefeated += 1;
-    this.score += FLAME_BONUS_POINTS;
-    this.updateHighScore();
     this.audio.playSfx('sfx_enemy_poof', 0.72);
 
-    this.spawnFlameBurst(bx, by, 18);
+    this.spawnFlameImpact(bx, by, powerScale, true, dir);
     this.spawnSparkleBurst(bx, by, 12, [0xffe066, 0xff9a3c, 0xffffff]);
-    this.spawnFloatingPopup(bx, by - 14, `+${FLAME_BONUS_POINTS}`, '#ffb347');
-    this.maybeSpawnHeartDrop(bx, by);
+    this.maybeSpawnEnemyDrop(bx, by, BAT_COIN_VALUE);
     this.emitHudState();
   }
 
-  private maybeSpawnHeartDrop(x: number, y: number): void {
-    if (Math.random() >= HEART_DROP_CHANCE) return;
-    this.spawnHeartDrop(x, y);
+  private maybeSpawnEnemyDrop(x: number, y: number, coinValue: number): void {
+    const roll = Math.random();
+    if (roll < HEART_DROP_CHANCE) {
+      this.spawnHeartDrop(x, y);
+    } else if (roll < HEART_DROP_CHANCE + COIN_DROP_CHANCE) {
+      this.spawnCoinDrop(x, y, coinValue);
+    }
   }
 
   private spawnHeartDrop(x: number, y: number): void {
     if (!this.heartDropGroup) return;
     const heart = this.physics.add
-      .image(x, y - 6, 'heart_full')
+      .image(x, y - 6, 'hud_heart')
       .setOrigin(0.5, 0.5)
-      .setScale(1.35)
+      .setScale(0.46)
       .setDepth(11);
     this.heartDropGroup.add(heart);
 
@@ -2843,14 +4008,46 @@ export class GameScene extends Phaser.Scene {
     body.setDragX(160);
     body.setVelocity(Phaser.Math.Between(-55, 55), -230);
     body.setCollideWorldBounds(false);
-    body.setSize(14, 14);
-    body.setOffset(1, 1);
+    body.setSize(52, 46);
+    body.setOffset(6, 5);
     body.updateFromGameObject();
+    body.prev.copy(body.position);
+    body.prevFrame.copy(body.position);
 
     this.heartDrops.push({
       sprite: heart,
       age: 0,
-      maxAge: HEART_DROP_LIFETIME,
+      maxAge: DROP_LIFETIME,
+    });
+  }
+
+  private spawnCoinDrop(x: number, y: number, value: number): void {
+    if (!this.coinDropGroup) return;
+    const coin = this.physics.add
+      .image(x, y - 6, 'hud_coin')
+      .setOrigin(0.5, 0.5)
+      .setScale(0.46)
+      .setDepth(11);
+    coin.setData('coinValue', value);
+    this.coinDropGroup.add(coin);
+
+    const body = coin.body as Phaser.Physics.Arcade.Body;
+    body.setAllowGravity(true);
+    body.setBounce(0.25, 0.35);
+    body.setDragX(160);
+    body.setVelocity(Phaser.Math.Between(-55, 55), -230);
+    body.setCollideWorldBounds(false);
+    body.setSize(52, 52);
+    body.setOffset(5, 5);
+    body.updateFromGameObject();
+    body.prev.copy(body.position);
+    body.prevFrame.copy(body.position);
+
+    this.coinDrops.push({
+      sprite: coin,
+      value,
+      age: 0,
+      maxAge: DROP_LIFETIME,
     });
   }
 
@@ -2867,10 +4064,31 @@ export class GameScene extends Phaser.Scene {
         this.heartDrops.splice(i, 1);
         continue;
       }
-      if (hd.age >= HEART_DROP_BLINK_START) {
+      if (hd.age >= DROP_BLINK_START) {
         hd.sprite.setAlpha(Math.sin(hd.age * 26) > 0 ? 1 : 0.22);
       } else {
         hd.sprite.setAlpha(1);
+      }
+    }
+  }
+
+  private updateCoinDrops(dt: number, worldHeight: number): void {
+    for (let i = this.coinDrops.length - 1; i >= 0; i--) {
+      const cd = this.coinDrops[i];
+      if (!cd.sprite.active) {
+        this.coinDrops.splice(i, 1);
+        continue;
+      }
+      cd.age += dt;
+      if (cd.sprite.y > worldHeight + 120 || cd.age >= cd.maxAge) {
+        cd.sprite.destroy();
+        this.coinDrops.splice(i, 1);
+        continue;
+      }
+      if (cd.age >= DROP_BLINK_START) {
+        cd.sprite.setAlpha(Math.sin(cd.age * 26) > 0 ? 1 : 0.22);
+      } else {
+        cd.sprite.setAlpha(1);
       }
     }
   }
@@ -2888,6 +4106,29 @@ export class GameScene extends Phaser.Scene {
     this.audio.playSfx('sfx_gem', 0.68, 1.15);
     this.spawnSparkleBurst(hx, hy, 14, [0xff4f70, 0xffd1dc, 0xffffff]);
     this.spawnFloatingPopup(hx, hy - 16, '+1 ♥', '#ff8fa3');
+    this.emitHudState();
+  }
+
+  private handleCoinDropPickup(coin: Phaser.Physics.Arcade.Image): void {
+    if (!coin.active || this.celebrating || this.respawnTimer > 0) return;
+
+    const cx = coin.x;
+    const cy = coin.y;
+    const value = Math.max(1, Number(coin.getData('coinValue')) || 1);
+    coin.destroy();
+    this.coinDrops = this.coinDrops.filter((item) => item.sprite !== coin);
+
+    const cam = this.cameras.main;
+    const { width: vw, height: vh, dpr } = getLogicalSize(this);
+    const screenX = Phaser.Math.Clamp(((cx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
+    const screenY = Phaser.Math.Clamp(((cy - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
+
+    this.saveData.coins += value;
+    persistSaveData(this.saveData);
+    this.audio.playSfx('sfx_gem', 0.68, 1.28);
+    this.spawnSparkleBurst(cx, cy, 14, [0xffe066, 0xfff8dc, 0xffb347]);
+    this.spawnFloatingPopup(cx, cy - 16, `+${value}`, '#ffe675');
+    gameBus.emit('hud:coin-fly', screenX, screenY, value);
     this.emitHudState();
   }
 
@@ -3032,7 +4273,7 @@ export class GameScene extends Phaser.Scene {
         }
         const blink = 0.5 + 0.5 * Math.sin(rd.timerSec * 24);
         rd.warnIcon.setAlpha(0.55 + 0.45 * blink);
-        rd.warnIcon.setScale(1.0 + 0.16 * blink);
+        rd.warnIcon.setScale((1.0 + 0.16 * blink) * 0.25);
         rd.warnLine.setAlpha(0.18 + 0.18 * blink);
       } else if (rd.timerSec <= 0) {
         rd.timerSec = rd.intervalSec;
@@ -3054,8 +4295,10 @@ export class GameScene extends Phaser.Scene {
     body.setAllowGravity(false);
     body.setVelocityY(fallSpeed);
     body.setAngularVelocity(Phaser.Math.Between(-90, 90));
-    body.setCircle(95, 33, 30);
+    body.setCircle(95, 33, 33);
     body.updateFromGameObject();
+    body.prev.copy(body.position);
+    body.prevFrame.copy(body.position);
   }
 
   private shatterRock(rock: Phaser.Physics.Arcade.Image): void {
@@ -3105,16 +4348,14 @@ export class GameScene extends Phaser.Scene {
     star.destroy();
 
     const levelNum = this.levelIndex + 1;
-    const prevMask = this.saveData.levelStarMasks[String(levelNum)] ?? 0;
+    const epProg = this.getEpisodeProgress();
+    const prevMask = epProg.levelStarMasks[String(levelNum)] ?? 0;
     const mergedMask = (prevMask | this.runStarMask | (1 << starIdx)) & 0b111;
     this.runStarMask = mergedMask;
     this.starsCollected = countStarMaskBits(mergedMask);
 
-    this.score += 100;
-    this.updateHighScore();
     this.audio.playSfx('sfx_gem', 0.65);
     this.spawnSparkleBurst(sx, sy, 14, [0xffe066, 0xfff8dc, 0xa8f0c6]);
-    this.spawnFloatingPopup(sx, sy - 16, '+100', '#ffe675');
     this.emitHudState();
   }
 
@@ -3126,16 +4367,14 @@ export class GameScene extends Phaser.Scene {
     this.keySprite = undefined;
 
     const cam = this.cameras.main;
-    const screenX = Phaser.Math.Clamp((kx - cam.worldView.x) * cam.zoom + cam.x, 20, this.scale.width - 20);
-    const screenY = Phaser.Math.Clamp((ky - cam.worldView.y) * cam.zoom + cam.y, 20, this.scale.height - 20);
+    const { width: vw, height: vh, dpr } = getLogicalSize(this);
+    const screenX = Phaser.Math.Clamp(((kx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
+    const screenY = Phaser.Math.Clamp(((ky - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
 
     this.hasKey = true;
-    this.score += 250;
-    this.updateHighScore();
     this.audio.playSfx('sfx_gem', 0.7);
 
     this.spawnSparkleBurst(kx, ky, 16, [0xffd740, 0xfff8dc, 0xffffff]);
-    this.spawnFloatingPopup(kx, ky - 16, this.t.popupKeyFound, '#ffe875');
     gameBus.emit('hud:toast', this.t.toastKeyFound, '#ffe875');
     gameBus.emit('hud:key-fly', screenX, screenY);
     this.emitHudState();
@@ -3162,6 +4401,8 @@ export class GameScene extends Phaser.Scene {
 
     // Polished Door Opening & Exit Sequence (NO camera zoom, NO camera shake, proportional character scale)
     this.celebrating = true;
+    this.hasKey = false;
+    this.emitHudState();
     const buildId = this.levelBuildId;
     const stillValid = () => this.scene.isActive('GameScene') && this.levelBuildId === buildId;
     const level = LEVELS[this.levelIndex] ?? LEVELS[0];
@@ -3179,20 +4420,16 @@ export class GameScene extends Phaser.Scene {
     pBody.setVelocity(0, 0);
     pBody.setAllowGravity(false);
 
-    this.levelBonus = 500 + this.lives * 100;
-    this.score += this.levelBonus;
-    this.updateHighScore();
-
     const spawnUnlockRing = (rx: number, ry: number, startScale: number, endScale: number) => {
       const ring = this.add
         .image(rx, ry, 'unlock_ring_px')
         .setOrigin(0.5, 0.5)
-        .setScale(startScale)
+        .setScale(startScale * 0.5)
         .setAlpha(0.95)
         .setDepth(13);
       this.tweens.add({
         targets: ring,
-        scale: endScale,
+        scale: endScale * 0.5,
         alpha: 0,
         duration: 340,
         ease: 'Cubic.easeOut',
@@ -3252,9 +4489,9 @@ export class GameScene extends Phaser.Scene {
           .setDepth(11.8);
         this.doorExitProp?.destroy();
         this.doorExitProp = this.add
-          .image(keyStartX, keyStartY, 'golden_key')
+          .image(keyStartX, keyStartY, 'hud_key_gold')
           .setOrigin(0.5, 0.5)
-          .setScale(0.13)
+          .setScale(0.56)
           .setAngle(approachDir * -32)
           .setDepth(12);
 
@@ -3369,7 +4606,7 @@ export class GameScene extends Phaser.Scene {
                       y: { min: -44, max: 0 },
                       speedY: { min: -48, max: -22 },
                       speedX: { min: -8, max: 8 },
-                      scale: { start: 0.75, end: 0.05 },
+                      scale: { start: 0.38, end: 0.03 },
                       alpha: { start: 0.9, end: 0 },
                       tint: [0xfff9c4, 0xffd740, 0xffffff],
                       lifespan: 520,
@@ -3549,7 +4786,6 @@ export class GameScene extends Phaser.Scene {
 
     if (this.lives <= 0) {
       this.lives = 0;
-      this.updateHighScore();
       this.setScreen('gameover');
       return;
     }
@@ -3587,7 +4823,7 @@ export class GameScene extends Phaser.Scene {
       speed: { min: 55, max: 210 },
       angle: { min: 0, max: 360 },
       gravityY: 220,
-      scale: { start: 1.15, end: 0 },
+      scale: { start: 0.58, end: 0 },
       alpha: { start: 1, end: 0 },
       lifespan: { min: 450, max: 850 },
       tint: tints,
@@ -3596,6 +4832,23 @@ export class GameScene extends Phaser.Scene {
     emitter.setDepth(20);
     emitter.explode(count);
     this.time.delayedCall(950, () => emitter.destroy());
+  }
+
+  private spawnConfettiBurst(x: number, y: number, count: number): void {
+    const emitter = this.add.particles(x, y, 'confetti_px', {
+      speed: { min: 65, max: 195 },
+      angle: { min: 205, max: 335 },
+      gravityY: 260,
+      scale: { start: 0.52, end: 0.16 },
+      rotate: { min: -260, max: 260 },
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 650, max: 1150 },
+      tint: [0xffd740, 0xef5a47, 0xfff3c4, 0x8ef2b8, 0xffa73b],
+      emitting: false,
+    });
+    emitter.setDepth(21);
+    emitter.explode(count);
+    this.time.delayedCall(1250, () => emitter.destroy());
   }
 
   private spawnDustBurst(x: number, y: number, count: number): void {
@@ -3616,11 +4869,12 @@ export class GameScene extends Phaser.Scene {
   private spawnFloatingPopup(x: number, y: number, text: string, color: string): void {
     const label = this.add
       .text(x, y, text, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
         fontSize: '16px',
         color,
-        stroke: '#2b1b12',
-        strokeThickness: 4,
+        stroke: '#2c1e14',
+        strokeThickness: 3,
         padding: { x: 4, y: 4 },
       })
       .setOrigin(0.5)
@@ -3639,9 +4893,10 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     if (this.bgImage && this.bgImage.visible) {
       const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+      const { width: vw, height: vh } = getLogicalSize(this);
       const zoom = Math.max(0.5, this.baseZoom);
-      const visW = cam.width / zoom;
-      const visH = cam.height / zoom;
+      const visW = vw / zoom;
+      const visH = vh / zoom;
       const maxScrollX = Math.max(1, level.worldWidth - visW);
       const maxScrollY = Math.max(1, level.worldHeight - visH);
       const progX = Phaser.Math.Clamp(cam.worldView.x / maxScrollX, 0, 1);
@@ -3658,37 +4913,33 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private updateHighScore(): void {
-    if (this.score > this.saveData.highScore) {
-      this.saveData.highScore = this.score;
-      persistSaveData(this.saveData);
-    }
-  }
-
   private emitHudState(): void {
     const level = LEVELS[this.levelIndex] ?? LEVELS[0];
     const lang = this.saveData.language;
+    const epProg = this.getEpisodeProgress();
     const payload: HudState = {
       screen: this.screen,
       language: lang,
-      score: this.score,
-      highScore: this.saveData.highScore,
+      coins: this.saveData.coins,
       lives: this.lives,
       maxLives: this.maxLives,
+      episodeIndex: this.episodeIndex,
+      episodeCount: EPISODE_COUNT,
       levelIndex: this.levelIndex,
       levelCount: LEVELS.length,
-      levelName: getLevelName(level.id, lang),
+      levelName: getLevelName(level.id, lang, this.episodeIndex + 1),
       hasKey: this.hasKey,
       starsCollected: this.starsCollected,
       starsTotal: this.starsTotal,
+      totalCollectedStars: this.getTotalCollectedStars(),
+      orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
       muted: this.audio?.isMuted() ?? false,
-      unlockedLevel: this.saveData.unlockedLevel,
-      completedLevels: [...this.saveData.completedLevels],
-      levelStars: { ...this.saveData.levelStars },
-      levelStarMasks: { ...this.saveData.levelStarMasks },
+      unlockedLevel: epProg.unlockedLevel,
+      completedLevels: [...epProg.completedLevels],
+      levelStars: { ...epProg.levelStars },
+      levelStarMasks: { ...epProg.levelStarMasks },
       flameCooldown: this.flameCooldown,
       flameCooldownMax: this.flameStats.cooldown,
-      levelBonus: this.levelBonus,
       bossName: level.boss ? this.t.bossName : undefined,
       bossHp: this.boss ? this.boss.hp : 0,
       bossMaxHp: level.boss?.maxHp ?? 0,
@@ -3704,24 +4955,30 @@ export class GameScene extends Phaser.Scene {
       get state() {
         const body = scene.player?.body as Phaser.Physics.Arcade.Body | undefined;
         const bossRemaining = scene.boss && scene.boss.hp > 0 ? 1 : 0;
+        const epProg = scene.getEpisodeProgress();
         return {
           screen: scene.screen === 'level_clear' ? 'playing' : scene.screen,
           rawScreen: scene.screen,
           language: scene.saveData.language,
-          score: scene.score,
-          highScore: scene.saveData.highScore,
+          coins: scene.saveData.coins,
           lives: scene.lives,
           maxLives: scene.maxLives,
+          episode: scene.episodeIndex + 1,
+          episodeCount: EPISODE_COUNT,
           level: scene.levelIndex + 1,
-          unlockedLevel: scene.saveData.unlockedLevel,
+          unlockedLevel: epProg.unlockedLevel,
           hasKey: scene.hasKey,
           starsCollected: scene.starsCollected,
           starsTotal: scene.starsTotal,
-          levelStars: { ...scene.saveData.levelStars },
-          levelStarMasks: { ...scene.saveData.levelStarMasks },
+          totalCollectedStars: scene.getTotalCollectedStars(),
+          orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
+          levelStars: { ...epProg.levelStars },
+          levelStarMasks: { ...epProg.levelStarMasks },
           flameStats: { ...scene.flameStats },
           flameCooldown: Number(scene.flameCooldown.toFixed(2)),
+          activeFlamesCount: scene.activeFlames.length,
           heartDropsActive: scene.heartDrops.filter((h) => h.sprite.active).length,
+          coinDropsActive: scene.coinDrops.filter((c) => c.sprite.active).length,
           enemiesDefeated: scene.enemiesDefeated,
           enemiesRemaining:
             scene.hedgehogs.filter((h) => h.sprite.active).length +
@@ -3738,7 +4995,8 @@ export class GameScene extends Phaser.Scene {
           keyX: scene.keySprite?.active ? Math.round(scene.keySprite.x) : null,
           keyY: scene.keySprite?.active ? Math.round(scene.keySprite.y) : null,
           ridingMovingPlatform: Boolean(scene.activeMovingPlatform),
-          cameraZoom: Number(scene.cameras.main.zoom.toFixed(3)),
+          renderDpr: getRenderDpr(),
+          cameraZoom: Number((scene.cameras.main.zoom / getRenderDpr()).toFixed(3)),
           playerSamePlatformTimer: Number(scene.playerSamePlatformTimer.toFixed(2)),
           checkpointsActivated: scene.checkpoints.filter((c) => c.activated).length,
           player: {
@@ -3786,16 +5044,45 @@ export class GameScene extends Phaser.Scene {
       loadLevel(idx: number) {
         const clamped = Phaser.Math.Clamp(idx, 0, LEVELS.length - 1);
         scene.levelIndex = clamped;
-        scene.levelStartScore = scene.score;
         scene.lives = scene.maxLives;
         scene.buildLevel(clamped);
         scene.setScreen('playing');
+        gameBus.emit('hud:level-intro', LEVELS[scene.levelIndex].id, scene.episodeIndex + 1);
+      },
+      selectEpisode(epIdx: number) {
+        const next = Phaser.Math.Clamp(Math.floor(epIdx), 0, EPISODE_COUNT - 1);
+        scene.episodeIndex = next;
+        scene.saveData.currentEpisode = next;
+        persistSaveData(scene.saveData);
+        scene.emitHudState();
       },
       openSelector() {
         scene.openSelector();
       },
       openSettings() {
         scene.openSettings();
+      },
+      openStories() {
+        scene.openStories();
+      },
+      unlockAllOrbs() {
+        scene.unlockAllOrbs();
+      },
+      setFlameStats(partial: Partial<FlameStats>) {
+        if (typeof partial.speed === 'number' && Number.isFinite(partial.speed)) {
+          scene.flameStats.speed = Math.max(40, partial.speed);
+        }
+        if (typeof partial.range === 'number' && Number.isFinite(partial.range)) {
+          scene.flameStats.range = Math.max(36, partial.range);
+        }
+        if (typeof partial.cooldown === 'number' && Number.isFinite(partial.cooldown)) {
+          scene.flameStats.cooldown = Math.max(0.12, partial.cooldown);
+        }
+        if (typeof partial.damage === 'number' && Number.isFinite(partial.damage)) {
+          scene.flameStats.damage = Math.max(1, partial.damage);
+        }
+        scene.emitHudState();
+        return { ...scene.flameStats };
       },
     };
   }

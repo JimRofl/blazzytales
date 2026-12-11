@@ -13,7 +13,9 @@ export type SfxKey =
   | 'sfx_enemy_poof'
   | 'sfx_checkpoint'
   | 'sfx_boss_charge'
-  | 'sfx_boss_hit';
+  | 'sfx_boss_hit'
+  | 'sfx_step'
+  | 'sfx_land';
 
 export type BgmKey = 'bgm_menu' | 'bgm_forest' | 'bgm_boss';
 
@@ -90,9 +92,106 @@ export class AudioManager {
 
   public playSfx(key: SfxKey, volume = 0.65, rate = 1.0): void {
     if (this.muted || !this.unlocked) return;
+    if (key === 'sfx_step') {
+      this.playProceduralStep(volume, rate);
+      return;
+    }
+    if (key === 'sfx_land') {
+      this.playProceduralLand(volume, rate);
+      return;
+    }
     if (this.scene.cache.audio.exists(key)) {
       this.scene.sound.play(key, { volume, rate });
     }
+  }
+
+  private getWebAudioContext(): AudioContext | null {
+    const ctx = (this.scene.sound as unknown as { context?: AudioContext }).context;
+    if (!ctx || ctx.state !== 'running') return null;
+    return ctx;
+  }
+
+  private playProceduralStep(volume: number, rate: number): void {
+    const ctx = this.getWebAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.062;
+
+    // Soft warm low-mid thump
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(185 * rate, now);
+    osc.frequency.exponentialRampToValueAtTime(78 * rate, now + dur);
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.linearRampToValueAtTime(volume * 0.42, now + 0.005);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+
+    // Subtle grassy brush tap (filtered noise)
+    const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.045));
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufLen);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(920 * rate, now);
+    filter.Q.setValueAtTime(1.4, now);
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(volume * 0.22, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+  }
+
+  private playProceduralLand(volume: number, rate: number): void {
+    const ctx = this.getWebAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.11;
+
+    // Soft cushiony landing thud
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145 * rate, now);
+    osc.frequency.exponentialRampToValueAtTime(48 * rate, now + dur);
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.linearRampToValueAtTime(volume * 0.58, now + 0.006);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+
+    // Gentle mossy earth pat
+    const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.075));
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.5);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(640 * rate, now);
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(volume * 0.28, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
   }
 
   public isMuted(): boolean {

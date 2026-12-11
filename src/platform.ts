@@ -1,39 +1,63 @@
-import { countStarMaskBits, type Language } from './i18n';
-import type { SaveData } from './types';
+import { countStarMaskBits, EPISODE_COUNT, type Language } from './i18n';
+import type { EpisodeProgress, SaveData } from './types';
 
 const SAVE_KEY = 'puggy_leap_save_v1';
-const HIGH_SCORE_KEY = 'high_score';
 const MAX_LEVELS = 9;
 const memoryFallback = new Map<string, unknown>();
 
+export function isEpisodeCompleted(ep: EpisodeProgress | null | undefined): boolean {
+  if (!ep || !Array.isArray(ep.completedLevels)) return false;
+  for (let lvl = 1; lvl <= MAX_LEVELS; lvl++) {
+    if (!ep.completedLevels.includes(lvl)) return false;
+  }
+  return true;
+}
+
+export function createDefaultEpisodeProgress(unlockedLevel = 1): EpisodeProgress {
+  return {
+    unlockedLevel,
+    completedLevels: [],
+    levelStars: {},
+    levelStarMasks: {},
+  };
+}
+
+export function createDefaultEpisodes(): Record<string, EpisodeProgress> {
+  const episodes: Record<string, EpisodeProgress> = {};
+  for (let ep = 1; ep <= EPISODE_COUNT; ep++) {
+    episodes[String(ep)] = createDefaultEpisodeProgress(ep === 1 ? 1 : 0);
+  }
+  return episodes;
+}
+
 export const DEFAULT_SAVE: SaveData = {
-  schemaVersion: 3,
-  highScore: 0,
+  schemaVersion: 6,
+  coins: 0,
   bestLevel: 1,
   unlockedLevel: 1,
   completedLevels: [],
   levelStars: {},
   levelStarMasks: {},
+  currentEpisode: 0,
+  episodes: createDefaultEpisodes(),
+  orbsUnlockedCheat: false,
   muted: false,
   language: 'en',
 };
 
-function sanitizeSaveData(raw: Partial<SaveData> | null | undefined, extraHigh = 0): SaveData {
+function sanitizeEpisodeProgress(
+  raw: Partial<EpisodeProgress> | null | undefined,
+  isFirstEpisode: boolean,
+  fallbackBestLevel?: number
+): EpisodeProgress {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const highScore = Math.max(
-    Number.isFinite(src.highScore) ? (src.highScore as number) : 0,
-    Number.isFinite(extraHigh) ? extraHigh : 0
-  );
+  const minUnlocked = isFirstEpisode ? 1 : 0;
   const rawUnlocked = Number.isFinite(src.unlockedLevel)
     ? (src.unlockedLevel as number)
-    : Number.isFinite(src.bestLevel)
-      ? (src.bestLevel as number)
-      : 1;
-  const unlockedLevel = Math.max(1, Math.min(MAX_LEVELS, Math.floor(rawUnlocked)));
-  const bestLevel = Math.max(
-    unlockedLevel,
-    Number.isFinite(src.bestLevel) ? Math.min(MAX_LEVELS, Math.max(1, Math.floor(src.bestLevel as number))) : 1
-  );
+    : Number.isFinite(fallbackBestLevel)
+      ? (fallbackBestLevel as number)
+      : minUnlocked;
+  const unlockedLevel = Math.max(minUnlocked, Math.min(MAX_LEVELS, Math.floor(rawUnlocked)));
 
   const completedSet = new Set<number>();
   if (Array.isArray(src.completedLevels)) {
@@ -72,16 +96,77 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined, extraHigh =
     levelStars[key] = countStarMaskBits(mask);
   }
 
-  const language: Language = src.language === 'ru' ? 'ru' : 'en';
-
   return {
-    schemaVersion: DEFAULT_SAVE.schemaVersion,
-    highScore,
-    bestLevel,
     unlockedLevel,
     completedLevels: Array.from(completedSet).sort((a, b) => a - b),
     levelStars,
     levelStarMasks,
+  };
+}
+
+function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const coins = Number.isFinite(src.coins) ? Math.max(0, Math.floor(src.coins as number)) : 0;
+  const prevSchemaVersion = Number.isFinite(src.schemaVersion) ? Math.floor(src.schemaVersion as number) : 0;
+
+  const rawEpisodes = src.episodes && typeof src.episodes === 'object' ? src.episodes : null;
+  const episodes: Record<string, EpisodeProgress> = {};
+
+  for (let ep = 1; ep <= EPISODE_COUNT; ep++) {
+    const epKey = String(ep);
+    if (rawEpisodes && rawEpisodes[epKey]) {
+      episodes[epKey] = sanitizeEpisodeProgress(rawEpisodes[epKey], ep === 1);
+    } else if (ep === 1) {
+      // Backward-compatible migration from legacy flat Ep 1 save fields
+      episodes[epKey] = sanitizeEpisodeProgress(
+        {
+          unlockedLevel: src.unlockedLevel,
+          completedLevels: src.completedLevels,
+          levelStars: src.levelStars,
+          levelStarMasks: src.levelStarMasks,
+        },
+        true,
+        src.bestLevel
+      );
+    } else {
+      episodes[epKey] = createDefaultEpisodeProgress(0);
+    }
+  }
+
+  // Enforce sequential episode unlock on migration from schema < 6 and ensure completed episodes unlock the next episode
+  for (let ep = 2; ep <= EPISODE_COUNT; ep++) {
+    const prevEp = episodes[String(ep - 1)];
+    const currEp = episodes[String(ep)];
+    if (isEpisodeCompleted(prevEp)) {
+      currEp.unlockedLevel = Math.max(currEp.unlockedLevel, 1);
+    } else if (prevSchemaVersion < 6 && currEp.completedLevels.length === 0 && currEp.unlockedLevel <= 1) {
+      currEp.unlockedLevel = 0;
+    }
+  }
+
+  const ep1 = episodes['1'];
+  const bestLevel = Math.max(
+    ep1.unlockedLevel,
+    Number.isFinite(src.bestLevel) ? Math.min(MAX_LEVELS, Math.max(1, Math.floor(src.bestLevel as number))) : 1
+  );
+
+  const currentEpisode = Number.isFinite(src.currentEpisode)
+    ? Math.max(0, Math.min(EPISODE_COUNT - 1, Math.floor(src.currentEpisode as number)))
+    : 0;
+
+  const language: Language = src.language === 'ru' ? 'ru' : 'en';
+
+  return {
+    schemaVersion: DEFAULT_SAVE.schemaVersion,
+    coins,
+    bestLevel,
+    unlockedLevel: ep1.unlockedLevel,
+    completedLevels: [...ep1.completedLevels],
+    levelStars: { ...ep1.levelStars },
+    levelStarMasks: { ...ep1.levelStarMasks },
+    currentEpisode,
+    episodes,
+    orbsUnlockedCheat: Boolean(src.orbsUnlockedCheat),
     muted: Boolean(src.muted),
     language,
   };
@@ -122,29 +207,26 @@ export async function loadSaveData(): Promise<SaveData> {
   try {
     if (storage) {
       const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 500));
-      const [rawSave, rawHigh] = await Promise.race([
-        Promise.all([storage.get<Partial<SaveData>>(SAVE_KEY), storage.get<number>(HIGH_SCORE_KEY, 0)]),
-        timeout.then(() => [null, 0] as const),
+      const rawSave = await Promise.race([
+        storage.get<Partial<SaveData>>(SAVE_KEY),
+        timeout,
       ]);
-      return sanitizeSaveData(rawSave, rawHigh ?? 0);
+      return sanitizeSaveData(rawSave);
     }
   } catch {
     // Fall back gracefully
   }
 
   const localSave = safeLocalGet<Partial<SaveData>>(SAVE_KEY, {});
-  const localHigh = safeLocalGet<number>(HIGH_SCORE_KEY, 0);
-  return sanitizeSaveData(localSave, localHigh);
+  return sanitizeSaveData(localSave);
 }
 
 export function persistSaveData(data: SaveData): void {
   const storage = window.pillowfort?.storage;
   if (storage) {
     void storage.set(SAVE_KEY, data).catch(() => {});
-    void storage.set(HIGH_SCORE_KEY, data.highScore).catch(() => {});
   } else {
     safeLocalSet(SAVE_KEY, data);
-    safeLocalSet(HIGH_SCORE_KEY, data.highScore);
   }
 }
 
@@ -158,7 +240,6 @@ export function registerAutoSave(getSnapshot: () => { save: SaveData }): () => v
       const { save } = getSnapshot();
       return {
         [SAVE_KEY]: save,
-        [HIGH_SCORE_KEY]: save.highScore,
       };
     },
     { intervalMs: 10000 }

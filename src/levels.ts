@@ -176,7 +176,7 @@ function buildLevel1(): LevelDef {
   const s1Step: EarthPlatformDef = { x: 1035, y: 625, blocks: 1 };
   const s1Perch: EarthPlatformDef = { x: 1170, y: 540, blocks: 1 };
   const s2Perch: EarthPlatformDef = { x: 2460, y: 285, blocks: 1 };
-  const s3Step: EarthPlatformDef = { x: 3860, y: 445, blocks: 1 };
+  const s3Step: EarthPlatformDef = { x: 3840, y: 445, blocks: 1 };
   const s3Perch: EarthPlatformDef = { x: 3990, y: 355, blocks: 1 };
 
   return {
@@ -266,7 +266,7 @@ function buildLevel2(): LevelDef {
     ],
     movingPlatforms: [
       { x: 680, y: 2220, endX: 680, endY: 1980, speed: 84 },
-      { x: 575, y: 1430, endX: 840, endY: 1210, speed: 88 },
+      { x: 600, y: 1430, endX: 810, endY: 1210, speed: 88 },
     ],
     mushrooms: [
       { x: 220, y: p2.y, bounceVy: -845 },
@@ -323,7 +323,6 @@ function buildLevel3(): LevelDef {
   const s1Step: EarthPlatformDef = { x: 4040, y: 750, blocks: 1 };
   const s1Perch: EarthPlatformDef = { x: 4180, y: 665, blocks: 1 };
   const s2Perch: EarthPlatformDef = { x: 2830, y: 595, blocks: 1 };
-  const s3Step: EarthPlatformDef = { x: 450, y: 445, blocks: 1 };
   const s3Perch: EarthPlatformDef = { x: 595, y: 360, blocks: 1 };
 
   return {
@@ -340,7 +339,7 @@ function buildLevel3(): LevelDef {
     checkpoints: [{ x: p5.x, y: p5.y }],
     platforms: [
       p0, p1, p2, p3, p4, p5, p6, p7, p8, pKey, p9, p10, p11,
-      s1Step, s1Perch, s2Perch, s3Step, s3Perch,
+      s1Step, s1Perch, s2Perch, s3Perch,
     ],
     movingPlatforms: [
       { x: 2955, y: 735, endX: 2835, endY: 770, speed: 94 },
@@ -370,7 +369,7 @@ function buildLevel3(): LevelDef {
       rockAbove(3860, p2.y, 3.05, 1.2, 325, 340),
       rockAbove(1865, p7.y, 2.95, 1.6, 330, 340),
       rockAbove(950, p9.y, 2.9, 1.9, 335, 340),
-      rockAbove(450, s3Step.y, 2.95, 1.5, 330, 260),
+      rockAbove(460, p11.y, 2.95, 1.5, 330, 260),
     ],
     stars: [
       { x: s1Perch.x, y: s1Perch.y - 52 },
@@ -400,9 +399,10 @@ function buildLevel4(): LevelDef {
   const p13: EarthPlatformDef = { x: 1060, y: 2850, blocks: 2 };
   const p14: EarthPlatformDef = { x: 840, y: 3120, blocks: 4 }; // Bottom Exit Chamber
 
-  // Return bounce steps so player can climb back up from bottom/p12 if they skipped the key
+  // Return bounce steps so player can climb back up from bottom/p12 to p11 and back to start
   const ret1: EarthPlatformDef = { x: 520, y: 2945, blocks: 2 };
   const ret2: EarthPlatformDef = { x: 580, y: 2765, blocks: 1 };
+  const ret3: EarthPlatformDef = { x: 640, y: 2415, blocks: 1 };
 
   // Star perches
   const s1Perch: EarthPlatformDef = { x: 250, y: 355, blocks: 1 };
@@ -427,25 +427,34 @@ function buildLevel4(): LevelDef {
     ],
     platforms: [
       p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14,
-      ret1, ret2, s1Perch, s2Perch, s3Perch, s3Return,
+      ret1, ret2, ret3, s1Perch, s2Perch, s3Perch, s3Return,
     ],
     movingPlatforms: [
-      { x: 1080, y: 940, endX: 680, endY: 940, speed: 98 },
-      { x: 680, y: 1990, endX: 1080, endY: 1990, speed: 104 },
+      { x: 1060, y: 880, endX: 680, endY: 1005, speed: 102 },
+      { x: 680, y: 1930, endX: 1080, endY: 2050, speed: 106 },
     ],
     mushrooms: [
+      { x: 585, y: p1.y, bounceVy: -865 },
+      { x: 875, y: p2.y, bounceVy: -865 },
+      { x: 1215, y: p3.y, bounceVy: -865 },
+      { x: 775, y: p5.y, bounceVy: -865 },
+      { x: 1155, y: p6.y, bounceVy: -865 },
+      { x: 925, y: p7.y, bounceVy: -865 },
+      { x: 555, y: p8.y, bounceVy: -865 },
+      { x: 945, y: p10.y, bounceVy: -865 },
+      { x: 490, y: p11.y, bounceVy: -865 },
       { x: 575, y: p12.y, bounceVy: -855 },
       { x: 645, y: p14.y, bounceVy: -860 },
       { x: 455, y: ret1.y, bounceVy: -860 },
       { x: 230, y: s3Perch.y, bounceVy: -855 },
     ],
     hedgehogs: [
-      hogOn(p1, 82),
-      hogOn(p3, 86),
-      hogOn(p5, 88),
-      hogOn(p7, 90),
-      hogOn(p10, 92),
-      hogOn(p11, 84, 52, 28),
+      hogOn(p1, 82, 28, 92),
+      hogOn(p3, 86, 92, 28),
+      hogOn(p5, 88, 92, 28),
+      hogOn(p7, 90, 28, 92),
+      hogOn(p10, 92, 28, 92),
+      hogOn(p11, 84, 28, 96),
     ],
     bats: [
       batAt(740, 480, 190, 112, worldWidth, 24, 3.2),
@@ -512,7 +521,7 @@ function buildLevel5(): LevelDef {
   const p21: EarthPlatformDef = { x: 1850, y: 650, blocks: 2 };
   const p22: EarthPlatformDef = { x: 1165, y: 590, blocks: 2 };
   const p23: EarthPlatformDef = { x: 890, y: 545, blocks: 1 };
-  const p24: EarthPlatformDef = { x: 615, y: 515, blocks: 2 };
+  const p24: EarthPlatformDef = { x: 615, y: 500, blocks: 2 };
   const p25: EarthPlatformDef = { x: 260, y: 500, blocks: 3 };
 
   // Star perches
@@ -545,7 +554,7 @@ function buildLevel5(): LevelDef {
       { x: 775, y: 2165, endX: 1030, endY: 2165, speed: 108 },
       { x: 2340, y: 1915, endX: 2340, endY: 1735, speed: 104 },
       { x: 1095, y: 1715, endX: 835, endY: 1665, speed: 112 },
-      { x: 250, y: 1390, endX: 250, endY: 1215, speed: 108 },
+      { x: 240, y: 1390, endX: 240, endY: 1215, speed: 108 },
       { x: 1640, y: 645, endX: 1370, endY: 595, speed: 118 },
     ],
     mushrooms: [
@@ -606,24 +615,24 @@ function buildLevel6(): LevelDef {
   const p2: EarthPlatformDef = { x: 950, y: 1245, blocks: 2 };
   const p3: EarthPlatformDef = { x: 1310, y: 1360, blocks: 2 };
   const p4: EarthPlatformDef = { x: 2010, y: 1525, blocks: 2 };
-  const p5: EarthPlatformDef = { x: 2370, y: 1610, blocks: 2 };
+  const p5: EarthPlatformDef = { x: 2370, y: 1620, blocks: 2 };
   const p6: EarthPlatformDef = { x: 2780, y: 1620, blocks: 3 }; // Checkpoint 1
 
-  // East Vertical Climb (y: 1620 -> 550)
+  // East Vertical Climb (y: 1620 -> 545)
   const p7: EarthPlatformDef = { x: 2740, y: 1435, blocks: 2 };
   const p8: EarthPlatformDef = { x: 2720, y: 1180, blocks: 2 };
   const p9: EarthPlatformDef = { x: 2440, y: 1100, blocks: 2 };
   const p10: EarthPlatformDef = { x: 2620, y: 910, blocks: 2 };
   const p11: EarthPlatformDef = { x: 2920, y: 825, blocks: 2 };
   const p12: EarthPlatformDef = { x: 2780, y: 635, blocks: 2 };
-  const pKey: EarthPlatformDef = { x: 2950, y: 550, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 2950, y: 545, blocks: 2 };
 
   // Upper Canopy Return (R -> L, y: 545 -> 500)
   const p14: EarthPlatformDef = { x: 2560, y: 545, blocks: 3 }; // Checkpoint 2
   const p15: EarthPlatformDef = { x: 1810, y: 515, blocks: 2 };
   const p16: EarthPlatformDef = { x: 1530, y: 470, blocks: 1 };
   const p17: EarthPlatformDef = { x: 1235, y: 535, blocks: 2 };
-  const p18: EarthPlatformDef = { x: 540, y: 505, blocks: 2 };
+  const p18: EarthPlatformDef = { x: 560, y: 500, blocks: 2 };
   const p19: EarthPlatformDef = { x: 240, y: 500, blocks: 3 }; // Exit Door
 
   // Star perches & return pads
@@ -657,7 +666,7 @@ function buildLevel6(): LevelDef {
       { x: 1525, y: 1410, endX: 1795, endY: 1490, speed: 116 },
       { x: 2955, y: 1415, endX: 2955, endY: 1185, speed: 114 },
       { x: 2280, y: 545, endX: 2015, endY: 515, speed: 122 },
-      { x: 1015, y: 535, endX: 745, endY: 505, speed: 124 },
+      { x: 1015, y: 535, endX: 775, endY: 500, speed: 124 },
     ],
     mushrooms: [
       { x: 2905, y: p6.y, bounceVy: -860 },
@@ -693,11 +702,11 @@ function buildLevel6(): LevelDef {
       rockAbove(2720, p8.y, 2.5, 1.2, 370, 300),
       rockAbove(2780, p12.y, 2.45, 1.6, 370, 300),
       rockAbove(1530, p16.y, 2.45, 1.1, 375, 310),
-      rockAbove(540, p18.y, 2.45, 1.5, 375, 310),
+      rockAbove(560, p18.y, 2.45, 1.5, 375, 310),
       rockAbove(1390, s3Step.y, 2.5, 1.5, 370, 240),
     ],
     stars: [
-      { x: s1Perch.x, y: s1Perch.y - 52 },
+      { x: s1Perch.x, y: s1Perch.y - 125 },
       { x: s2Perch.x, y: s2Perch.y - 52 },
       { x: s3Perch.x, y: s3Perch.y - 52 },
     ],
@@ -722,8 +731,8 @@ function buildLevel7(): LevelDef {
   const p10: EarthPlatformDef = { x: 1300, y: 1745, blocks: 2 };
   const p11: EarthPlatformDef = { x: 520, y: 1575, blocks: 2 };
   const p12: EarthPlatformDef = { x: 280, y: 1490, blocks: 1 };
-  const p13: EarthPlatformDef = { x: 500, y: 1300, blocks: 3 }; // Checkpoint 2
-  const p14: EarthPlatformDef = { x: 955, y: 1015, blocks: 2 };
+  const p13: EarthPlatformDef = { x: 485, y: 1300, blocks: 3 }; // Checkpoint 2
+  const p14: EarthPlatformDef = { x: 970, y: 1015, blocks: 2 };
   const p15: EarthPlatformDef = { x: 1210, y: 935, blocks: 1 };
   const p16: EarthPlatformDef = { x: 1000, y: 750, blocks: 2 };
   const pKey: EarthPlatformDef = { x: 1560, y: 685, blocks: 2 };
@@ -758,12 +767,12 @@ function buildLevel7(): LevelDef {
       s1Perch, s2Perch, s3Step, s3Perch,
     ],
     movingPlatforms: [
-      { x: 820, y: 3220, endX: 1120, endY: 3000, speed: 116 },
+      { x: 830, y: 3220, endX: 1110, endY: 3000, speed: 116 },
       { x: 1090, y: 2690, endX: 740, endY: 2550, speed: 120 },
-      { x: 715, y: 2245, endX: 1035, endY: 2030, speed: 124 },
+      { x: 730, y: 2245, endX: 1035, endY: 2030, speed: 124 },
       { x: 1085, y: 1720, endX: 735, endY: 1580, speed: 126 },
-      { x: 745, y: 1280, endX: 745, endY: 1020, speed: 122 },
-      { x: 1195, y: 745, endX: 1415, endY: 690, speed: 128 },
+      { x: 757, y: 1280, endX: 757, endY: 1020, speed: 122 },
+      { x: 1210, y: 745, endX: 1350, endY: 690, speed: 128 },
     ],
     mushrooms: [
       { x: 1520, y: p3.y, bounceVy: -865 },
@@ -849,7 +858,7 @@ function buildLevel8(): LevelDef {
   const p24: EarthPlatformDef = { x: 420, y: 1255, blocks: 2 };
   const p25: EarthPlatformDef = { x: 740, y: 1455, blocks: 3 }; // Checkpoint 3
   const p26: EarthPlatformDef = { x: 1455, y: 1415, blocks: 1 };
-  const p27: EarthPlatformDef = { x: 1700, y: 1465, blocks: 2 };
+  const p27: EarthPlatformDef = { x: 1700, y: 1455, blocks: 2 };
   const p28: EarthPlatformDef = { x: 2050, y: 1455, blocks: 3 }; // Castle Gate Exit
 
   // Star perches
@@ -885,11 +894,11 @@ function buildLevel8(): LevelDef {
     movingPlatforms: [
       { x: 775, y: 2310, endX: 1055, endY: 2270, speed: 132 },
       { x: 2075, y: 2265, endX: 2365, endY: 2215, speed: 134 },
-      { x: 3300, y: 1880, endX: 3300, endY: 1625, speed: 128 },
+      { x: 3410, y: 1880, endX: 3410, endY: 1625, speed: 128 },
       { x: 2735, y: 1320, endX: 2735, endY: 1080, speed: 130 },
-      { x: 2545, y: 725, endX: 2260, endY: 685, speed: 136 },
+      { x: 2545, y: 725, endX: 2310, endY: 685, speed: 136 },
       { x: 1210, y: 560, endX: 945, endY: 520, speed: 138 },
-      { x: 965, y: 1455, endX: 1245, endY: 1415, speed: 138 },
+      { x: 1010, y: 1455, endX: 1260, endY: 1415, speed: 138 },
     ],
     mushrooms: [
       { x: 3320, y: p7.y, bounceVy: -870 },
@@ -954,7 +963,7 @@ function buildLevel8(): LevelDef {
 // Level 9 (Boss Arena) — kept completely unchanged!
 const LEVEL_9_BOSS: LevelDef = {
   id: 9,
-  name: 'Уровень 9: Грозный Страж',
+  name: 'Уровень 9: Громорог',
   subtitle: 'Перепрыгни на арену, уклоняйся от атак и опали Стража пламенем!',
   worldWidth: 1680,
   worldHeight: 900,
@@ -992,7 +1001,7 @@ const LEVEL_9_BOSS: LevelDef = {
     { x: 1450, y: 470 },
   ],
   boss: {
-    name: 'Грозный Страж',
+    name: 'Громорог',
     x: 1180,
     y: 740,
     minX: 495,

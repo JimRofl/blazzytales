@@ -1,7 +1,7 @@
 {
   "name": "dragon-leap",
-  "version": "1.0.1",
-  "buildNumber": 2,
+  "version": "1.1.0",
+  "buildNumber": 3,
   "private": true,
   "description": "Dragon Leap — a browser platform game built with Phaser.",
   "homepage": "https://jimrofl.github.io/blazzytales/",

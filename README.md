@@ -6,10 +6,12 @@ Dragon Leap is a browser platform game about a young dragon exploring the Dark F
 
 **[Launch Blazzy Tales](https://jimrofl.github.io/blazzytales/)**
 
-Current release: **1.0.1 (Build 2)**.
+Current release: **1.1.0 (Build 3)**.
 
 - Landscape-only gameplay with a rotate-device gate on portrait screens
-- Smooth texture filtering and WebGL antialiasing for the hand-drawn artwork
+- High-DPI rendering, smooth texture filtering, and WebGL antialiasing
+- New Stories screen, expanded episode progress, redesigned HUD and touch controls
+- Updated title artwork, backgrounds, checkpoints, localization, audio, and save data
 
 ## Play locally
 

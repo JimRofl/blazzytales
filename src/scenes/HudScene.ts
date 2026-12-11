@@ -1,24 +1,177 @@
 import Phaser from 'phaser';
+import { getLogicalSize, syncUiCamera } from '../display';
 import { gameBus } from '../events';
-import { getTranslations } from '../i18n';
+import { EPISODE_COUNT, getEpisodeDef, getLevelIntroLines, getTranslations } from '../i18n';
 import { LEVELS } from '../levels';
 import { resetTouchInput, touchInputState } from '../touchInput';
 import type { HudState } from '../types';
+import { StoriesController } from './StoriesController';
+
+interface BossSpriteMetrics {
+  contentHeightRatio: number;
+  contentWidthRatio: number;
+  feetBottomPadRatio: number;
+  hasBakedShadow: boolean;
+  shadowWidthRatio: number;
+  visualHeightMult: number;
+  offsetXRatio?: number;
+  maxWidthMult?: number;
+}
+
+const DEFAULT_BOSS_METRICS: BossSpriteMetrics = {
+  contentHeightRatio: 0.76,
+  contentWidthRatio: 0.72,
+  feetBottomPadRatio: 0.11,
+  hasBakedShadow: false,
+  shadowWidthRatio: 0.82,
+  visualHeightMult: 1.0,
+};
+
+const BOSS_SPRITE_METRICS: Record<string, BossSpriteMetrics> = {
+  selector_guardian: {
+    contentHeightRatio: 0.761,
+    contentWidthRatio: 0.738,
+    feetBottomPadRatio: 0.126,
+    hasBakedShadow: true,
+    shadowWidthRatio: 0.88,
+    visualHeightMult: 1.0,
+  },
+  selector_boss_ep2: {
+    contentHeightRatio: 0.741,
+    contentWidthRatio: 0.653,
+    feetBottomPadRatio: 0.134,
+    hasBakedShadow: true,
+    shadowWidthRatio: 0.82,
+    visualHeightMult: 1.0,
+  },
+  selector_boss_ep3: {
+    contentHeightRatio: 0.709,
+    contentWidthRatio: 0.664,
+    feetBottomPadRatio: 0.146,
+    hasBakedShadow: true,
+    shadowWidthRatio: 0.84,
+    visualHeightMult: 1.0,
+  },
+  selector_boss_ep4: {
+    contentHeightRatio: 0.721,
+    contentWidthRatio: 0.704,
+    feetBottomPadRatio: 0.137,
+    hasBakedShadow: true,
+    shadowWidthRatio: 0.64,
+    visualHeightMult: 1.12,
+    offsetXRatio: 0.11,
+    maxWidthMult: 1.22,
+  },
+  selector_boss_ep5: {
+    contentHeightRatio: 0.788,
+    contentWidthRatio: 0.64,
+    feetBottomPadRatio: 0.11,
+    hasBakedShadow: true,
+    shadowWidthRatio: 0.80,
+    visualHeightMult: 1.24,
+  },
+  selector_boss_ep6: {
+    contentHeightRatio: 0.793,
+    contentWidthRatio: 0.638,
+    feetBottomPadRatio: 0.099,
+    hasBakedShadow: true,
+    shadowWidthRatio: 0.82,
+    visualHeightMult: 1.48,
+    maxWidthMult: 1.10,
+  },
+  selector_boss_ep7: {
+    contentHeightRatio: 0.793,
+    contentWidthRatio: 0.653,
+    feetBottomPadRatio: 0.106,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.78,
+    visualHeightMult: 1.28,
+    maxWidthMult: 1.05,
+  },
+  selector_guardian_defeated: {
+    contentHeightRatio: 0.964,
+    contentWidthRatio: 0.953,
+    feetBottomPadRatio: 0.018,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.88,
+    visualHeightMult: 1.20,
+    offsetXRatio: 0.02,
+    maxWidthMult: 1.12,
+  },
+  selector_boss_ep2_defeated: {
+    contentHeightRatio: 0.957,
+    contentWidthRatio: 0.938,
+    feetBottomPadRatio: 0.022,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.84,
+    visualHeightMult: 1.18,
+    maxWidthMult: 1.05,
+  },
+  selector_boss_ep3_defeated: {
+    contentHeightRatio: 0.957,
+    contentWidthRatio: 0.931,
+    feetBottomPadRatio: 0.021,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.84,
+    visualHeightMult: 1.18,
+    maxWidthMult: 1.05,
+  },
+  selector_boss_ep4_defeated: {
+    contentHeightRatio: 0.955,
+    contentWidthRatio: 0.948,
+    feetBottomPadRatio: 0.021,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.68,
+    visualHeightMult: 1.22,
+    offsetXRatio: 0.13,
+    maxWidthMult: 1.24,
+  },
+  selector_boss_ep5_defeated: {
+    contentHeightRatio: 0.959,
+    contentWidthRatio: 0.925,
+    feetBottomPadRatio: 0.021,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.84,
+    visualHeightMult: 1.34,
+    maxWidthMult: 1.05,
+  },
+  selector_boss_ep6_defeated: {
+    contentHeightRatio: 0.959,
+    contentWidthRatio: 0.953,
+    feetBottomPadRatio: 0.021,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.70,
+    visualHeightMult: 1.16,
+    maxWidthMult: 1.22,
+  },
+  selector_boss_ep7_defeated: {
+    contentHeightRatio: 0.957,
+    contentWidthRatio: 0.943,
+    feetBottomPadRatio: 0.021,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.78,
+    visualHeightMult: 1.30,
+    maxWidthMult: 1.14,
+  },
+};
 
 export class HudScene extends Phaser.Scene {
   private hudState: HudState = {
     screen: 'title',
     language: 'en',
-    score: 0,
-    highScore: 0,
+    coins: 0,
     lives: 3,
     maxLives: 3,
+    episodeIndex: 0,
+    episodeCount: EPISODE_COUNT,
     levelIndex: 0,
     levelCount: LEVELS.length,
     levelName: '1-1 Quiet Glade',
     hasKey: false,
     starsCollected: 0,
     starsTotal: 3,
+    totalCollectedStars: 0,
+    orbsUnlockedCheat: false,
     muted: false,
     unlockedLevel: 1,
     completedLevels: [],
@@ -30,18 +183,28 @@ export class HudScene extends Phaser.Scene {
 
   private hudContainer!: Phaser.GameObjects.Container;
   private overlayContainer!: Phaser.GameObjects.Container;
+  private storiesController?: StoriesController;
   private toastText!: Phaser.GameObjects.Text;
+
+  // Center-screen Level Title Intro
+  private levelIntroDim!: Phaser.GameObjects.Rectangle;
+  private levelIntroContainer!: Phaser.GameObjects.Container;
+  private levelIntroLine1!: Phaser.GameObjects.Text;
+  private levelIntroLine2!: Phaser.GameObjects.Text;
+  private levelIntroHoldTimer?: Phaser.Time.TimerEvent;
+  private levelIntroActive = false;
 
   // Mobile Touch Controls
   private touchContainer!: Phaser.GameObjects.Container;
   private touchZoneGfx!: Phaser.GameObjects.Graphics;
-  private joyGfx!: Phaser.GameObjects.Graphics;
-  private fireBtnGfx!: Phaser.GameObjects.Graphics;
-  private jumpBtnGfx!: Phaser.GameObjects.Graphics;
+  private joyBaseImg!: Phaser.GameObjects.Image;
+  private joyKnobImg!: Phaser.GameObjects.Image;
+  private fireBtnImg!: Phaser.GameObjects.Image;
+  private fireCdGfx!: Phaser.GameObjects.Graphics;
+  private jumpBtnImg!: Phaser.GameObjects.Image;
   private fireBtnLabel!: Phaser.GameObjects.Text;
-  private jumpBtnLabel!: Phaser.GameObjects.Text;
-  private joyHintLabel!: Phaser.GameObjects.Text;
   private touchModeActive = false;
+  private touchInputBlockUntil = 0;
   private movePointerId: number | null = null;
   private actionPointers = new Map<number, 'fire' | 'jump'>();
   private joyOriginX = 0;
@@ -59,36 +222,140 @@ export class HudScene extends Phaser.Scene {
 
   // Desktop Fire Cooldown Button
   private desktopFireContainer!: Phaser.GameObjects.Container;
+  private desktopFireImg!: Phaser.GameObjects.Image;
   private desktopFireGfx!: Phaser.GameObjects.Graphics;
   private desktopFireLabel!: Phaser.GameObjects.Text;
-  private desktopFireRadius = 34;
+  private desktopFireRadius = 38;
+  private topHudBottom = 72;
 
   // HUD text & icon elements
-  private leftPlate!: Phaser.GameObjects.Graphics;
+  private leftPlate!: Phaser.GameObjects.NineSlice;
+  private heartSlot!: Phaser.GameObjects.NineSlice;
+  private starSlot!: Phaser.GameObjects.NineSlice;
+  private coinSlot!: Phaser.GameObjects.NineSlice;
+  private keySlot!: Phaser.GameObjects.NineSlice;
   private heartIcon!: Phaser.GameObjects.Image;
   private livesText!: Phaser.GameObjects.Text;
   private starIcon!: Phaser.GameObjects.Image;
   private starsText!: Phaser.GameObjects.Text;
+  private coinIcon!: Phaser.GameObjects.Image;
+  private coinsText!: Phaser.GameObjects.Text;
   private keyBadgeIcon!: Phaser.GameObjects.Image;
+  private heartCheatZone!: Phaser.GameObjects.Zone;
+  private starCheatZone!: Phaser.GameObjects.Zone;
+  private coinCheatZone!: Phaser.GameObjects.Zone;
+  private activeCheat: {
+    kind: 'heart' | 'star' | 'coin';
+    pointerId: number;
+    heldTriggered: boolean;
+  } | null = null;
+  private cheatHoldTimer?: Phaser.Time.TimerEvent;
+  private cheatRepeatTimer?: Phaser.Time.TimerEvent;
   private keyFlying = false;
+  private keyDisplayW = 29;
+  private keyDisplayH = 31;
   private flyingKeyImg?: Phaser.GameObjects.Image;
+  private flyingCoinImgs: Phaser.GameObjects.Image[] = [];
+  private pendingFlyCoins = 0;
 
-  private centerPlate!: Phaser.GameObjects.Graphics;
-  private levelText!: Phaser.GameObjects.Text;
-
-  // Boss HP bar elements
+  // Boss HP bar elements (rendered in the top HUD row on boss levels)
   private bossBarContainer!: Phaser.GameObjects.Container;
-  private bossBarPlate!: Phaser.GameObjects.Graphics;
+  private bossBarPlate!: Phaser.GameObjects.NineSlice;
   private bossBarFill!: Phaser.GameObjects.Graphics;
   private bossNameText!: Phaser.GameObjects.Text;
-  private bossHpText!: Phaser.GameObjects.Text;
 
   private muteBtn!: Phaser.GameObjects.Container;
-  private muteLabel!: Phaser.GameObjects.Text;
+  private muteBtnImg!: Phaser.GameObjects.Image;
+  private muteBtnHovered = false;
   private backBtn!: Phaser.GameObjects.Container;
-  private backLabel!: Phaser.GameObjects.Text;
+  private backBtnImg!: Phaser.GameObjects.Image;
+  private backBtnHovered = false;
+  private topBtnSize = 44;
 
   private resizeHandler?: () => void;
+
+  // Live Start Screen animation state (cleaned up whenever leaving title screen)
+  private titleAnimState: {
+    elapsed: number;
+    vw: number;
+    vh: number;
+    portrait: boolean;
+    mistFar?: Phaser.GameObjects.TileSprite;
+    mistNear?: Phaser.GameObjects.TileSprite;
+    windowGlows: Array<{
+      img: Phaser.GameObjects.Image;
+      dimOverlay?: Phaser.GameObjects.Graphics;
+      blinkable: boolean;
+      baseAlpha: number;
+      baseScale: number;
+      phase: number;
+      speed1: number;
+      speed2: number;
+    }>;
+    windowBlink: {
+      active: boolean;
+      windowIdx: number;
+      lastWindowIdx: number;
+      blinksRemaining: number;
+      cycleElapsed: number;
+      cycleDuration: number;
+      cooldown: number;
+    };
+    swordSheenImg?: Phaser.GameObjects.Image;
+    swordFlashImg?: Phaser.GameObjects.Image;
+    swordFlashBaseScale: number;
+    swordSheen: {
+      active: boolean;
+      elapsed: number;
+      duration: number;
+      cooldown: number;
+      flashTriggered: boolean;
+    };
+    swordFlash: {
+      active: boolean;
+      elapsed: number;
+      duration: number;
+    };
+    logoContainer?: Phaser.GameObjects.Container;
+    logoGlow?: Phaser.GameObjects.Image;
+    logoSheenImg?: Phaser.GameObjects.Image;
+    logoSheen: {
+      active: boolean;
+      elapsed: number;
+      duration: number;
+      cooldown: number;
+    };
+    logoSparkles: Array<{
+      img: Phaser.GameObjects.Image;
+      active: boolean;
+      elapsed: number;
+      duration: number;
+      baseScale: number;
+      rotDir: number;
+    }>;
+    logoSparkleCooldown: number;
+    lastLogoSparkleIdx: number;
+    fireflies: Array<{
+      img: Phaser.GameObjects.Image;
+      x: number;
+      y: number;
+      baseX: number;
+      vy: number;
+      swayAmp: number;
+      swaySpeed: number;
+      phase: number;
+      pulseSpeed: number;
+      pulsePhase: number;
+      baseScale: number;
+      maxAlpha: number;
+      minY: number;
+      maxY: number;
+    }>;
+    playBtn?: Phaser.GameObjects.Container;
+    playGlow?: Phaser.GameObjects.Image;
+    playGlowBaseW: number;
+    playGlowBaseH: number;
+  } | null = null;
 
   constructor() {
     super({ key: 'HudScene' });
@@ -97,6 +364,16 @@ export class HudScene extends Phaser.Scene {
   public create(): void {
     this.keyFlying = false;
     this.flyingKeyImg = undefined;
+    this.flyingCoinImgs = [];
+    this.pendingFlyCoins = 0;
+    this.activeCheat = null;
+    this.cheatHoldTimer = undefined;
+    this.cheatRepeatTimer = undefined;
+    this.levelIntroHoldTimer = undefined;
+    this.levelIntroActive = false;
+    this.muteBtnHovered = false;
+    this.backBtnHovered = false;
+    this.titleAnimState = null;
     this.movePointerId = null;
     this.actionPointers.clear();
     resetTouchInput();
@@ -105,14 +382,32 @@ export class HudScene extends Phaser.Scene {
     this.hudContainer = this.add.container(0, 0).setDepth(100);
     this.touchContainer = this.add.container(0, 0).setDepth(120);
     this.overlayContainer = this.add.container(0, 0).setDepth(200);
+    this.storiesController = new StoriesController(this, this.overlayContainer, {
+      makeBackButton: (vw, vh, compact, onClick) =>
+        this.makeRoundBlueBackButton(vw, vh, compact, onClick),
+      playSfx: (key, volume = 0.5) => {
+        gameBus.emit('ui:unlock-audio');
+        if (!this.hudState.muted && this.cache.audio.exists(key)) {
+          try {
+            this.sound.play(key, { volume });
+          } catch {
+            // Ignore before first audio unlock
+          }
+        }
+      },
+      showToast: (msg, color) => this.onHudToast(msg, color),
+      onBackToTitle: () => gameBus.emit('ui:back-to-title'),
+    });
 
     this.createTopHud();
+    this.createLevelIntro();
     this.createDesktopFireButton();
     this.createTouchControls();
 
     this.toastText = this.add
       .text(0, 0, '', {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
         fontSize: '18px',
         color: '#fff6d1',
         backgroundColor: '#2d2018',
@@ -126,6 +421,8 @@ export class HudScene extends Phaser.Scene {
     gameBus.on('hud:toast', this.onHudToast, this);
     gameBus.on('hud:cooldown', this.onHudCooldown, this);
     gameBus.on('hud:key-fly', this.onKeyFly, this);
+    gameBus.on('hud:coin-fly', this.onCoinFly, this);
+    gameBus.on('hud:level-intro', this.onLevelIntro, this);
 
     const canvas = this.game.canvas;
     if (canvas) {
@@ -135,6 +432,8 @@ export class HudScene extends Phaser.Scene {
       canvas.addEventListener('touchcancel', this.onDomTouchEnd, { passive: false });
     }
     this.input.on('gameout', this.clearAllTouchPointers, this);
+    this.input.on('gameout', this.cancelActiveCheat, this);
+    this.input.on('pointerup', this.onGlobalPointerUp, this);
 
     this.resizeHandler = () => this.relayout();
     this.scale.on('resize', this.resizeHandler);
@@ -144,6 +443,8 @@ export class HudScene extends Phaser.Scene {
       gameBus.off('hud:toast', this.onHudToast, this);
       gameBus.off('hud:cooldown', this.onHudCooldown, this);
       gameBus.off('hud:key-fly', this.onKeyFly, this);
+      gameBus.off('hud:coin-fly', this.onCoinFly, this);
+      gameBus.off('hud:level-intro', this.onLevelIntro, this);
       if (canvas) {
         canvas.removeEventListener('touchstart', this.onDomTouchStart);
         canvas.removeEventListener('touchmove', this.onDomTouchMove);
@@ -151,12 +452,20 @@ export class HudScene extends Phaser.Scene {
         canvas.removeEventListener('touchcancel', this.onDomTouchEnd);
       }
       this.input.off('gameout', this.clearAllTouchPointers, this);
+      this.input.off('gameout', this.cancelActiveCheat, this);
+      this.input.off('pointerup', this.onGlobalPointerUp, this);
+      this.cancelActiveCheat();
+      this.cancelLevelIntro();
       this.clearAllTouchPointers();
       if (this.resizeHandler) {
         this.scale.off('resize', this.resizeHandler);
         this.resizeHandler = undefined;
       }
       this.cancelFlyingKey();
+      this.cancelFlyingCoins();
+      this.storiesController?.destroy();
+      this.storiesController = undefined;
+      this.titleAnimState = null;
       this.overlayContainer?.removeAll(true);
       this.touchContainer?.removeAll(true);
       this.hudContainer?.removeAll(true);
@@ -165,106 +474,825 @@ export class HudScene extends Phaser.Scene {
     this.refreshHudValues();
     this.relayout();
     this.renderOverlay();
+    this.preloadExtraEpisodeBosses();
+  }
+
+  public update(_time: number, delta: number): void {
+    const dt = Math.min(Math.max(delta, 0), 50) * 0.001;
+    if (this.hudState.screen === 'stories') {
+      this.storiesController?.update(dt);
+      return;
+    }
+
+    const anim = this.titleAnimState;
+    if (!anim || this.hudState.screen !== 'title') return;
+
+    anim.elapsed += dt;
+    const t = anim.elapsed;
+
+    // 1. Soft drifting forest mist/fog layers across valley and castle base
+    if (anim.mistFar?.active) {
+      anim.mistFar.tilePositionX += dt * 15;
+      anim.mistFar.setAlpha(0.25 + Math.sin(t * 0.52) * 0.045);
+    }
+    if (anim.mistNear?.active) {
+      anim.mistNear.tilePositionX -= dt * 9.5;
+      anim.mistNear.setAlpha(0.17 + Math.cos(t * 0.41 + 1.2) * 0.038);
+    }
+
+    // 3. Subtle warm candlelit flickering/pulsing glow on castle lit windows & archway,
+    //    plus occasional random single-window blink (2-3 flickers off/on, then 7-20s random pause)
+    let blinkingWindowIdx = -1;
+    let blinkDimAmount = 0; // 0 = steadily lit, 1 = dimmed/off
+    const wb = anim.windowBlink;
+    if (anim.windowGlows.length > 0) {
+      if (wb.active) {
+        wb.cycleElapsed += dt;
+        const u = Phaser.Math.Clamp(wb.cycleElapsed / wb.cycleDuration, 0, 1);
+        // Quick dim-off in first 45% of blink cycle, snappy relight in second 55%
+        if (u < 0.18) {
+          blinkDimAmount = u / 0.18;
+        } else if (u < 0.5) {
+          blinkDimAmount = 1;
+        } else if (u < 0.72) {
+          blinkDimAmount = 1 - (u - 0.5) / 0.22;
+        } else {
+          blinkDimAmount = 0;
+        }
+        blinkingWindowIdx = wb.windowIdx;
+
+        if (wb.cycleElapsed >= wb.cycleDuration) {
+          wb.blinksRemaining -= 1;
+          if (wb.blinksRemaining > 0) {
+            wb.cycleElapsed = 0;
+            wb.cycleDuration = Phaser.Math.FloatBetween(0.32, 0.44);
+          } else {
+            wb.active = false;
+            wb.windowIdx = -1;
+            wb.cooldown = Phaser.Math.FloatBetween(7, 20);
+            blinkingWindowIdx = -1;
+            blinkDimAmount = 0;
+          }
+        }
+      } else {
+        wb.cooldown -= dt;
+        if (wb.cooldown <= 0) {
+          const candidates: number[] = [];
+          for (let i = 0; i < anim.windowGlows.length; i++) {
+            if (anim.windowGlows[i].blinkable) candidates.push(i);
+          }
+          if (candidates.length > 0) {
+            const filtered =
+              candidates.length > 1
+                ? candidates.filter((idx) => idx !== wb.lastWindowIdx)
+                : candidates;
+            const picked = filtered[Phaser.Math.Between(0, filtered.length - 1)];
+            wb.active = true;
+            wb.windowIdx = picked;
+            wb.lastWindowIdx = picked;
+            wb.blinksRemaining = Phaser.Math.Between(2, 3);
+            wb.cycleElapsed = 0;
+            wb.cycleDuration = Phaser.Math.FloatBetween(0.32, 0.44);
+          } else {
+            wb.cooldown = Phaser.Math.FloatBetween(7, 20);
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < anim.windowGlows.length; i++) {
+      const w = anim.windowGlows[i];
+      if (!w.img.active) continue;
+      const flicker =
+        0.5 +
+        0.3 * Math.sin(t * w.speed1 + w.phase) +
+        0.2 * Math.sin(t * w.speed2 + w.phase * 2.1);
+      const dim = i === blinkingWindowIdx ? blinkDimAmount : 0;
+      const litFactor = 1 - dim * 0.92;
+      w.img.setAlpha(w.baseAlpha * (0.68 + flicker * 0.52) * litFactor);
+      const sc = w.baseScale * (0.9 + flicker * 0.2) * (1 - dim * 0.3);
+      w.img.setScale(sc);
+      if (w.dimOverlay?.active) {
+        w.dimOverlay.setAlpha(dim * 0.88);
+      }
+    }
+
+    // 3b. Diagonal/blade-aligned sheen running along the dragon boy's sword,
+    //     followed by a bright star flash on the sword tip (4-10s random interval)
+    const sw = anim.swordSheen;
+    if (anim.swordSheenImg?.active) {
+      if (sw.active) {
+        sw.elapsed += dt;
+        const rawP = Phaser.Math.Clamp(sw.elapsed / sw.duration, 0, 1);
+        const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+        const sheenEnv = Math.sin(rawP * Math.PI);
+        this.updateSwordSheenTexture(easedP);
+        anim.swordSheenImg.setVisible(true);
+        anim.swordSheenImg.setAlpha(0.88 * sheenEnv);
+
+        if (!sw.flashTriggered && rawP >= 0.84) {
+          sw.flashTriggered = true;
+          anim.swordFlash.active = true;
+          anim.swordFlash.elapsed = 0;
+        }
+
+        if (sw.elapsed >= sw.duration) {
+          sw.active = false;
+          sw.elapsed = 0;
+          sw.cooldown = Phaser.Math.FloatBetween(4, 10);
+          anim.swordSheenImg.setVisible(false);
+        }
+      } else {
+        if (anim.swordSheenImg.visible) {
+          anim.swordSheenImg.setVisible(false);
+        }
+        sw.cooldown -= dt;
+        if (sw.cooldown <= 0) {
+          sw.active = true;
+          sw.elapsed = 0;
+          sw.flashTriggered = false;
+        }
+      }
+    }
+
+    const sf = anim.swordFlash;
+    if (anim.swordFlashImg?.active) {
+      if (sf.active) {
+        sf.elapsed += dt;
+        const u = Phaser.Math.Clamp(sf.elapsed / sf.duration, 0, 1);
+        const intensity =
+          u < 0.24
+            ? Math.sin((u / 0.24) * Math.PI * 0.5)
+            : Math.pow(Math.cos(((u - 0.24) / 0.76) * Math.PI * 0.5), 1.5);
+        anim.swordFlashImg.setVisible(true);
+        anim.swordFlashImg.setAlpha(intensity * 0.98);
+        anim.swordFlashImg.setScale(anim.swordFlashBaseScale * (0.2 + intensity * 0.95));
+        anim.swordFlashImg.setAngle(u * 54);
+        if (sf.elapsed >= sf.duration) {
+          sf.active = false;
+          anim.swordFlashImg.setVisible(false);
+        }
+      } else if (anim.swordFlashImg.visible) {
+        anim.swordFlashImg.setVisible(false);
+      }
+    }
+
+    // 4. Stationary "BLAZZY TALES" logo with randomized diagonal light sheen (4-10s delay)
+    //    & randomized, less frequent star-like glints/flashes (3-7s delay)
+    if (anim.logoContainer?.active) {
+      const ls = anim.logoSheen;
+      let sheenEnv = 0;
+
+      if (anim.logoSheenImg?.active) {
+        if (ls.active) {
+          ls.elapsed += dt;
+          const rawP = Phaser.Math.Clamp(ls.elapsed / ls.duration, 0, 1);
+          const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+          sheenEnv = Math.sin(rawP * Math.PI);
+          this.updateLogoSheenTexture(easedP);
+          anim.logoSheenImg.setVisible(true);
+          anim.logoSheenImg.setAlpha(0.76 * sheenEnv);
+
+          if (ls.elapsed >= ls.duration) {
+            ls.active = false;
+            ls.elapsed = 0;
+            ls.cooldown = Phaser.Math.FloatBetween(4, 10);
+            anim.logoSheenImg.setVisible(false);
+            sheenEnv = 0;
+          }
+        } else {
+          if (anim.logoSheenImg.visible) {
+            anim.logoSheenImg.setVisible(false);
+          }
+          ls.cooldown -= dt;
+          if (ls.cooldown <= 0) {
+            ls.active = true;
+            ls.elapsed = 0;
+          }
+        }
+      }
+
+      if (anim.logoGlow?.active) {
+        anim.logoGlow.setAlpha(0.11 + sheenEnv * 0.24);
+      }
+
+      // Randomized, less frequent star-like glints/flashes on the logo surface (3-7s between flashes)
+      if (anim.logoSparkles.length > 0) {
+        anim.logoSparkleCooldown -= dt;
+        if (anim.logoSparkleCooldown <= 0) {
+          const idleIndices: number[] = [];
+          for (let i = 0; i < anim.logoSparkles.length; i++) {
+            if (!anim.logoSparkles[i].active) idleIndices.push(i);
+          }
+          if (idleIndices.length > 0) {
+            const filtered =
+              idleIndices.length > 1
+                ? idleIndices.filter((idx) => idx !== anim.lastLogoSparkleIdx)
+                : idleIndices;
+            const picked = filtered[Phaser.Math.Between(0, filtered.length - 1)];
+            const sp = anim.logoSparkles[picked];
+            sp.active = true;
+            sp.elapsed = 0;
+            anim.lastLogoSparkleIdx = picked;
+          }
+          anim.logoSparkleCooldown = Phaser.Math.FloatBetween(3.0, 7.0);
+        }
+
+        for (const sp of anim.logoSparkles) {
+          if (!sp.img.active) continue;
+          if (sp.active) {
+            sp.elapsed += dt;
+            const u = Phaser.Math.Clamp(sp.elapsed / sp.duration, 0, 1);
+            // Snappy flash rise (first 26%) followed by smooth luminous fade
+            const intensity =
+              u < 0.26
+                ? Math.sin((u / 0.26) * Math.PI * 0.5)
+                : Math.pow(Math.cos(((u - 0.26) / 0.74) * Math.PI * 0.5), 1.55);
+            sp.img.setVisible(true);
+            sp.img.setAlpha(intensity * 0.98);
+            sp.img.setScale(sp.baseScale * (0.18 + intensity * 0.98));
+            sp.img.setAngle(sp.rotDir * u * 52);
+            if (sp.elapsed >= sp.duration) {
+              sp.active = false;
+              sp.img.setVisible(false);
+            }
+          } else if (sp.img.visible) {
+            sp.img.setVisible(false);
+          }
+        }
+      }
+    }
+
+    // 5. Floating magical golden-cyan fireflies drifting upward & swaying
+    for (const f of anim.fireflies) {
+      if (!f.img.active) continue;
+      f.y -= f.vy * dt;
+      if (f.y < f.minY) {
+        f.y = f.maxY;
+        f.baseX = ((f.baseX + anim.vw * 0.37) % Math.max(1, anim.vw * 0.92)) + anim.vw * 0.04;
+      }
+      f.x = f.baseX + Math.sin(t * f.swaySpeed + f.phase) * f.swayAmp;
+      const pulse = 0.5 + 0.5 * Math.sin(t * f.pulseSpeed + f.pulsePhase);
+      // Softly fade near top & bottom wrap boundaries
+      const edgeFadeTop = Phaser.Math.Clamp((f.y - f.minY) / 48, 0, 1);
+      const edgeFadeBot = Phaser.Math.Clamp((f.maxY - f.y) / 48, 0, 1);
+      const edgeFade = Math.min(edgeFadeTop, edgeFadeBot);
+      f.img.setPosition(f.x, f.y);
+      f.img.setAlpha(f.maxAlpha * (0.28 + pulse * 0.72) * edgeFade);
+      f.img.setScale(f.baseScale * (0.78 + pulse * 0.34));
+    }
+
+    // 6. Lively idle pulse & glow on the green Play button (pauses smoothly while hovered or pressed)
+    if (anim.playBtn?.active && anim.playGlow?.active) {
+      const hovered = Boolean(anim.playBtn.getData('hovered'));
+      const pressed = Boolean(anim.playBtn.getData('pressed'));
+      const playPulse = 0.5 + 0.5 * Math.sin(t * 3.05);
+      if (hovered) {
+        anim.playGlow.setAlpha(0.7);
+        anim.playGlow.setDisplaySize(anim.playGlowBaseW * 1.09, anim.playGlowBaseH * 1.12);
+      } else if (pressed) {
+        anim.playGlow.setAlpha(0.35);
+        anim.playGlow.setDisplaySize(anim.playGlowBaseW * 0.96, anim.playGlowBaseH * 0.96);
+      } else {
+        anim.playGlow.setAlpha(0.26 + playPulse * 0.46);
+        const gScale = 0.96 + playPulse * 0.13;
+        anim.playGlow.setDisplaySize(anim.playGlowBaseW * gScale, anim.playGlowBaseH * gScale);
+        const btnIdleScale = 0.985 + playPulse * 0.065;
+        if (!this.tweens.isTweening(anim.playBtn)) {
+          anim.playBtn.setScale(btnIdleScale);
+        }
+      }
+    }
+  }
+
+  private updateSwordSheenTexture(progress: number): void {
+    const sheenTex = this.textures.exists('title_sword_sheen')
+      ? (this.textures.get('title_sword_sheen') as Phaser.Textures.CanvasTexture)
+      : undefined;
+    if (!sheenTex || typeof sheenTex.getContext !== 'function') return;
+
+    const w = 256;
+    const h = 128;
+    const ctx = sheenTex.getContext();
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.save();
+    // Clip strictly to the sword blade polygon mapped from 1920x1080 [800..1064] x [594..732]
+    ctx.beginPath();
+    ctx.moveTo(8, 96); // hilt top
+    ctx.lineTo(207, 3); // tip shoulder top
+    ctx.lineTo(252, 7); // blade tip
+    ctx.lineTo(218, 53); // tip shoulder bottom
+    ctx.lineTo(22, 124); // hilt bottom
+    ctx.closePath();
+    ctx.clip();
+
+    // Sweep diagonal specular glint from hilt (bottom-left) to tip (top-right)
+    const bandX = -48 + progress * (w + 96);
+    const bandY = h * 0.78 - progress * (h * 0.56);
+    ctx.translate(bandX, bandY);
+    ctx.rotate(0.45);
+
+    const mainHalfW = 28;
+    const mainGrad = ctx.createLinearGradient(-mainHalfW, 0, mainHalfW, 0);
+    mainGrad.addColorStop(0, 'rgba(220, 248, 255, 0)');
+    mainGrad.addColorStop(0.3, 'rgba(235, 252, 255, 0.45)');
+    mainGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.98)');
+    mainGrad.addColorStop(0.7, 'rgba(235, 252, 255, 0.45)');
+    mainGrad.addColorStop(1, 'rgba(220, 248, 255, 0)');
+    ctx.fillStyle = mainGrad;
+    ctx.fillRect(-mainHalfW, -h * 1.4, mainHalfW * 2, h * 2.8);
+
+    // Secondary narrow specular streak trailing behind the main glint
+    const trailOffset = -30;
+    const trailHalfW = 7;
+    const trailGrad = ctx.createLinearGradient(
+      trailOffset - trailHalfW,
+      0,
+      trailOffset + trailHalfW,
+      0
+    );
+    trailGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    trailGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.65)');
+    trailGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = trailGrad;
+    ctx.fillRect(trailOffset - trailHalfW, -h * 1.4, trailHalfW * 2, h * 2.8);
+
+    ctx.restore();
+    sheenTex.refresh();
+  }
+
+  private updateLogoSheenTexture(progress: number): void {
+    const sheenTex = this.textures.exists('title_logo_sheen')
+      ? (this.textures.get('title_logo_sheen') as Phaser.Textures.CanvasTexture)
+      : undefined;
+    if (!sheenTex || typeof sheenTex.getContext !== 'function') return;
+
+    const logoSrc = this.textures.exists('title_logo')
+      ? (this.textures.get('title_logo').getSourceImage() as CanvasImageSource | undefined)
+      : undefined;
+    if (!logoSrc) return;
+
+    const size = 256;
+    const ctx = sheenTex.getContext();
+    ctx.clearRect(0, 0, size, size);
+
+    // Diagonal light sheen sweeping left-to-right across the logo
+    const bandCenterX = -84 + progress * (size + 168);
+    ctx.save();
+    ctx.translate(bandCenterX, size * 0.5);
+    ctx.rotate(0.42);
+
+    // Main glossy warm-white sweep band
+    const mainHalfW = 40;
+    const mainGrad = ctx.createLinearGradient(-mainHalfW, 0, mainHalfW, 0);
+    mainGrad.addColorStop(0, 'rgba(255, 250, 210, 0)');
+    mainGrad.addColorStop(0.28, 'rgba(255, 250, 214, 0.36)');
+    mainGrad.addColorStop(0.5, 'rgba(255, 255, 248, 0.92)');
+    mainGrad.addColorStop(0.72, 'rgba(255, 250, 214, 0.36)');
+    mainGrad.addColorStop(1, 'rgba(255, 250, 210, 0)');
+    ctx.fillStyle = mainGrad;
+    ctx.fillRect(-mainHalfW, -size, mainHalfW * 2, size * 2);
+
+    // Narrow secondary specular highlight trailing behind the main band
+    const trailOffset = -46;
+    const trailHalfW = 11;
+    const trailGrad = ctx.createLinearGradient(
+      trailOffset - trailHalfW,
+      0,
+      trailOffset + trailHalfW,
+      0
+    );
+    trailGrad.addColorStop(0, 'rgba(255, 255, 245, 0)');
+    trailGrad.addColorStop(0.5, 'rgba(255, 255, 245, 0.58)');
+    trailGrad.addColorStop(1, 'rgba(255, 255, 245, 0)');
+    ctx.fillStyle = trailGrad;
+    ctx.fillRect(trailOffset - trailHalfW, -size, trailHalfW * 2, size * 2);
+    ctx.restore();
+
+    // Clip cleanly to the exact silhouette of the "Blazzy Tales" logo
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(logoSrc, 0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
+
+    sheenTex.refresh();
+  }
+
+  private preloadExtraEpisodeBosses(): void {
+    let queued = 0;
+    const storiesAssets: Array<[string, string]> = [
+      ['stories_bg', 'assets/backgrounds/stories_bg.png'],
+      ['stories_table', 'assets/backgrounds/stories_table.png'],
+      ['story_orb_locked', 'assets/ui/story_orb_locked.png'],
+      ['story_orb_unlocked', 'assets/ui/story_orb_unlocked.png'],
+      ['cutscene_hero_serious', 'assets/sprites/cutscene_hero_serious.png'],
+      ['cutscene_hero_hurt', 'assets/sprites/cutscene_hero_hurt.png'],
+      ['cutscene_bush', 'assets/sprites/cutscene_bush.png'],
+    ];
+    const storiesKeys = new Set(storiesAssets.map(([k]) => k));
+    for (const [key, path] of storiesAssets) {
+      if (!this.textures.exists(key)) {
+        this.load.image(key, path);
+        queued++;
+      }
+    }
+
+    for (let ep = 2; ep <= EPISODE_COUNT; ep++) {
+      const normalKey = `selector_boss_ep${ep}`;
+      const defeatedKey = `selector_boss_ep${ep}_defeated`;
+      if (!this.textures.exists(normalKey)) {
+        this.load.image(normalKey, `assets/ui/${normalKey}.png`);
+        queued++;
+      }
+      if (!this.textures.exists(defeatedKey)) {
+        this.load.image(defeatedKey, `assets/ui/${defeatedKey}.png`);
+        queued++;
+      }
+    }
+    if (queued === 0) return;
+
+    const onFileComplete = (key: string) => {
+      if (this.textures.exists(key)) {
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+      if (key.startsWith('selector_boss_ep') && this.hudState.screen === 'selector') {
+        this.renderOverlay();
+      } else if (
+        storiesKeys.has(key) &&
+        this.hudState.screen === 'stories' &&
+        !this.storiesController?.isPlayingCutscene()
+      ) {
+        this.renderOverlay();
+      }
+    };
+    this.load.on('filecomplete-image', onFileComplete);
+    this.load.once('complete', () => {
+      this.load.off('filecomplete-image', onFileComplete);
+      if (this.hudState.screen === 'selector') {
+        this.renderOverlay();
+      } else if (
+        this.hudState.screen === 'stories' &&
+        !this.storiesController?.isPlayingCutscene()
+      ) {
+        this.renderOverlay();
+      }
+    });
+    this.load.start();
+  }
+
+  private createLevelIntro(): void {
+    this.levelIntroDim = this.add
+      .rectangle(0, 0, 1280, 720, 0x071510, 1)
+      .setOrigin(0.5, 0.5)
+      .setAlpha(0)
+      .setVisible(false)
+      .setDepth(178);
+
+    this.levelIntroContainer = this.add.container(0, 0).setDepth(180).setVisible(false);
+
+    this.levelIntroLine1 = this.add
+      .text(0, -24, '', {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
+        fontSize: '30px',
+        color: '#ffe885',
+        stroke: '#152820',
+        strokeThickness: 6,
+        align: 'center',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(0.5, 0.5)
+      .setShadow(0, 3, 'rgba(0, 0, 0, 0.55)', 6, false, true);
+
+    this.levelIntroLine2 = this.add
+      .text(0, 26, '', {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
+        fontSize: '44px',
+        color: '#fffdf2',
+        stroke: '#152820',
+        strokeThickness: 7,
+        align: 'center',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(0.5, 0.5)
+      .setShadow(0, 4, 'rgba(0, 0, 0, 0.6)', 8, false, true);
+
+    this.levelIntroContainer.add([this.levelIntroLine1, this.levelIntroLine2]);
   }
 
   private createTopHud(): void {
-    // Top-left plate: Heart + lives counter, Star + stars counter, Key icon (silhouette -> filled)
-    this.leftPlate = this.add.graphics();
-    this.heartIcon = this.add.image(0, 0, 'heart_full').setOrigin(0.5, 0.5);
+    // Top-left frosted white pill + dark-grey inner slots matching the new UI mockup
+    this.leftPlate = this.add
+      .nineslice(0, 0, 'hud_pill_outer', undefined, 431, 72, 36, 36, 0, 0)
+      .setOrigin(0, 0.5);
+
+    this.heartSlot = this.add
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 84, 38, 18, 18, 0, 0)
+      .setOrigin(0, 0.5);
+    this.starSlot = this.add
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 106, 38, 18, 18, 0, 0)
+      .setOrigin(0, 0.5);
+    this.coinSlot = this.add
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 106, 38, 18, 18, 0, 0)
+      .setOrigin(0, 0.5);
+    this.keySlot = this.add
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 54, 38, 18, 18, 0, 0)
+      .setOrigin(0, 0.5)
+      .setVisible(false);
+
+    const hudNumStyle: Phaser.Types.GameObjects.Text.TextStyle = {
+      fontFamily: "'Balsamiq Sans', sans-serif",
+      fontStyle: '700',
+      fontSize: '18px',
+      color: '#ffffff',
+    };
+
+    this.heartIcon = this.add.image(0, 0, 'hud_heart').setOrigin(0.5, 0.5);
     this.livesText = this.add
-      .text(0, 0, '3', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '17px',
-        color: '#fff4cf',
-      })
-      .setOrigin(0, 0.5);
+      .text(0, 0, '3', hudNumStyle)
+      .setOrigin(0.5, 0.5)
+      .setShadow(0, 1, 'rgba(0, 0, 0, 0.35)', 2, false, true);
 
-    this.starIcon = this.add.image(0, 0, 'ui_star_filled').setOrigin(0.5, 0.5);
+    this.starIcon = this.add.image(0, 0, 'hud_star').setOrigin(0.5, 0.5);
     this.starsText = this.add
-      .text(0, 0, '0/3', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '17px',
-        color: '#ffd95e',
-      })
-      .setOrigin(0, 0.5);
+      .text(0, 0, '0/3', hudNumStyle)
+      .setOrigin(0.5, 0.5)
+      .setShadow(0, 1, 'rgba(0, 0, 0, 0.35)', 2, false, true);
 
-    this.keyBadgeIcon = this.add.image(0, 0, 'golden_key').setOrigin(0.5, 0.5);
+    this.coinIcon = this.add.image(0, 0, 'hud_coin').setOrigin(0.5, 0.5);
+    this.coinsText = this.add
+      .text(0, 0, '0', hudNumStyle)
+      .setOrigin(0.5, 0.5)
+      .setShadow(0, 1, 'rgba(0, 0, 0, 0.35)', 2, false, true);
 
-    // Top-center plate: Level number & name ("1-1 Quiet Glade" / "1-1 Тихая полянка")
-    this.centerPlate = this.add.graphics();
-    this.levelText = this.add
-      .text(0, 0, '1-1 Quiet Glade', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '17px',
-        color: '#d9f7dc',
-      })
-      .setOrigin(0.5, 0.5);
+    this.keyBadgeIcon = this.add.image(0, 0, 'hud_key_empty').setOrigin(0.5, 0.5);
 
-    // Boss HP bar
+    // Interactive cheat zones (tap = +1/+1/+10, press & hold = -1/-1/-10)
+    this.heartCheatZone = this.createCheatZone('heart');
+    this.starCheatZone = this.createCheatZone('star');
+    this.coinCheatZone = this.createCheatZone('coin');
+
+    // Boss HP bar (single top row, 10 discrete segments on matching white frosted pill)
     this.bossBarContainer = this.add.container(0, 0).setVisible(false);
-    this.bossBarPlate = this.add.graphics();
+    this.bossBarPlate = this.add
+      .nineslice(0, 0, 'hud_pill_outer', undefined, 320, 72, 36, 36, 0, 0)
+      .setOrigin(0, 0.5);
     this.bossBarFill = this.add.graphics();
     this.bossNameText = this.add
-      .text(0, 0, 'Fierce Guardian', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '15px',
-        color: '#ffe885',
+      .text(0, 0, 'Thunderhorn', {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
+        fontSize: '16px',
+        color: '#2d3b44',
       })
       .setOrigin(0, 0.5);
-    this.bossHpText = this.add
-      .text(0, 0, '10/10', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '15px',
-        color: '#ffd1d1',
-      })
-      .setOrigin(1, 0.5);
     this.bossBarContainer.add([
       this.bossBarPlate,
       this.bossBarFill,
       this.bossNameText,
-      this.bossHpText,
     ]);
 
-    // Top-right buttons: Mute + Back (exits level to Selector)
-    this.muteBtn = this.makePillButton(106, 40, 'SOUND', () => gameBus.emit('ui:toggle-mute'));
-    this.muteLabel = this.muteBtn.getByName('label') as Phaser.GameObjects.Text;
-
-    this.backBtn = this.makePillButton(106, 40, 'BACK', () => gameBus.emit('ui:exit-to-selector'));
-    this.backLabel = this.backBtn.getByName('label') as Phaser.GameObjects.Text;
+    // Top-right circular glossy grey buttons (Sound/Mute toggle + Back/Return)
+    this.muteBtn = this.createCircleIconButton('mute', () => gameBus.emit('ui:toggle-mute'));
+    this.backBtn = this.createCircleIconButton('back', () => gameBus.emit('ui:exit-to-selector'));
 
     this.hudContainer.add([
       this.leftPlate,
+      this.heartSlot,
+      this.starSlot,
+      this.coinSlot,
+      this.keySlot,
       this.heartIcon,
       this.livesText,
       this.starIcon,
       this.starsText,
+      this.coinIcon,
+      this.coinsText,
       this.keyBadgeIcon,
-      this.centerPlate,
-      this.levelText,
+      this.heartCheatZone,
+      this.starCheatZone,
+      this.coinCheatZone,
       this.bossBarContainer,
       this.muteBtn,
       this.backBtn,
     ]);
   }
 
+  private createCheatZone(kind: 'heart' | 'star' | 'coin'): Phaser.GameObjects.Zone {
+    const zone = this.add.zone(0, 0, 48, 42).setOrigin(0.5, 0.5);
+    zone.setInteractive({ useHandCursor: true });
+
+    zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.hudState.screen !== 'playing') return;
+      this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 300);
+      this.startCheatPress(kind, pointer.id);
+    });
+
+    zone.on('pointerout', (pointer: Phaser.Input.Pointer) => {
+      if (this.activeCheat && this.activeCheat.pointerId === pointer.id) {
+        this.cancelActiveCheat();
+      }
+    });
+
+    return zone;
+  }
+
+  private getCheatIcon(kind: 'heart' | 'star' | 'coin'): Phaser.GameObjects.Image {
+    if (kind === 'heart') return this.heartIcon;
+    if (kind === 'star') return this.starIcon;
+    return this.coinIcon;
+  }
+
+  private pulseCheatIcon(kind: 'heart' | 'star' | 'coin', grow: boolean): void {
+    const icon = this.getCheatIcon(kind);
+    if (!icon?.active) return;
+    this.tweens.killTweensOf(icon);
+    const baseScale = (icon.getData('baseScale') as number) || icon.scaleX || 0.34;
+    const mult = grow ? 1.28 : 0.84;
+    icon.setScale(baseScale);
+    this.tweens.add({
+      targets: icon,
+      scaleX: baseScale * mult,
+      scaleY: baseScale * mult,
+      duration: 95,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
+  }
+
+  private startCheatPress(kind: 'heart' | 'star' | 'coin', pointerId: number): void {
+    this.cancelActiveCheat();
+    this.activeCheat = { kind, pointerId, heldTriggered: false };
+
+    const icon = this.getCheatIcon(kind);
+    if (icon?.active) {
+      const baseScale = (icon.getData('baseScale') as number) || icon.scaleX || 0.34;
+      this.tweens.killTweensOf(icon);
+      icon.setScale(baseScale * 0.88);
+    }
+
+    const negDelta = kind === 'coin' ? -10 : -1;
+    this.cheatHoldTimer = this.time.delayedCall(400, () => {
+      if (!this.activeCheat || this.activeCheat.kind !== kind || this.activeCheat.pointerId !== pointerId) {
+        return;
+      }
+      if (this.hudState.screen !== 'playing') {
+        this.cancelActiveCheat();
+        return;
+      }
+      this.activeCheat.heldTriggered = true;
+      this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+      gameBus.emit('ui:cheat-delta', kind, negDelta);
+      this.pulseCheatIcon(kind, false);
+
+      this.cheatRepeatTimer = this.time.addEvent({
+        delay: 180,
+        loop: true,
+        callback: () => {
+          if (
+            !this.activeCheat ||
+            this.activeCheat.kind !== kind ||
+            this.activeCheat.pointerId !== pointerId ||
+            this.hudState.screen !== 'playing'
+          ) {
+            this.cancelActiveCheat();
+            return;
+          }
+          this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+          gameBus.emit('ui:cheat-delta', kind, negDelta);
+          this.pulseCheatIcon(kind, false);
+        },
+      });
+    });
+  }
+
+  private onGlobalPointerUp = (pointer: Phaser.Input.Pointer): void => {
+    if (!this.activeCheat || this.activeCheat.pointerId !== pointer.id) return;
+    const { kind, heldTriggered } = this.activeCheat;
+    this.cancelActiveCheat();
+    if (!heldTriggered && this.hudState.screen === 'playing') {
+      const posDelta = kind === 'coin' ? 10 : 1;
+      gameBus.emit('ui:cheat-delta', kind, posDelta);
+      this.pulseCheatIcon(kind, true);
+    }
+  };
+
+  private cancelActiveCheat = (): void => {
+    if (this.cheatHoldTimer) {
+      this.cheatHoldTimer.remove(false);
+      this.cheatHoldTimer = undefined;
+    }
+    if (this.cheatRepeatTimer) {
+      this.cheatRepeatTimer.remove(false);
+      this.cheatRepeatTimer = undefined;
+    }
+    if (this.activeCheat) {
+      const icon = this.getCheatIcon(this.activeCheat.kind);
+      if (icon?.active) {
+        const baseScale = (icon.getData('baseScale') as number) || icon.scaleX || 0.34;
+        this.tweens.killTweensOf(icon);
+        icon.setScale(baseScale);
+      }
+      this.activeCheat = null;
+    }
+  };
+
+  private createCircleIconButton(
+    kind: 'mute' | 'back',
+    onClick: () => void
+  ): Phaser.GameObjects.Container {
+    const c = this.add.container(0, 0);
+    const texKey = kind === 'mute' ? 'hud_btn_sound_on' : 'hud_btn_back';
+    const img = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5);
+    if (kind === 'mute') {
+      this.muteBtnImg = img;
+    } else {
+      this.backBtnImg = img;
+    }
+
+    c.add([img]);
+    c.setSize(this.topBtnSize, this.topBtnSize);
+    c.setInteractive({ useHandCursor: true });
+    c.on('pointerover', () => {
+      if (kind === 'mute') this.muteBtnHovered = true;
+      else this.backBtnHovered = true;
+      this.tweens.killTweensOf(c);
+      this.tweens.add({ targets: c, scaleX: 1.07, scaleY: 1.07, duration: 90, ease: 'Quad.easeOut' });
+      this.redrawCircleButtons();
+    });
+    c.on('pointerout', () => {
+      if (kind === 'mute') this.muteBtnHovered = false;
+      else this.backBtnHovered = false;
+      this.tweens.killTweensOf(c);
+      this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 90, ease: 'Quad.easeOut' });
+      this.redrawCircleButtons();
+    });
+    c.on('pointerdown', () => {
+      this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+      this.tweens.killTweensOf(c);
+      c.setScale(0.92);
+      this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 110, ease: 'Back.easeOut' });
+      onClick();
+    });
+    return c;
+  }
+
+  private redrawCircleButtons(): void {
+    const drawSize = Math.round(this.topBtnSize * 1.08);
+    if (this.muteBtnImg?.active) {
+      const targetTex = this.hudState.muted ? 'hud_btn_sound_off' : 'hud_btn_sound_on';
+      if (this.muteBtnImg.texture.key !== targetTex) {
+        this.muteBtnImg.setTexture(targetTex);
+      }
+      this.muteBtnImg.setDisplaySize(drawSize, drawSize);
+      if (this.muteBtnHovered) {
+        this.muteBtnImg.setTint(0xf5fbff);
+      } else {
+        this.muteBtnImg.clearTint();
+      }
+    }
+    if (this.backBtnImg?.active) {
+      this.backBtnImg.setDisplaySize(drawSize, drawSize);
+      if (this.backBtnHovered) {
+        this.backBtnImg.setTint(0xf5fbff);
+      } else {
+        this.backBtnImg.clearTint();
+      }
+    }
+  }
+
   private createDesktopFireButton(): void {
     this.desktopFireContainer = this.add.container(0, 0).setVisible(false);
+    this.desktopFireImg = this.add
+      .image(0, 0, 'touch_btn_fire')
+      .setOrigin(0.5, 0.5)
+      .setDisplaySize(this.desktopFireRadius * 2.08, this.desktopFireRadius * 2.08);
     this.desktopFireGfx = this.add.graphics();
     this.desktopFireLabel = this.add
-      .text(0, 14, '[F]', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '12px',
-        color: '#fff6e0',
-        stroke: '#3a140c',
-        strokeThickness: 3,
+      .text(0, 0, '', {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
+        fontSize: '18px',
+        color: '#ffffff',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setShadow(0, 1, 'rgba(0, 0, 0, 0.45)', 3, false, true);
     const hit = this.add.circle(0, 0, this.desktopFireRadius, 0x000000, 0);
-    this.desktopFireContainer.add([hit, this.desktopFireGfx, this.desktopFireLabel]);
+    this.desktopFireContainer.add([
+      hit,
+      this.desktopFireImg,
+      this.desktopFireGfx,
+      this.desktopFireLabel,
+    ]);
     this.desktopFireContainer.setSize(this.desktopFireRadius * 2, this.desktopFireRadius * 2);
     this.desktopFireContainer.setInteractive({ useHandCursor: true });
     this.desktopFireContainer.on('pointerdown', () => {
-      if (this.hudState.screen === 'playing' && this.hudState.flameCooldown <= 0) {
+      if (
+        this.hudState.screen === 'playing' &&
+        this.hudState.flameCooldown <= 0 &&
+        performance.now() >= this.touchInputBlockUntil
+      ) {
         gameBus.emit('ui:fire-flame');
       }
     });
@@ -294,7 +1322,8 @@ export class HudScene extends Phaser.Scene {
 
     const lbl = this.add
       .text(0, 1, labelStr, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
         fontSize: w > 130 ? '19px' : '15px',
         color: '#fff9e6',
       })
@@ -308,7 +1337,10 @@ export class HudScene extends Phaser.Scene {
     c.setInteractive({ useHandCursor: true });
     c.on('pointerover', () => drawBg(Phaser.Display.Color.ValueToColor(fill).brighten(18).color));
     c.on('pointerout', () => drawBg(fill));
-    c.on('pointerdown', () => onClick());
+    c.on('pointerdown', () => {
+      this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+      onClick();
+    });
     return c;
   }
 
@@ -323,52 +1355,31 @@ export class HudScene extends Phaser.Scene {
 
   private createTouchControls(): void {
     this.touchZoneGfx = this.add.graphics();
-    this.joyGfx = this.add.graphics();
-    this.fireBtnGfx = this.add.graphics();
-    this.jumpBtnGfx = this.add.graphics();
+    this.joyBaseImg = this.add.image(0, 0, 'touch_dpad_base').setOrigin(0.5, 0.5);
+    this.joyKnobImg = this.add.image(0, 0, 'touch_dpad_knob').setOrigin(0.5, 0.5);
+    this.fireBtnImg = this.add.image(0, 0, 'touch_btn_fire').setOrigin(0.5, 0.5);
+    this.fireCdGfx = this.add.graphics();
+    this.jumpBtnImg = this.add.image(0, 0, 'touch_btn_jump').setOrigin(0.5, 0.5);
 
-    this.joyHintLabel = this.add
-      .text(0, 0, 'ДВИЖЕНИЕ', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '12px',
-        color: '#ffe8a8',
-        stroke: '#16241c',
-        strokeThickness: 3,
+    this.fireBtnLabel = this.add
+      .text(0, 0, '', {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
+        fontSize: '20px',
+        color: '#ffffff',
         padding: { x: 4, y: 4 },
       })
       .setOrigin(0.5)
-      .setAlpha(0.75);
-
-    this.fireBtnLabel = this.add
-      .text(0, 0, 'ОГОНЬ', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '14px',
-        color: '#fff6e0',
-        stroke: '#3a140c',
-        strokeThickness: 4,
-        padding: { x: 4, y: 4 },
-      })
-      .setOrigin(0.5);
-
-    this.jumpBtnLabel = this.add
-      .text(0, 0, 'ПРЫЖОК', {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: '14px',
-        color: '#f2fff5',
-        stroke: '#11291b',
-        strokeThickness: 4,
-        padding: { x: 4, y: 4 },
-      })
-      .setOrigin(0.5);
+      .setShadow(0, 1, 'rgba(0, 0, 0, 0.45)', 3, false, true);
 
     this.touchContainer.add([
       this.touchZoneGfx,
-      this.joyGfx,
-      this.fireBtnGfx,
-      this.jumpBtnGfx,
-      this.joyHintLabel,
+      this.joyBaseImg,
+      this.joyKnobImg,
+      this.fireBtnImg,
+      this.fireCdGfx,
+      this.jumpBtnImg,
       this.fireBtnLabel,
-      this.jumpBtnLabel,
     ]);
     this.touchContainer.setVisible(false);
   }
@@ -384,8 +1395,9 @@ export class HudScene extends Phaser.Scene {
     const canvas = this.game.canvas;
     if (!canvas) return { x: touch.clientX, y: touch.clientY };
     const rect = canvas.getBoundingClientRect();
-    const scaleX = this.scale.width / Math.max(1, rect.width);
-    const scaleY = this.scale.height / Math.max(1, rect.height);
+    const { width: vw, height: vh } = getLogicalSize(this);
+    const scaleX = vw / Math.max(1, rect.width);
+    const scaleY = vh / Math.max(1, rect.height);
     return {
       x: (touch.clientX - rect.left) * scaleX,
       y: (touch.clientY - rect.top) * scaleY,
@@ -398,8 +1410,12 @@ export class HudScene extends Phaser.Scene {
       this.relayoutTouchControls();
     }
     if (this.hudState.screen !== 'playing') return;
+    if (performance.now() < this.touchInputBlockUntil) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
 
-    const vw = this.scale.width;
+    const { width: vw } = getLogicalSize(this);
     let handledAny = false;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
@@ -509,14 +1525,132 @@ export class HudScene extends Phaser.Scene {
     this.hudState = state;
     if (state.screen !== 'playing') {
       this.clearAllTouchPointers();
+      this.cancelActiveCheat();
+      this.cancelLevelIntro();
+    } else if (prevScreen !== 'playing' || prevLevel !== state.levelIndex) {
+      this.clearAllTouchPointers();
+      this.cancelActiveCheat();
+      this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
     }
     if (!state.hasKey || state.screen === 'selector' || state.screen === 'title' || prevLevel !== state.levelIndex) {
       this.cancelFlyingKey();
+    }
+    if (
+      state.screen === 'selector' ||
+      state.screen === 'title' ||
+      state.screen === 'settings' ||
+      prevLevel !== state.levelIndex
+    ) {
+      this.cancelFlyingCoins();
     }
     this.refreshHudValues(prevLives);
     this.relayout();
     if (prevScreen !== state.screen || state.screen !== 'playing') {
       this.renderOverlay();
+    }
+  }
+
+  private onLevelIntro(levelId: number, episodeNum?: number): void {
+    this.cancelLevelIntro();
+    const epNum = episodeNum ?? this.hudState.episodeIndex + 1;
+    const { line1, line2 } = getLevelIntroLines(levelId, this.hudState.language, epNum);
+    this.levelIntroLine1.setText(line1);
+    this.levelIntroLine2.setText(line2);
+    this.levelIntroActive = true;
+
+    const { width: vw, height: vh } = syncUiCamera(this);
+    this.relayoutLevelIntro(vw, vh);
+
+    this.levelIntroDim.setVisible(true).setAlpha(0);
+    this.levelIntroContainer.setVisible(true).setScale(0.25).setAlpha(0);
+
+    // Subtle screen dim so text stands out clearly
+    this.tweens.add({
+      targets: this.levelIntroDim,
+      alpha: 0.42,
+      duration: 280,
+      ease: 'Quad.easeOut',
+    });
+
+    // Scale-in text
+    this.tweens.add({
+      targets: this.levelIntroContainer,
+      scaleX: 1,
+      scaleY: 1,
+      alpha: 1,
+      duration: 360,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        if (!this.levelIntroActive) return;
+        // Hold for 2 seconds, then scale-out and fade dim
+        this.levelIntroHoldTimer = this.time.delayedCall(2000, () => {
+          if (!this.levelIntroActive) return;
+          this.levelIntroHoldTimer = undefined;
+          this.tweens.add({
+            targets: this.levelIntroDim,
+            alpha: 0,
+            duration: 300,
+            ease: 'Quad.easeIn',
+          });
+          this.tweens.add({
+            targets: this.levelIntroContainer,
+            scaleX: 0.2,
+            scaleY: 0.2,
+            alpha: 0,
+            duration: 320,
+            ease: 'Back.easeIn',
+            onComplete: () => {
+              this.cancelLevelIntro();
+            },
+          });
+        });
+      },
+    });
+  }
+
+  private cancelLevelIntro(): void {
+    this.levelIntroActive = false;
+    if (this.levelIntroHoldTimer) {
+      this.levelIntroHoldTimer.remove(false);
+      this.levelIntroHoldTimer = undefined;
+    }
+    if (this.levelIntroDim?.active) {
+      this.tweens.killTweensOf(this.levelIntroDim);
+      this.levelIntroDim.setAlpha(0).setVisible(false);
+    }
+    if (this.levelIntroContainer?.active) {
+      this.tweens.killTweensOf(this.levelIntroContainer);
+      this.levelIntroContainer.setAlpha(0).setScale(1).setVisible(false);
+    }
+  }
+
+  private relayoutLevelIntro(vw: number, vh: number): void {
+    if (!this.levelIntroDim?.active || !this.levelIntroContainer?.active) return;
+    const compact = vw < 640 || vh < 480;
+    const narrow = vw < 420;
+    const line1Px = narrow ? 20 : compact ? 24 : 30;
+    const line2Px = narrow ? 28 : compact ? 34 : 44;
+
+    this.levelIntroDim.setPosition(vw * 0.5, vh * 0.5).setSize(vw, vh);
+    this.levelIntroContainer.setPosition(vw * 0.5, vh * 0.5);
+
+    this.levelIntroLine1.setFontSize(`${line1Px}px`).setScale(1);
+    this.levelIntroLine2.setFontSize(`${line2Px}px`).setScale(1);
+
+    const maxW = Math.max(160, vw - 48);
+    if (this.levelIntroLine1.width > maxW && this.levelIntroLine1.width > 0) {
+      this.levelIntroLine1.setScale(maxW / this.levelIntroLine1.width);
+    }
+    if (this.levelIntroLine2.width > maxW && this.levelIntroLine2.width > 0) {
+      this.levelIntroLine2.setScale(maxW / this.levelIntroLine2.width);
+    }
+
+    const gapY = narrow ? 20 : compact ? 24 : 28;
+    if (this.levelIntroLine2.text) {
+      this.levelIntroLine1.setPosition(0, -gapY);
+      this.levelIntroLine2.setPosition(0, gapY);
+    } else {
+      this.levelIntroLine1.setPosition(0, 0);
     }
   }
 
@@ -538,14 +1672,30 @@ export class HudScene extends Phaser.Scene {
     this.keyFlying = false;
   }
 
+  private cancelFlyingCoins(): void {
+    for (const img of this.flyingCoinImgs) {
+      if (img.active) {
+        this.tweens.killTweensOf(img);
+        img.destroy();
+      }
+    }
+    this.flyingCoinImgs = [];
+    this.pendingFlyCoins = 0;
+  }
+
   private syncKeyIconVisual(): void {
     if (!this.keyBadgeIcon?.active) return;
-    if (this.hudState.hasKey && !this.keyFlying) {
-      this.keyBadgeIcon.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-      this.keyBadgeIcon.setAlpha(1);
-    } else {
-      this.keyBadgeIcon.setTint(0x000000).setTintMode(Phaser.TintModes.FILL);
-      this.keyBadgeIcon.setAlpha(0.72);
+    const collected = this.hudState.hasKey && !this.keyFlying;
+    const targetTex = collected ? 'hud_key_gold' : 'hud_key_empty';
+    if (this.keyBadgeIcon.texture.key !== targetTex) {
+      this.keyBadgeIcon.setTexture(targetTex);
+    }
+    this.keyBadgeIcon.setDisplaySize(this.keyDisplayW, this.keyDisplayH);
+    this.keyBadgeIcon.setData('baseScale', this.keyBadgeIcon.scaleX);
+    this.keyBadgeIcon.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+    this.keyBadgeIcon.setAlpha(1);
+    if (this.keySlot?.active) {
+      this.keySlot.setVisible(collected);
     }
   }
 
@@ -556,12 +1706,16 @@ export class HudScene extends Phaser.Scene {
 
     const targetX = this.keyBadgeIcon.x;
     const targetY = this.keyBadgeIcon.y;
-    const targetScale = this.keyBadgeIcon.scaleX || 0.12;
+    const goldFrame = this.textures.getFrame('hud_key_gold');
+    const targetScale =
+      goldFrame && goldFrame.height > 0
+        ? this.keyDisplayH / goldFrame.height
+        : this.keyDisplayH / 65;
 
     const flyKey = this.add
-      .image(startX, startY, 'golden_key')
+      .image(startX, startY, 'hud_key_gold')
       .setOrigin(0.5, 0.5)
-      .setScale(0.24)
+      .setScale(targetScale * 1.65)
       .setDepth(250);
     this.flyingKeyImg = flyKey;
 
@@ -582,11 +1736,12 @@ export class HudScene extends Phaser.Scene {
         this.syncKeyIconVisual();
         if (this.keyBadgeIcon?.active) {
           this.tweens.killTweensOf(this.keyBadgeIcon);
-          const baseScale = this.keyBadgeIcon.scaleX;
+          const baseScale = (this.keyBadgeIcon.getData('baseScale') as number) || targetScale;
+          this.keyBadgeIcon.setScale(baseScale);
           this.tweens.add({
             targets: this.keyBadgeIcon,
-            scaleX: baseScale * 1.38,
-            scaleY: baseScale * 1.38,
+            scaleX: baseScale * 1.28,
+            scaleY: baseScale * 1.28,
             duration: 130,
             yoyo: true,
             ease: 'Back.easeOut',
@@ -594,6 +1749,60 @@ export class HudScene extends Phaser.Scene {
         }
       },
     });
+  }
+
+  private onCoinFly(startX: number, startY: number, amount: number): void {
+    if (!this.coinIcon?.active) return;
+    const addAmt = Math.max(1, Math.floor(amount));
+    this.pendingFlyCoins += addAmt;
+    this.updateCoinsText();
+
+    const targetX = this.coinIcon.x;
+    const targetY = this.coinIcon.y;
+    const targetScale = (this.coinIcon.getData('baseScale') as number) || this.coinIcon.scaleX || 0.1;
+
+    const flyCoin = this.add
+      .image(startX, startY, 'hud_coin')
+      .setOrigin(0.5, 0.5)
+      .setScale(targetScale * 1.35)
+      .setDepth(250);
+    this.flyingCoinImgs.push(flyCoin);
+
+    this.tweens.add({
+      targets: flyCoin,
+      x: targetX,
+      y: targetY,
+      scale: targetScale,
+      angle: 360,
+      duration: 460,
+      ease: 'Cubic.easeInOut',
+      onComplete: () => {
+        this.flyingCoinImgs = this.flyingCoinImgs.filter((img) => img !== flyCoin);
+        if (flyCoin.active) flyCoin.destroy();
+        this.pendingFlyCoins = Math.max(0, this.pendingFlyCoins - addAmt);
+        this.updateCoinsText();
+        this.relayout();
+        if (this.coinIcon?.active) {
+          this.tweens.killTweensOf(this.coinIcon);
+          const baseScale = (this.coinIcon.getData('baseScale') as number) || this.coinIcon.scaleX;
+          this.coinIcon.setScale(baseScale);
+          this.tweens.add({
+            targets: this.coinIcon,
+            scaleX: baseScale * 1.38,
+            scaleY: baseScale * 1.38,
+            duration: 120,
+            yoyo: true,
+            ease: 'Back.easeOut',
+          });
+        }
+      },
+    });
+  }
+
+  private updateCoinsText(): void {
+    if (!this.coinsText?.active) return;
+    const displayed = Math.max(0, this.hudState.coins - this.pendingFlyCoins);
+    this.coinsText.setText(`${displayed}`);
   }
 
   private onHudToast(message: string, color = '#fff6d1'): void {
@@ -615,13 +1824,14 @@ export class HudScene extends Phaser.Scene {
     const t = getTranslations(s.language);
 
     this.livesText.setText(`${s.lives}`);
-    if (prevLives !== undefined && s.lives !== prevLives && this.heartIcon?.active) {
+    if (prevLives !== undefined && s.lives !== prevLives && this.heartIcon?.active && !this.activeCheat) {
       this.tweens.killTweensOf(this.heartIcon);
-      const baseScale = this.heartIcon.scaleX || 1.25;
+      const baseScale = (this.heartIcon.getData('baseScale') as number) || this.heartIcon.scaleX || 0.5;
+      this.heartIcon.setScale(baseScale);
       this.tweens.add({
         targets: this.heartIcon,
-        scaleX: baseScale * 1.35,
-        scaleY: baseScale * 1.35,
+        scaleX: baseScale * 1.32,
+        scaleY: baseScale * 1.32,
         duration: 120,
         yoyo: true,
         ease: 'Quad.easeOut',
@@ -629,141 +1839,381 @@ export class HudScene extends Phaser.Scene {
     }
 
     this.starsText.setText(`${s.starsCollected}/${s.starsTotal}`);
-    this.levelText.setText(s.levelName);
+    this.updateCoinsText();
+    this.bossNameText.setText(s.bossName ?? t.bossName);
     this.syncKeyIconVisual();
+    this.redrawCircleButtons();
+  }
 
-    this.muteLabel.setText(s.muted ? t.hudSoundOff : t.hudSoundOn);
-    this.backLabel.setText(t.hudBack);
-    this.joyHintLabel?.setText(t.touchMove);
-    this.jumpBtnLabel?.setText(t.touchJump);
+  private computeLevelUiScale(vw: number, vh: number): number {
+    // Baseline is a landscape phone (~844x390) where scale = 1.0 gives ideal proportions.
+    // Scale up proportionally on tablets (iPad) and desktop viewports so HUD and controls
+    // maintain the same visual prominence without overflowing.
+    return Phaser.Math.Clamp(Math.min(vh / 420, vw / 640), 1.0, 2.25);
   }
 
   private relayout(): void {
-    const vw = this.scale.width;
-    const vh = this.scale.height;
-    const compact = vw < 840;
-    const margin = compact ? 10 : 16;
+    const { width: vw, height: vh } = syncUiCamera(this);
+    const narrow = vw < 480;
+    const compact = vw < 860;
+    const targetUiScale = this.computeLevelUiScale(vw, vh);
+    const margin = narrow ? 8 : compact ? 10 : Math.round(12 * Math.min(1.6, targetUiScale));
     const t = getTranslations(this.hudState.language);
 
     const showHud =
       this.hudState.screen !== 'title' &&
       this.hudState.screen !== 'selector' &&
-      this.hudState.screen !== 'settings';
+      this.hudState.screen !== 'settings' &&
+      this.hudState.screen !== 'stories';
     this.hudContainer.setVisible(showHud);
 
-    // Top-left plate: Heart + lives count, Star + stars count, Key icon (black silhouette -> filled)
-    const lh = compact ? 38 : 42;
-    const midY = margin + lh * 0.5;
-    const fontSize = compact ? '15px' : '17px';
-    this.livesText.setFontSize(fontSize);
-    this.starsText.setFontSize(fontSize);
-
-    const heartScale = compact ? 1.2 : 1.35;
-    const starSize = compact ? 20 : 23;
-    const keyScale = compact ? 0.1 : 0.115;
-    const padX = compact ? 11 : 14;
-    const iconGap = compact ? 5 : 6;
-    const groupGap = compact ? 12 : 16;
-
-    let cursorX = margin + padX;
-    const heartW = 16 * heartScale;
-    this.heartIcon.setScale(heartScale).setPosition(cursorX + heartW * 0.5, midY);
-    cursorX += heartW + iconGap;
-
-    this.livesText.setPosition(cursorX, midY);
-    cursorX += Math.max(14, this.livesText.width) + groupGap;
-
-    this.starIcon.setDisplaySize(starSize, starSize).setPosition(cursorX + starSize * 0.5, midY);
-    cursorX += starSize + iconGap;
-
-    this.starsText.setPosition(cursorX, midY);
-    cursorX += Math.max(26, this.starsText.width) + groupGap;
-
-    this.keyBadgeIcon.setScale(keyScale);
-    const keyW = Math.max(16, this.keyBadgeIcon.displayWidth);
-    this.keyBadgeIcon.setPosition(cursorX + keyW * 0.5, midY);
-    cursorX += keyW + padX;
-
-    const lw = Math.ceil(cursorX - margin);
-    this.leftPlate.clear();
-    this.leftPlate.fillStyle(0x23382b, 0.9);
-    this.leftPlate.fillRoundedRect(margin, margin, lw, lh, 10);
-    this.leftPlate.lineStyle(2, 0xe8c47c, 0.95);
-    this.leftPlate.strokeRoundedRect(margin, margin, lw, lh, 10);
-
-    // Top-right buttons (106x40 each)
-    const rightX = vw - margin;
-    this.backBtn.setPosition(rightX - 53, margin + 20);
-    this.muteBtn.setPosition(rightX - 53 - 114, margin + 20);
-
-    // Top-center banner: Level number and name ("1-1 Quiet Glade" / "1-1 Тихая полянка")
-    this.levelText.setFontSize(compact ? '15px' : '17px');
-    const centerW = Math.min(vw - 24, Math.max(compact ? 170 : 210, Math.ceil(this.levelText.width + 32)));
-    const centerH = lh;
-    const centerX = vw * 0.5;
-    const leftEdge = margin + lw + 12;
-    const rightEdge = vw - margin - 228 - 12;
-    const maxHalf = Math.min(centerX - leftEdge, rightEdge - centerX);
-    const centerY = maxHalf < centerW * 0.5 ? margin + lh + 8 : margin;
-
-    this.centerPlate.clear();
-    this.centerPlate.fillStyle(0x23382b, 0.9);
-    this.centerPlate.fillRoundedRect(centerX - centerW * 0.5, centerY, centerW, centerH, 10);
-    this.centerPlate.lineStyle(2, this.hudState.hasKey && !this.keyFlying ? 0x9bf0b0 : 0xe8c47c, 0.95);
-    this.centerPlate.strokeRoundedRect(centerX - centerW * 0.5, centerY, centerW, centerH, 10);
-
-    this.levelText.setPosition(centerX, centerY + centerH * 0.5);
-
-    // Boss HP Bar right below top-center banner when boss is alive
     const bossMax = this.hudState.bossMaxHp ?? 0;
     const bossHp = Math.max(0, this.hudState.bossHp ?? 0);
-    const showBoss = showHud && bossMax > 0 && bossHp > 0;
+    const showBoss = showHud && bossMax > 0;
     this.bossBarContainer.setVisible(showBoss);
-    let toastY = showHud ? centerY + centerH + 10 : margin + 12;
+
+    // Top-left offset keeps mobile/tablet top-left system settings button clear
+    const leftOffsetScale = Math.min(1.2, Math.max(1.0, targetUiScale * 0.72));
+    const leftOffset = narrow
+      ? 48
+      : Math.round((this.touchModeActive || compact ? 62 : 60) * leftOffsetScale);
+    const rightMargin = margin;
+    const availW = Math.max(120, vw - leftOffset - rightMargin);
+
+    // Base (scale = 1.0) top-HUD metrics calibrated to the hud_pill_outer visual bounds
+    // hud_pill_outer.png (431x72): frosted white body spans y=[3.5..59.5] (mid=31.5), x=[11.5..422.5]
+    const OUTER_SRC_H = 72;
+    const OUTER_VISUAL_MID_Y = 31.5;
+    const OUTER_VISUAL_PAD_L = 11.5;
+    const OUTER_VISUAL_PAD_R = 8.5;
+    const SLOT_SRC_H = 38;
+    const baseH = 54;
+    const baseSlotH = 30;
+    const baseFontPx = 18;
+    const baseBossFontPx = 15;
+    const baseHeartH = 30;
+    const baseStarH = 33;
+    const baseCoinH = 33;
+    const baseKeyH = 31;
+    const baseSlotGap = 10;
+    const baseSlotPadR = 11;
+    const baseKeySlotW = 38;
+    const baseBtnGap = 8;
+    const baseMinGroupGap = 12;
+
+    // 10-segment boss bar base metrics (scale = 1.0)
+    const BOSS_SEGMENTS = 10;
+    const baseBossPadX = 18;
+    const baseBossNameGap = 10;
+    const baseSegW = 16;
+    const baseSegGap = 3;
+    const baseTrackPad = 4;
 
     if (showBoss) {
-      const bossW = Math.min(vw - 32, 340);
-      const bossH = 42;
-      const bossX = centerX - bossW * 0.5;
-      const bossY = centerY + centerH + 8;
-
-      this.bossBarPlate.clear();
-      this.bossBarPlate.fillStyle(0x2a1414, 0.92);
-      this.bossBarPlate.fillRoundedRect(bossX, bossY, bossW, bossH, 9);
-      this.bossBarPlate.lineStyle(2, 0xf2cf7e, 0.95);
-      this.bossBarPlate.strokeRoundedRect(bossX, bossY, bossW, bossH, 9);
-
-      const barPad = 12;
-      const innerW = bossW - barPad * 2;
-      const barY = bossY + 25;
-      const ratio = Phaser.Math.Clamp(bossHp / bossMax, 0, 1);
-
-      this.bossBarFill.clear();
-      this.bossBarFill.fillStyle(0x4b1d1d, 1);
-      this.bossBarFill.fillRoundedRect(bossX + barPad, barY, innerW, 9, 4);
-      if (ratio > 0) {
-        this.bossBarFill.fillStyle(0xff5252, 1);
-        this.bossBarFill.fillRoundedRect(bossX + barPad, barY, Math.max(8, innerW * ratio), 9, 4);
-        this.bossBarFill.fillStyle(0xff9e80, 0.65);
-        this.bossBarFill.fillRoundedRect(bossX + barPad + 2, barY + 1, Math.max(4, innerW * ratio - 4), 3, 2);
-      }
-
-      this.bossNameText.setFontSize(compact ? '13px' : '15px');
       this.bossNameText.setText(this.hudState.bossName ?? t.bossName);
-      this.bossNameText.setPosition(bossX + barPad, bossY + 13);
-
-      this.bossHpText.setFontSize(compact ? '13px' : '15px');
-      this.bossHpText.setText(`${bossHp}/${bossMax}`);
-      this.bossHpText.setPosition(bossX + bossW - barPad, bossY + 13);
-
-      toastY = bossY + bossH + 8;
     }
 
-    // Desktop Fire cooldown indicator (bottom-right, hidden when mobile touch controls are active)
+    const measureRow = (scale: number) => {
+      const fontPx = Math.max(8, Math.round(baseFontPx * scale * 10) / 10);
+      const fontStr = `${fontPx}px`;
+      this.livesText.setFontSize(fontStr);
+      this.starsText.setFontSize(fontStr);
+      this.coinsText.setFontSize(fontStr);
+
+      const bossFontPx = Math.max(7.5, Math.round(baseBossFontPx * scale * 10) / 10);
+      this.bossNameText.setFontSize(`${bossFontPx}px`).setScale(1);
+
+      const lh = Math.max(24, Math.round(baseH * scale));
+      const outerScale = lh / OUTER_SRC_H;
+      const outerPadL = OUTER_VISUAL_PAD_L * outerScale;
+      const outerPadR = OUTER_VISUAL_PAD_R * outerScale;
+      const slotH = Math.max(13, Math.round(baseSlotH * scale));
+      const heartH = Math.max(13, baseHeartH * scale);
+      const heartW = heartH * (64 / 56);
+      const starH = Math.max(14, baseStarH * scale);
+      const starW = starH * (62 / 60);
+      const coinH = Math.max(14, baseCoinH * scale);
+      const coinW = coinH * (62 / 63);
+      const keyH = Math.max(14, baseKeyH * scale);
+      const keyW = keyH * (61 / 65);
+      const slotGap = Math.max(4, baseSlotGap * scale);
+      const slotPadR = Math.max(5, baseSlotPadR * scale);
+      const btnGap = Math.max(4, Math.round(baseBtnGap * scale));
+      const minGroupGap = Math.max(4, Math.round(baseMinGroupGap * scale));
+
+      const livesTextW = Math.max(14 * scale, Math.ceil(this.livesText.width));
+      const starsTextW = Math.max(28 * scale, Math.ceil(this.starsText.width));
+      const coinsTextW = Math.max(22 * scale, Math.ceil(this.coinsText.width));
+
+      const heartSlotW = Math.max(66 * scale, Math.ceil(heartW + 6 * scale + livesTextW + slotPadR));
+      const starSlotW = Math.max(86 * scale, Math.ceil(starW + 6 * scale + starsTextW + slotPadR));
+      const coinSlotW = Math.max(84 * scale, Math.ceil(coinW + 6 * scale + coinsTextW + slotPadR));
+      const keySlotW = Math.max(24, Math.round(baseKeySlotW * scale));
+
+      const lw = Math.ceil(
+        outerPadL +
+          slotGap +
+          heartSlotW +
+          slotGap +
+          starSlotW +
+          slotGap +
+          coinSlotW +
+          slotGap +
+          keySlotW +
+          slotGap +
+          outerPadR
+      );
+
+      const bossPadX = Math.max(8, baseBossPadX * scale);
+      const bossNameGap = Math.max(4, baseBossNameGap * scale);
+      const segW = Math.max(5, baseSegW * scale);
+      const segGap = Math.max(1.5, baseSegGap * scale);
+      const trackPad = Math.max(2, baseTrackPad * scale);
+      const bossNameW = showBoss ? Math.ceil(this.bossNameText.width) : 0;
+      const trackInnerW = BOSS_SEGMENTS * segW + (BOSS_SEGMENTS - 1) * segGap;
+      const trackW = trackInnerW + trackPad * 2;
+      const bossW = showBoss
+        ? Math.ceil(bossPadX + bossNameW + bossNameGap + trackW + bossPadX)
+        : 0;
+
+      const btnSize = Math.round(lh * 0.92);
+      const rightW = btnSize * 2 + btnGap;
+      const totalW = showBoss
+        ? lw + bossW + rightW + minGroupGap * 2
+        : lw + rightW + minGroupGap;
+
+      return {
+        scale,
+        lh,
+        outerScale,
+        outerPadL,
+        outerPadR,
+        slotH,
+        heartW,
+        heartH,
+        starW,
+        starH,
+        coinW,
+        coinH,
+        keyW,
+        keyH,
+        slotGap,
+        slotPadR,
+        btnGap,
+        btnSize,
+        minGroupGap,
+        heartSlotW,
+        starSlotW,
+        coinSlotW,
+        keySlotW,
+        lw,
+        bossPadX,
+        bossNameGap,
+        bossNameW,
+        segW,
+        segGap,
+        trackPad,
+        trackW,
+        bossW,
+        rightW,
+        totalW,
+      };
+    };
+
+    // Single-row proportional fit: start at viewport-responsive targetUiScale and shrink if needed
+    let m = measureRow(targetUiScale);
+    if (m.totalW > availW) {
+      let hudScale = Math.max(0.32, targetUiScale * (availW / m.totalW));
+      m = measureRow(hudScale);
+      if (m.totalW > availW) {
+        hudScale = Math.max(0.28, hudScale * (availW / m.totalW) * 0.99);
+        m = measureRow(hudScale);
+      }
+    }
+
+    const hudScale = m.scale;
+    const lh = m.lh;
+    this.topHudBottom = margin + lh;
+    const midY = margin + lh * 0.5;
+    const outerScale = m.outerScale;
+    // Align content vertically with the exact center of the frosted white pill body above its drop shadow
+    const contentY = midY + (OUTER_VISUAL_MID_Y - OUTER_SRC_H * 0.5) * outerScale;
+    const slotScale = m.slotH / SLOT_SRC_H;
+
+    const placeSlot = (slot: Phaser.GameObjects.NineSlice, x: number, widthPx: number) => {
+      const rawW = Math.max(40, Math.round(widthPx / slotScale));
+      slot.setPosition(x, contentY);
+      slot.setSize(rawW, SLOT_SRC_H);
+      slot.setScale(slotScale);
+    };
+
+    // Lay out Left Stats Pill with uniform spacing:
+    // left pill edge -> heart icon === heart slot -> star icon === star slot -> coin icon === coin slot -> key slot === key slot -> right pill edge
+    let cursorX = leftOffset + m.outerPadL + m.slotGap;
+
+    // Section 1: Heart + lives (inset slot left edge cleanly behind heart center so it never protrudes left)
+    const heartSlotLeft = cursorX;
+    const heartSlotInset = m.heartW * 0.42;
+    placeSlot(this.heartSlot, heartSlotLeft + heartSlotInset, m.heartSlotW - heartSlotInset);
+    const heartCx = heartSlotLeft + m.heartW * 0.5;
+    this.heartIcon.setDisplaySize(m.heartW, m.heartH).setPosition(heartCx, contentY);
+    this.heartIcon.setData('baseScale', this.heartIcon.scaleX);
+    const livesAreaLeft = heartSlotLeft + m.heartW;
+    const livesAreaRight = heartSlotLeft + m.heartSlotW - m.slotPadR * 0.45;
+    this.livesText.setPosition((livesAreaLeft + livesAreaRight) * 0.5, contentY);
+    cursorX += m.heartSlotW + m.slotGap;
+
+    // Section 2: Star + stars (0/3) (inset slot left edge cleanly behind star center so it never protrudes left)
+    const starSlotLeft = cursorX;
+    const starSlotInset = m.starW * 0.44;
+    placeSlot(this.starSlot, starSlotLeft + starSlotInset, m.starSlotW - starSlotInset);
+    const starCx = starSlotLeft + m.starW * 0.5;
+    this.starIcon.setDisplaySize(m.starW, m.starH).setPosition(starCx, contentY);
+    this.starIcon.setData('baseScale', this.starIcon.scaleX);
+    const starsAreaLeft = starSlotLeft + m.starW;
+    const starsAreaRight = starSlotLeft + m.starSlotW - m.slotPadR * 0.45;
+    this.starsText.setPosition((starsAreaLeft + starsAreaRight) * 0.5, contentY);
+    cursorX += m.starSlotW + m.slotGap;
+
+    // Section 3: Coin + coins (dynamically grows for 0..9999+ digits; inset slot behind coin like heart/star)
+    const coinSlotLeft = cursorX;
+    const coinSlotInset = m.coinW * 0.42;
+    placeSlot(this.coinSlot, coinSlotLeft + coinSlotInset, m.coinSlotW - coinSlotInset);
+    const coinCx = coinSlotLeft + m.coinW * 0.5;
+    this.coinIcon.setDisplaySize(m.coinW, m.coinH).setPosition(coinCx, contentY);
+    this.coinIcon.setData('baseScale', this.coinIcon.scaleX);
+    const coinsAreaLeft = coinSlotLeft + m.coinW;
+    const coinsAreaRight = coinSlotLeft + m.coinSlotW - m.slotPadR * 0.45;
+    this.coinsText.setPosition((coinsAreaLeft + coinsAreaRight) * 0.5, contentY);
+    cursorX += m.coinSlotW + m.slotGap;
+
+    // Section 4: Key icon (dark-grey pill shown when collected, hidden when uncollected)
+    const keySlotLeft = cursorX;
+    placeSlot(this.keySlot, keySlotLeft, m.keySlotW);
+    const keyCx = keySlotLeft + m.keySlotW * 0.5;
+    this.keyDisplayW = m.keyW;
+    this.keyDisplayH = m.keyH;
+    this.keyBadgeIcon.setPosition(keyCx, contentY);
+    this.syncKeyIconVisual();
+    cursorX += m.keySlotW + m.slotGap + m.outerPadR;
+
+    const lw = Math.ceil(cursorX - leftOffset);
+    this.leftPlate.setPosition(leftOffset, midY);
+    this.leftPlate.setSize(Math.max(80, Math.round(lw / outerScale)), OUTER_SRC_H);
+    this.leftPlate.setScale(outerScale);
+
+    // Position interactive cheat hit zones cleanly over each section
+    const zoneH = Math.max(32, lh + 6);
+    const updateCheatZone = (zone: Phaser.GameObjects.Zone, left: number, right: number) => {
+      const zw = Math.max(28, Math.ceil(right - left));
+      zone.setPosition((left + right) * 0.5, midY);
+      zone.setSize(zw, zoneH);
+      zone.input?.hitArea?.setSize?.(zw, zoneH);
+    };
+    updateCheatZone(this.heartCheatZone, heartSlotLeft - 4, heartSlotLeft + m.heartSlotW + 4);
+    updateCheatZone(this.starCheatZone, starSlotLeft - 4, starSlotLeft + m.starSlotW + 4);
+    updateCheatZone(this.coinCheatZone, coinSlotLeft - 4, coinSlotLeft + m.coinSlotW + 4);
+
+    // Top-right circular glossy grey buttons (matching scaled pill height on the exact same row)
+    this.topBtnSize = m.btnSize;
+    const rightX = vw - rightMargin;
+    const backCx = rightX - this.topBtnSize * 0.5;
+    const muteCx = backCx - this.topBtnSize - m.btnGap;
+    const btnHitSize = Math.max(32, this.topBtnSize);
+    this.backBtn.setPosition(backCx, midY);
+    this.backBtn.setSize(btnHitSize, btnHitSize);
+    this.backBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
+    this.muteBtn.setPosition(muteCx, midY);
+    this.muteBtn.setSize(btnHitSize, btnHitSize);
+    this.muteBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
+    this.redrawCircleButtons();
+
+    // Top-center Boss HP Bar: ALWAYS on the exact same single horizontal row (y === margin)
+    const toastY = showHud ? margin + lh + 10 : margin + 12;
+
+    if (showBoss) {
+      const freeLeft = leftOffset + lw;
+      const freeRight = muteCx - this.topBtnSize * 0.5;
+      const maxBossAvail = Math.max(60, freeRight - freeLeft - m.minGroupGap * 2);
+      const bossW = Math.min(m.bossW, maxBossAvail);
+      const bossH = lh;
+
+      const screenCenter = vw * 0.5;
+      const comfortGap = Math.max(m.minGroupGap, Math.round(18 * hudScale));
+      const canUseScreenCenter =
+        screenCenter - bossW * 0.5 >= freeLeft + comfortGap &&
+        screenCenter + bossW * 0.5 <= freeRight - comfortGap;
+      const bossCx = canUseScreenCenter ? screenCenter : (freeLeft + freeRight) * 0.5;
+      const bossX = bossCx - bossW * 0.5;
+
+      this.bossBarPlate.setPosition(bossX, midY);
+      this.bossBarPlate.setSize(Math.max(80, Math.round(bossW / outerScale)), OUTER_SRC_H);
+      this.bossBarPlate.setScale(outerScale);
+
+      // Boss name on left inside pill
+      const nameX = bossX + m.bossPadX;
+      this.bossNameText.setPosition(nameX, contentY);
+
+      // 10-segment health bar track right of boss name
+      const trackX = nameX + m.bossNameW + m.bossNameGap;
+      const trackW = Math.max(40, bossX + bossW - m.bossPadX - trackX);
+      const trackH = Math.max(12, Math.round(bossH * 0.48));
+      const trackY = contentY - trackH * 0.5;
+      const trackRadius = Math.max(4, Math.round(trackH * 0.46));
+
+      this.bossBarFill.clear();
+      // Dark-slate inner pill track matching the HUD inner slots
+      this.bossBarFill.fillStyle(0x4b5861, 0.94);
+      this.bossBarFill.fillRoundedRect(trackX, trackY, trackW, trackH, trackRadius);
+      this.bossBarFill.lineStyle(Math.max(1, 1.2 * hudScale), 0x354047, 0.7);
+      this.bossBarFill.strokeRoundedRect(trackX, trackY, trackW, trackH, trackRadius);
+
+      const innerPad = Math.max(2, Math.round(3 * hudScale));
+      const segGap = Math.max(1.5, 2.6 * hudScale);
+      const usableW = Math.max(20, trackW - innerPad * 2 - segGap * (BOSS_SEGMENTS - 1));
+      const segW = usableW / BOSS_SEGMENTS;
+      const segH = Math.max(6, trackH - innerPad * 2);
+      const segY = trackY + innerPad;
+      const segR = Math.max(1.5, Math.min(3.5, segH * 0.28));
+
+      const filledSegments =
+        bossMax > 0
+          ? Phaser.Math.Clamp(Math.ceil((bossHp / bossMax) * BOSS_SEGMENTS), 0, BOSS_SEGMENTS)
+          : 0;
+
+      for (let i = 0; i < BOSS_SEGMENTS; i++) {
+        const sx = trackX + innerPad + i * (segW + segGap);
+        if (i < filledSegments) {
+          // Active health segment
+          this.bossBarFill.fillStyle(0xef4444, 1);
+          this.bossBarFill.fillRoundedRect(sx, segY, segW, segH, segR);
+          // Warm glossy top highlight
+          const hiH = Math.max(1.5, segH * 0.32);
+          this.bossBarFill.fillStyle(0xffb4a2, 0.72);
+          this.bossBarFill.fillRoundedRect(
+            sx + Math.min(1, segW * 0.1),
+            segY + Math.min(1, segH * 0.1),
+            Math.max(1, segW - Math.min(2, segW * 0.2)),
+            hiH,
+            Math.max(1, segR * 0.6)
+          );
+        } else {
+          // Empty segment slot
+          this.bossBarFill.fillStyle(0x2f383f, 0.72);
+          this.bossBarFill.fillRoundedRect(sx, segY, segW, segH, segR);
+        }
+      }
+    }
+
+    // Desktop Fire button & cooldown indicator (bottom-right, hidden when mobile touch controls are active)
     const showDesktopFire = this.hudState.screen === 'playing' && !this.touchModeActive;
     this.desktopFireContainer.setVisible(showDesktopFire);
     if (showDesktopFire) {
-      const dfMargin = compact ? 14 : 20;
+      this.desktopFireRadius = Math.round(38 * targetUiScale);
+      const dfDiameter = this.desktopFireRadius * 2;
+      this.desktopFireContainer.setSize(dfDiameter, dfDiameter);
+      this.desktopFireContainer.input?.hitArea?.setSize?.(dfDiameter, dfDiameter);
+      const dfMargin = compact ? 14 : Math.round(18 * Math.min(1.6, targetUiScale));
       this.desktopFireContainer.setPosition(
         vw - dfMargin - this.desktopFireRadius,
         vh - dfMargin - this.desktopFireRadius
@@ -771,110 +2221,104 @@ export class HudScene extends Phaser.Scene {
       this.redrawDesktopFireButton();
     }
 
-    this.toastText.setPosition(vw * 0.5, toastY);
+    const toastFontPx = Math.round(18 * Math.min(1.5, targetUiScale));
+    this.toastText.setFontSize(`${toastFontPx}px`);
+    this.toastText.setPosition(
+      vw * 0.5,
+      this.hudState.screen === 'stories' ? vh - 56 : toastY
+    );
+    this.relayoutLevelIntro(vw, vh);
     this.relayoutTouchControls();
     if (this.overlayContainer.list.length > 0) {
       this.renderOverlay();
     }
   }
 
-  private drawFireCircleButton(
+  private drawFireCooldownRing(
     gfx: Phaser.GameObjects.Graphics,
     cx: number,
     cy: number,
     r: number,
-    pressed: boolean,
     cooldownRem: number,
     cooldownMax: number
   ): void {
     gfx.clear();
-    const onCooldown = cooldownRem > 0.001 && cooldownMax > 0;
+    if (cooldownRem <= 0.001 || cooldownMax <= 0) return;
 
-    if (onCooldown) {
-      const progress = Phaser.Math.Clamp(1 - cooldownRem / cooldownMax, 0, 1);
+    // Elapsed progress fraction: fills clockwise from 0.0 (just fired) to 1.0 (ready) in orange/amber
+    const progress = Phaser.Math.Clamp(1 - cooldownRem / cooldownMax, 0, 1);
+    const ringThickness = Math.max(7, Math.round(r * 0.22));
+    const trackR = r - ringThickness * 0.5 - 1;
+    const innerR = Math.max(6, r - ringThickness - 1.5);
 
-      // Dimmed disabled base circle
-      gfx.fillStyle(0x2c1b18, 0.78);
-      gfx.fillCircle(cx, cy, r);
+    // Soft outer drop shadow
+    gfx.fillStyle(0x0c1418, 0.26);
+    gfx.fillCircle(cx, cy + 2, r + 1);
 
-      // Bottom-to-top fill progress bar clipped cleanly inside the circular button
-      if (progress > 0.005) {
-        const innerR = r - 2;
-        if (progress >= 0.995) {
-          gfx.fillStyle(0xc84522, 0.88);
-          gfx.fillCircle(cx, cy, innerR);
-        } else {
-          const fillTopY = cy + innerR - 2 * innerR * progress;
-          const dy = fillTopY - cy;
-          const theta = Math.asin(Phaser.Math.Clamp(dy / innerR, -1, 1));
-          const halfChord = Math.sqrt(Math.max(0, innerR * innerR - dy * dy));
+    // Translucent frosted white outer ring backdrop
+    gfx.fillStyle(0xe8f1f5, 0.42);
+    gfx.fillCircle(cx, cy, r);
 
-          gfx.fillStyle(0xd94b22, 0.88);
-          gfx.beginPath();
-          gfx.arc(cx, cy, innerR, theta, Math.PI - theta, false);
-          gfx.closePath();
-          gfx.fillPath();
+    // Dark-slate inner translucent disc matching cooldown circle
+    gfx.fillStyle(0x525d66, 0.84);
+    gfx.fillCircle(cx, cy, innerR);
 
-          // Bright rising fill surface line
-          if (halfChord > 3) {
-            gfx.lineStyle(2, 0xffe082, 0.95);
-            gfx.lineBetween(cx - halfChord + 1, fillTopY, cx + halfChord - 1, fillTopY);
-          }
-        }
-      }
+    // Subtle frosted glass sheen on upper-right inner quadrant
+    gfx.fillStyle(0x9ec8d6, 0.22);
+    gfx.beginPath();
+    gfx.moveTo(cx, cy);
+    gfx.arc(cx, cy, innerR, -Math.PI * 0.5, 0, false);
+    gfx.closePath();
+    gfx.fillPath();
 
-      // Muted disabled border
-      gfx.lineStyle(3, 0x8f665c, 0.85);
-      gfx.strokeCircle(cx, cy, r);
+    // Recessed neutral-grey track ring behind the orange fill
+    gfx.lineStyle(ringThickness, 0xc8d4dc, 0.44);
+    gfx.strokeCircle(cx, cy, trackR);
 
-      // Dimmed flame icon
-      const iconScale = r / 44;
-      gfx.fillStyle(0xffd54f, 0.5);
-      gfx.fillTriangle(
-        cx,
-        cy - 22 * iconScale,
-        cx - 11 * iconScale,
-        cy - 2 * iconScale,
-        cx + 11 * iconScale,
-        cy - 2 * iconScale
-      );
-      gfx.fillCircle(cx, cy - 3 * iconScale, 9 * iconScale);
-      gfx.fillStyle(0xfff8dc, 0.45);
-      gfx.fillCircle(cx, cy - 2 * iconScale, 4.5 * iconScale);
-    } else {
-      const drawR = r * (pressed ? 0.94 : 1);
-      gfx.fillStyle(pressed ? 0xc84522 : 0x852b18, pressed ? 0.92 : 0.78);
-      gfx.fillCircle(cx, cy, drawR);
-      gfx.lineStyle(3, pressed ? 0xffe89c : 0xff9a5a, 0.95);
-      gfx.strokeCircle(cx, cy, drawR);
-
-      const iconScale = drawR / 44;
-      gfx.fillStyle(0xffd54f, 0.95);
-      gfx.fillTriangle(
-        cx,
-        cy - 24 * iconScale,
-        cx - 12 * iconScale,
-        cy - 2 * iconScale,
-        cx + 12 * iconScale,
-        cy - 2 * iconScale
-      );
-      gfx.fillCircle(cx, cy - 3 * iconScale, 10 * iconScale);
-      gfx.fillStyle(0xfff8dc, 0.95);
-      gfx.fillCircle(cx, cy - 2 * iconScale, 5 * iconScale);
+    // Vibrant orange/amber (рыжий) radial progress arc filling clockwise from 12 o'clock
+    if (progress > 0.005) {
+      const startAngle = -Math.PI * 0.5;
+      const endAngle = startAngle + Math.PI * 2 * progress;
+      // Bold orange/amber fill stroke
+      gfx.lineStyle(ringThickness, 0xf26e16, 0.98);
+      gfx.beginPath();
+      gfx.arc(cx, cy, trackR, startAngle, endAngle, false);
+      gfx.strokePath();
+      // Warm amber-gold inner sheen along the arc
+      gfx.lineStyle(Math.max(2.5, ringThickness * 0.42), 0xffad3b, 0.92);
+      gfx.beginPath();
+      gfx.arc(cx, cy, trackR, startAngle, endAngle, false);
+      gfx.strokePath();
     }
+
+    // Thin glossy rim highlight
+    gfx.lineStyle(1.5, 0xffffff, 0.55);
+    gfx.strokeCircle(cx, cy, r - 0.75);
   }
 
   private redrawDesktopFireButton(): void {
     if (!this.desktopFireContainer?.visible) return;
     const rem = this.hudState.flameCooldown;
     const max = this.hudState.flameCooldownMax;
-    this.drawFireCircleButton(this.desktopFireGfx, 0, 0, this.desktopFireRadius, false, rem, max);
-    if (rem > 0.001) {
-      this.desktopFireLabel.setText(`${rem.toFixed(1)}s`);
-      this.desktopFireLabel.setColor('#ffd4b8');
+    const onCooldown = rem > 0.001 && max > 0;
+    const imgSize = this.desktopFireRadius * 2.08;
+
+    this.desktopFireImg.setDisplaySize(imgSize, imgSize);
+    this.desktopFireImg.setVisible(!onCooldown);
+
+    if (onCooldown) {
+      this.drawFireCooldownRing(this.desktopFireGfx, 0, 0, this.desktopFireRadius, rem, max);
+      const formatted = this.hudState.language === 'ru'
+        ? `${rem.toFixed(1).replace('.', ',')} s`
+        : `${rem.toFixed(1)} s`;
+      const labelFontPx = Math.max(15, Math.round(this.desktopFireRadius * 0.47));
+      this.desktopFireLabel.setText(formatted);
+      this.desktopFireLabel.setFontSize(`${labelFontPx}px`);
+      this.desktopFireLabel.setPosition(0, 0);
+      this.desktopFireLabel.setVisible(true);
     } else {
-      this.desktopFireLabel.setText('[F]');
-      this.desktopFireLabel.setColor('#fff6e0');
+      this.desktopFireGfx.clear();
+      this.desktopFireLabel.setVisible(false);
     }
   }
 
@@ -884,24 +2328,25 @@ export class HudScene extends Phaser.Scene {
     this.touchContainer.setVisible(visible);
     if (!visible) return;
 
-    const vw = this.scale.width;
-    const vh = this.scale.height;
-    const compact = vw < 700 || vh < 480;
-    const margin = compact ? 12 : 18;
+    const { width: vw, height: vh } = getLogicalSize(this);
+    const touchScale = this.computeLevelUiScale(vw, vh);
+    const margin = Math.round(12 * touchScale);
 
-    this.joyRadius = compact ? 52 : 62;
-    this.knobRadius = compact ? 23 : 27;
-    this.joyRestX = margin + this.joyRadius + 14;
-    this.joyRestY = vh - margin - this.joyRadius - 12;
+    this.joyRadius = Math.round(54 * touchScale);
+    this.knobRadius = Math.round(25 * touchScale);
+    this.joyRestX = margin + this.joyRadius + Math.round(14 * touchScale);
+    this.joyRestY = vh - margin - this.joyRadius - Math.round(10 * touchScale);
 
     // Bottom-right vertical stack: Fire (top) directly above Jump (bottom)
-    const maxAvailRightH = Math.max(150, vh - 104 - margin);
-    const jumpR = Math.min(compact ? 42 : 48, Math.max(32, Math.floor(maxAvailRightH * 0.21)));
-    const fireR = Math.min(compact ? 38 : 44, Math.max(30, Math.floor(maxAvailRightH * 0.19)));
-    const verticalGap = compact ? 16 : 22;
+    const maxAvailRightH = Math.max(150, vh - (this.topHudBottom + 24) - margin);
+    const targetJumpR = Math.round(44 * touchScale);
+    const targetFireR = Math.round(40 * touchScale);
+    const jumpR = Math.min(targetJumpR, Math.max(34, Math.floor(maxAvailRightH * 0.23)));
+    const fireR = Math.min(targetFireR, Math.max(32, Math.floor(maxAvailRightH * 0.21)));
+    const verticalGap = Math.round(14 * touchScale);
 
-    const btnX = vw - margin - Math.max(fireR, jumpR) - 10;
-    const jumpY = vh - margin - jumpR - 8;
+    const btnX = vw - margin - Math.max(fireR, jumpR) - Math.round(10 * touchScale);
+    const jumpY = vh - margin - jumpR - Math.round(8 * touchScale);
     const fireY = jumpY - jumpR - fireR - verticalGap;
 
     this.jumpBtnCenter = {
@@ -918,21 +2363,13 @@ export class HudScene extends Phaser.Scene {
     // Invisible touch zones: right half splits vertically midway between Fire (top) and Jump (bottom)
     this.touchSplitY = Math.round((this.fireBtnCenter.y + this.jumpBtnCenter.y) * 0.5);
     this.touchZoneTop = Math.max(
-      88,
-      Math.min(Math.round(vh * 0.38), this.fireBtnCenter.y - fireR - 32)
+      this.topHudBottom + 14,
+      Math.min(Math.round(vh * 0.38), this.fireBtnCenter.y - fireR - Math.round(28 * touchScale))
     );
 
-    this.joyHintLabel.setFontSize(compact ? '11px' : '12px');
-    this.joyHintLabel.setPosition(
-      this.joyRestX,
-      Math.max(this.touchZoneTop + 14, this.joyRestY - this.joyRadius - 14)
-    );
-
-    this.fireBtnLabel.setFontSize(compact ? '12px' : '14px');
-    this.fireBtnLabel.setPosition(this.fireBtnCenter.x, this.fireBtnCenter.y + 15);
-
-    this.jumpBtnLabel.setFontSize(compact ? '12px' : '14px');
-    this.jumpBtnLabel.setPosition(this.jumpBtnCenter.x, this.jumpBtnCenter.y + 16);
+    const fireLabelPx = Math.max(16, Math.round(fireR * 0.43));
+    this.fireBtnLabel.setFontSize(`${fireLabelPx}px`);
+    this.fireBtnLabel.setPosition(this.fireBtnCenter.x, this.fireBtnCenter.y);
 
     this.redrawTouchControls();
   }
@@ -947,71 +2384,63 @@ export class HudScene extends Phaser.Scene {
     // Touch zones remain active without any visible outlines, borders, or background highlights
     this.touchZoneGfx.clear();
 
-    // Floating Joystick in bottom-left
+    // Floating Joystick / D-pad in bottom-left using the new frosted glass D-pad sprites
     const jx = moveActive ? this.joyOriginX : this.joyRestX;
     const jy = moveActive ? this.joyOriginY : this.joyRestY;
     const kx = moveActive ? this.joyKnobX : this.joyRestX;
     const ky = moveActive ? this.joyKnobY : this.joyRestY;
-    const moveDir = touchInputState.moveX;
 
-    this.joyGfx.clear();
-    this.joyGfx.fillStyle(0x182b21, moveActive ? 0.62 : 0.4);
-    this.joyGfx.fillCircle(jx, jy, this.joyRadius);
-    this.joyGfx.lineStyle(3, 0xf2cf7e, moveActive ? 0.92 : 0.55);
-    this.joyGfx.strokeCircle(jx, jy, this.joyRadius);
+    const dpadSize = this.joyRadius * 2.15;
+    const knobSize = this.knobRadius * 2.15;
+    this.joyBaseImg
+      .setPosition(jx, jy)
+      .setDisplaySize(dpadSize, dpadSize)
+      .setAlpha(moveActive ? 1 : 0.88);
+    this.joyKnobImg
+      .setPosition(kx, ky)
+      .setDisplaySize(knobSize, knobSize)
+      .setAlpha(moveActive ? 1 : 0.92);
 
-    // Left / Right directional chevrons inside ring
-    const chevOff = this.joyRadius - 14;
-    const leftCol = moveDir < 0 ? 0xffe885 : 0xd5ebd9;
-    const rightCol = moveDir > 0 ? 0xffe885 : 0xd5ebd9;
-    this.joyGfx.lineStyle(3, leftCol, moveDir < 0 ? 1 : 0.55);
-    this.joyGfx.beginPath();
-    this.joyGfx.moveTo(jx - chevOff + 6, jy - 8);
-    this.joyGfx.lineTo(jx - chevOff - 4, jy);
-    this.joyGfx.lineTo(jx - chevOff + 6, jy + 8);
-    this.joyGfx.strokePath();
-
-    this.joyGfx.lineStyle(3, rightCol, moveDir > 0 ? 1 : 0.55);
-    this.joyGfx.beginPath();
-    this.joyGfx.moveTo(jx + chevOff - 6, jy - 8);
-    this.joyGfx.lineTo(jx + chevOff + 4, jy);
-    this.joyGfx.lineTo(jx + chevOff - 6, jy + 8);
-    this.joyGfx.strokePath();
-
-    // Thumb knob
-    this.joyGfx.fillStyle(moveActive ? 0xffe885 : 0xf2cf7e, moveActive ? 0.92 : 0.65);
-    this.joyGfx.fillCircle(kx, ky, this.knobRadius);
-    this.joyGfx.lineStyle(2, 0x2a1c12, 0.85);
-    this.joyGfx.strokeCircle(kx, ky, this.knobRadius);
-
-    // Fire Button with bottom-to-top 3s cooldown fill progress bar
+    // Fire Button (ready = glossy orange Fire PNG; cooldown = frosted dark-grey radial orange ring + countdown)
     const fx = this.fireBtnCenter.x;
     const fy = this.fireBtnCenter.y;
+    const fr = this.fireBtnCenter.r;
     const rem = this.hudState.flameCooldown;
     const max = this.hudState.flameCooldownMax;
-    this.drawFireCircleButton(this.fireBtnGfx, fx, fy, this.fireBtnCenter.r, firePressed, rem, max);
-    if (rem > 0.001) {
-      this.fireBtnLabel.setText(`${rem.toFixed(1)}s`);
-      this.fireBtnLabel.setColor('#ffd4b8');
+    const onCooldown = rem > 0.001 && max > 0;
+
+    if (onCooldown) {
+      this.fireBtnImg.setVisible(false);
+      this.drawFireCooldownRing(this.fireCdGfx, fx, fy, fr, rem, max);
+      const formatted = this.hudState.language === 'ru'
+        ? `${rem.toFixed(1).replace('.', ',')} s`
+        : `${rem.toFixed(1)} s`;
+      this.fireBtnLabel.setText(formatted);
+      this.fireBtnLabel.setPosition(fx, fy);
+      this.fireBtnLabel.setVisible(true);
     } else {
-      const t = getTranslations(this.hudState.language);
-      this.fireBtnLabel.setText(t.touchFire);
-      this.fireBtnLabel.setColor('#fff6e0');
+      this.fireCdGfx.clear();
+      this.fireBtnLabel.setVisible(false);
+      const drawSize = fr * 2.08 * (firePressed ? 0.93 : 1);
+      this.fireBtnImg
+        .setVisible(true)
+        .setPosition(fx, fy)
+        .setDisplaySize(drawSize, drawSize)
+        .setAlpha(firePressed ? 1 : 0.95);
+      if (firePressed) this.fireBtnImg.setTint(0xfff0d8);
+      else this.fireBtnImg.clearTint();
     }
 
-    // Jump Button (bottom-right right zone)
+    // Jump Button (bottom-right) using the new frosted glass Jump PNG
     const jpx = this.jumpBtnCenter.x;
     const jpy = this.jumpBtnCenter.y;
-    const jpr = this.jumpBtnCenter.r * (jumpPressed ? 0.94 : 1);
-    this.jumpBtnGfx.clear();
-    this.jumpBtnGfx.fillStyle(jumpPressed ? 0x3b8f55 : 0x265c39, jumpPressed ? 0.92 : 0.72);
-    this.jumpBtnGfx.fillCircle(jpx, jpy, jpr);
-    this.jumpBtnGfx.lineStyle(3, jumpPressed ? 0xffe89c : 0x9bffb8, 0.95);
-    this.jumpBtnGfx.strokeCircle(jpx, jpy, jpr);
-    // Up arrow icon
-    this.jumpBtnGfx.fillStyle(0xffe885, 0.95);
-    this.jumpBtnGfx.fillTriangle(jpx, jpy - 25, jpx - 14, jpy - 7, jpx + 14, jpy - 7);
-    this.jumpBtnGfx.fillRect(jpx - 6, jpy - 8, 12, 12);
+    const jumpSize = this.jumpBtnCenter.r * 2.08 * (jumpPressed ? 0.93 : 1);
+    this.jumpBtnImg
+      .setPosition(jpx, jpy)
+      .setDisplaySize(jumpSize, jumpSize)
+      .setAlpha(jumpPressed ? 1 : 0.94);
+    if (jumpPressed) this.jumpBtnImg.setTint(0xe8fff0);
+    else this.jumpBtnImg.clearTint();
   }
 
   private makeGlossyMenuButton(
@@ -1031,20 +2460,11 @@ export class HudScene extends Phaser.Scene {
     }
     const lbl = this.add
       .text(0, -1, labelStr, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
         fontSize: `${fontSize}px`,
         color: '#ffffff',
-        stroke: '#1f2924',
-        strokeThickness: 4,
         padding: { x: 4, y: 4 },
-        shadow: {
-          offsetX: 0,
-          offsetY: 2,
-          color: 'rgba(0, 0, 0, 0.5)',
-          blur: 3,
-          stroke: true,
-          fill: false,
-        },
       })
       .setOrigin(0.5)
       .setName('label');
@@ -1059,23 +2479,44 @@ export class HudScene extends Phaser.Scene {
     c.add([hitRect, bg, lbl]);
     c.setSize(w, h);
     c.setInteractive({ useHandCursor: true });
+    c.setData('hovered', false);
+    c.setData('pressed', false);
 
     c.on('pointerover', () => {
+      c.setData('hovered', true);
+      bg.setTint(0xf4fff8);
       this.tweens.killTweensOf(c);
-      this.tweens.add({ targets: c, scaleX: 1.04, scaleY: 1.04, duration: 90, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: c, scaleX: 1.055, scaleY: 1.055, duration: 110, ease: 'Quad.easeOut' });
     });
     c.on('pointerout', () => {
+      c.setData('hovered', false);
+      c.setData('pressed', false);
+      bg.clearTint();
       this.tweens.killTweensOf(c);
-      this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 90, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 130, ease: 'Quad.easeOut' });
     });
     c.on('pointerdown', () => {
+      c.setData('pressed', true);
+      bg.setTint(0xdbeee4);
       this.tweens.killTweensOf(c);
       c.setScale(0.94);
       onClick();
     });
     c.on('pointerup', () => {
+      c.setData('pressed', false);
+      if (c.getData('hovered')) {
+        bg.setTint(0xf4fff8);
+      } else {
+        bg.clearTint();
+      }
       this.tweens.killTweensOf(c);
-      this.tweens.add({ targets: c, scaleX: 1.04, scaleY: 1.04, duration: 90, ease: 'Back.easeOut' });
+      this.tweens.add({
+        targets: c,
+        scaleX: c.getData('hovered') ? 1.055 : 1,
+        scaleY: c.getData('hovered') ? 1.055 : 1,
+        duration: 120,
+        ease: 'Back.easeOut',
+      });
     });
     return c;
   }
@@ -1121,38 +2562,234 @@ export class HudScene extends Phaser.Scene {
   }
 
   private renderOverlay(): void {
+    this.titleAnimState = null;
+    if (this.hudState.screen !== 'stories') {
+      this.storiesController?.destroy();
+    }
     this.overlayContainer.removeAll(true);
     const s = this.hudState;
     if (s.screen === 'playing') return;
 
     const t = getTranslations(s.language);
-    const vw = this.scale.width;
-    const vh = this.scale.height;
+    const { width: vw, height: vh } = syncUiCamera(this);
     const cx = vw * 0.5;
     const cy = vh * 0.5;
     const compact = vw < 640 || vh < 480;
+
+    if (s.screen === 'stories') {
+      this.storiesController?.setLanguage(s.language);
+      this.storiesController?.render(s, vw, vh);
+      return;
+    }
 
     if (s.screen === 'title') {
       const portrait = vw < vh;
       const baseBg = this.add.rectangle(cx, cy, vw, vh, 0x08181e, 1);
       const children: Phaser.GameObjects.GameObject[] = [baseBg];
 
-      if (this.textures.exists('title_bg')) {
-        const bgImg = this.add.image(cx, cy, 'title_bg');
-        const imgW = bgImg.width || 1376;
-        const imgH = bgImg.height || 768;
+      const hasSeparatedLogo =
+        this.textures.exists('title_bg_nologo') && this.textures.exists('title_logo');
+      const bgKey = hasSeparatedLogo ? 'title_bg_nologo' : 'title_bg';
+
+      const sceneContainer = this.add.container(cx, cy);
+      let sceneBaseX = cx;
+      let sceneBaseY = cy;
+      let bgScale = 1;
+      let dispW = vw;
+      let dispH = vh;
+      let mistFar: Phaser.GameObjects.TileSprite | undefined;
+      let mistNear: Phaser.GameObjects.TileSprite | undefined;
+      const windowGlows: Array<{
+        img: Phaser.GameObjects.Image;
+        dimOverlay?: Phaser.GameObjects.Graphics;
+        blinkable: boolean;
+        baseAlpha: number;
+        baseScale: number;
+        phase: number;
+        speed1: number;
+        speed2: number;
+      }> = [];
+      let swordSheenImg: Phaser.GameObjects.Image | undefined;
+      let swordFlashImg: Phaser.GameObjects.Image | undefined;
+      let swordFlashBaseScale = 0.7;
+
+      if (this.textures.exists(bgKey)) {
+        const bgImg = this.add.image(0, 0, bgKey);
+        const imgW = bgImg.width || 1920;
+        const imgH = bgImg.height || 1080;
 
         if (portrait) {
-          const scale = Math.max(vw / imgW, (vh * 0.55) / imgH);
-          const dispW = imgW * scale;
-          const dispH = imgH * scale;
+          const baseScale = Math.max(vw / imgW, (vh * 0.55) / imgH);
+          bgScale = baseScale * 1.028;
+          dispW = imgW * bgScale;
+          dispH = imgH * bgScale;
           const desiredX = cx + (0.5 - 0.36) * dispW;
           const minX = vw - dispW * 0.5;
           const maxX = dispW * 0.5;
-          const clampedX = Phaser.Math.Clamp(desiredX, minX, maxX);
-          bgImg.setScale(scale).setPosition(clampedX, dispH * 0.5);
-          children.push(bgImg);
+          sceneBaseX = Phaser.Math.Clamp(desiredX, minX, maxX);
+          sceneBaseY = dispH * 0.5;
+        } else {
+          const baseScale = Math.max(vw / imgW, vh / imgH);
+          bgScale = baseScale * 1.032;
+          dispW = imgW * bgScale;
+          dispH = imgH * bgScale;
+          sceneBaseX = cx;
+          sceneBaseY = cy;
+        }
 
+        bgImg.setScale(bgScale);
+        sceneContainer.setPosition(sceneBaseX, sceneBaseY);
+        sceneContainer.add(bgImg);
+
+        // Subtle warm candlelit flickering/pulsing glows on the castle's lit windows & archway,
+        // plus dark arched overlays so any individual window can blink off/dim cleanly
+        if (this.textures.exists('checkpoint_glow')) {
+          const castleLights: Array<{
+            nx: number;
+            ny: number;
+            radiusPx: number;
+            alpha: number;
+            tint: number;
+            blinkable: boolean;
+            winW?: number;
+            winH?: number;
+          }> = [
+            // Main central arched window (brightest warm hearth glow)
+            { nx: 0.6207, ny: 0.4121, radiusPx: 92, alpha: 0.58, tint: 0xffdf7d, blinkable: true, winW: 30, winH: 44 },
+            // Lower castle gate archway (soft inviting warm pulse - not a window)
+            { nx: 0.6202, ny: 0.491, radiusPx: 74, alpha: 0.24, tint: 0xffb85c, blinkable: false },
+            // Top spire window
+            { nx: 0.6204, ny: 0.2165, radiusPx: 44, alpha: 0.48, tint: 0xffe48a, blinkable: true, winW: 14, winH: 18 },
+            // Upper center tower window
+            { nx: 0.6237, ny: 0.319, radiusPx: 42, alpha: 0.46, tint: 0xffdf7d, blinkable: true, winW: 12, winH: 17 },
+            // Mid-left tower window
+            { nx: 0.5899, ny: 0.3499, radiusPx: 36, alpha: 0.42, tint: 0xffdb75, blinkable: true, winW: 10, winH: 14 },
+            // Mid-right tower window
+            { nx: 0.6511, ny: 0.3542, radiusPx: 36, alpha: 0.42, tint: 0xffdb75, blinkable: true, winW: 9, winH: 13 },
+            // Far-left turret window
+            { nx: 0.5451, ny: 0.3595, radiusPx: 34, alpha: 0.4, tint: 0xffd56b, blinkable: true, winW: 10, winH: 13 },
+            // Upper-right tower window
+            { nx: 0.6598, ny: 0.262, radiusPx: 30, alpha: 0.36, tint: 0xffe48a, blinkable: true, winW: 6, winH: 9 },
+            // Inner-left & inner-right flanking windows
+            { nx: 0.6099, ny: 0.3662, radiusPx: 28, alpha: 0.34, tint: 0xffdf7d, blinkable: true, winW: 7, winH: 10 },
+            { nx: 0.6322, ny: 0.3663, radiusPx: 28, alpha: 0.34, tint: 0xffdf7d, blinkable: true, winW: 7, winH: 10 },
+          ];
+
+          castleLights.forEach((light, idx) => {
+            const lx = (light.nx - 0.5) * dispW;
+            const ly = (light.ny - 0.5) * dispH;
+
+            let dimOverlay: Phaser.GameObjects.Graphics | undefined;
+            if (light.blinkable && light.winW && light.winH) {
+              const ow = light.winW * bgScale;
+              const oh = light.winH * bgScale;
+              dimOverlay = this.add.graphics();
+              dimOverlay.fillStyle(0x164f5c, 1);
+              dimOverlay.fillRoundedRect(
+                lx - ow * 0.5,
+                ly - oh * 0.5,
+                ow,
+                oh,
+                { tl: ow * 0.5, tr: ow * 0.5, bl: ow * 0.12, br: ow * 0.12 }
+              );
+              dimOverlay.setAlpha(0);
+              sceneContainer.add(dimOverlay);
+            }
+
+            const baseGlowScale = (light.radiusPx * bgScale) / 128;
+            const glowImg = this.add
+              .image(lx, ly, 'checkpoint_glow')
+              .setScale(baseGlowScale)
+              .setTint(light.tint)
+              .setAlpha(light.alpha)
+              .setBlendMode(Phaser.BlendModes.ADD);
+            sceneContainer.add(glowImg);
+            windowGlows.push({
+              img: glowImg,
+              dimOverlay,
+              blinkable: light.blinkable,
+              baseAlpha: light.alpha,
+              baseScale: baseGlowScale,
+              phase: idx * 1.37,
+              speed1: 2.1 + (idx % 4) * 0.45,
+              speed2: 4.3 + (idx % 3) * 0.65,
+            });
+          });
+        }
+
+        // Soft drifting forest mist/fog layers moving gently across valley and castle base
+        if (this.textures.exists('title_mist_tex')) {
+          const mistW = dispW * 1.15;
+          const farMistH = Math.max(110, Math.round(dispH * 0.34));
+          mistFar = this.add
+            .tileSprite(0, dispH * 0.13, mistW, farMistH, 'title_mist_tex')
+            .setTint(0x9cf7eb)
+            .setAlpha(0.25)
+            .setBlendMode(Phaser.BlendModes.SCREEN);
+          mistFar.tileScaleX = Math.max(0.75, dispW / 1280);
+          mistFar.tileScaleY = farMistH / 256;
+          sceneContainer.add(mistFar);
+
+          const nearMistH = Math.max(100, Math.round(dispH * 0.28));
+          mistNear = this.add
+            .tileSprite(0, dispH * 0.26, mistW, nearMistH, 'title_mist_tex')
+            .setTint(0xc8fff5)
+            .setAlpha(0.17)
+            .setBlendMode(Phaser.BlendModes.SCREEN);
+          mistNear.tileScaleX = Math.max(0.95, dispW / 1024);
+          mistNear.tileScaleY = nearMistH / 256;
+          mistNear.tilePositionX = 180;
+          sceneContainer.add(mistNear);
+        }
+
+        // Sword blade sheen overlay (256x128 POT CanvasTexture) + tip star flash
+        if (!this.textures.exists('title_sword_sheen')) {
+          const swordTex = this.textures.createCanvas('title_sword_sheen', 256, 128);
+          if (swordTex) {
+            swordTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+          }
+        }
+        if (this.textures.exists('title_sword_sheen')) {
+          // Matches sword blade bounding box [800..1064] x [594..732] in 1920x1080 image space
+          const swCenterNx = (800 + 132) / 1920;
+          const swCenterNy = (594 + 69) / 1080;
+          swordSheenImg = this.add
+            .image(
+              (swCenterNx - 0.5) * dispW,
+              (swCenterNy - 0.5) * dispH,
+              'title_sword_sheen'
+            )
+            .setOrigin(0.5)
+            .setDisplaySize((264 / 1920) * dispW, (138 / 1080) * dispH)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setAlpha(0)
+            .setVisible(false);
+          sceneContainer.add(swordSheenImg);
+        }
+
+        const swordFlashKey = this.textures.exists('title_star_flash')
+          ? 'title_star_flash'
+          : this.textures.exists('sparkle_px')
+            ? 'sparkle_px'
+            : '';
+        if (swordFlashKey) {
+          const isStarTex = swordFlashKey === 'title_star_flash';
+          swordFlashBaseScale = (isStarTex ? 0.88 : 1.35) * bgScale;
+          const tipNx = 1052 / 1920;
+          const tipNy = 604 / 1080;
+          swordFlashImg = this.add
+            .image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey)
+            .setTint(0xf2ffff)
+            .setAlpha(0)
+            .setScale(swordFlashBaseScale)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setVisible(false);
+          sceneContainer.add(swordFlashImg);
+        }
+
+        children.push(sceneContainer);
+
+        if (portrait) {
           const fadeH = Math.round(vh * 0.14);
           const fadeTop = dispH - fadeH;
           const fadeGfx = this.add.graphics();
@@ -1164,15 +2801,178 @@ export class HudScene extends Phaser.Scene {
             fadeGfx.fillRect(0, y0, vw, Math.ceil(fadeH / steps) + 1);
           }
           children.push(fadeGfx);
-        } else {
-          const scale = Math.max(vw / imgW, vh / imgH);
-          bgImg.setScale(scale).setPosition(cx, cy);
-          children.push(bgImg);
         }
       }
 
+      // Stationary "BLAZZY TALES" wooden logo with randomized diagonal light sheen & star-like glints/flashes
+      let logoContainer: Phaser.GameObjects.Container | undefined;
+      const logoBaseX = sceneBaseX + (0.320312 - 0.5) * dispW;
+      const logoBaseY = sceneBaseY + (0.218981 - 0.5) * dispH;
+      let logoGlow: Phaser.GameObjects.Image | undefined;
+      let logoSheenImg: Phaser.GameObjects.Image | undefined;
+      const logoSparkles: Array<{
+        img: Phaser.GameObjects.Image;
+        active: boolean;
+        elapsed: number;
+        duration: number;
+        baseScale: number;
+        rotDir: number;
+      }> = [];
+
+      if (hasSeparatedLogo) {
+        logoContainer = this.add.container(logoBaseX, logoBaseY).setScale(bgScale);
+
+        if (this.textures.exists('checkpoint_glow')) {
+          logoGlow = this.add
+            .image(0, 12, 'checkpoint_glow')
+            .setDisplaySize(760, 420)
+            .setTint(0xffe17d)
+            .setAlpha(0.11)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          logoContainer.add(logoGlow);
+        }
+
+        const logoImg = this.add.image(0, 0, 'title_logo').setOrigin(0.5);
+        logoContainer.add(logoImg);
+
+        // Diagonal light sheen overlay clipped strictly to the title_logo silhouette (256x256 POT)
+        if (!this.textures.exists('title_logo_sheen')) {
+          const sheenTex = this.textures.createCanvas('title_logo_sheen', 256, 256);
+          if (sheenTex) {
+            sheenTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+          }
+        }
+        if (this.textures.exists('title_logo_sheen')) {
+          const logoW = logoImg.width || 638;
+          const logoH = logoImg.height || 361;
+          logoSheenImg = this.add
+            .image(0, 0, 'title_logo_sheen')
+            .setOrigin(0.5)
+            .setDisplaySize(logoW, logoH)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setAlpha(0)
+            .setVisible(false);
+          logoContainer.add(logoSheenImg);
+        }
+
+        // Occasional bright star-like glints/flashes on the logo letters and metal rivets
+        const flashKey = this.textures.exists('title_star_flash')
+          ? 'title_star_flash'
+          : this.textures.exists('sparkle_px')
+            ? 'sparkle_px'
+            : '';
+        if (flashKey) {
+          const isStarTex = flashKey === 'title_star_flash';
+          const scaleUnit = isStarTex ? 0.72 : 1.15;
+          const flashSpots: Array<{
+            x: number;
+            y: number;
+            scale: number;
+            duration: number;
+            tint: number;
+            rotDir: number;
+          }> = [
+            // Top-left edge of "B"
+            { x: -206, y: -74, scale: 1.05 * scaleUnit, duration: 0.72, tint: 0xfffdf0, rotDir: 1 },
+            // Upper crown of "A" / "Z" in "BLAZZY"
+            { x: -28, y: -82, scale: 0.92 * scaleUnit, duration: 0.78, tint: 0xfff4b8, rotDir: -1 },
+            // Upper-right edge of "Y"
+            { x: 214, y: -64, scale: 1.12 * scaleUnit, duration: 0.75, tint: 0xffffff, rotDir: 1 },
+            // Golden "T" corner in "TALES"
+            { x: -124, y: 34, scale: 0.88 * scaleUnit, duration: 0.74, tint: 0xffe994, rotDir: -1 },
+            // Center-right of "E" / "S" in "TALES"
+            { x: 112, y: 66, scale: 0.96 * scaleUnit, duration: 0.8, tint: 0xfff7cc, rotDir: 1 },
+            // Top-right corner rivet gleam
+            { x: 268, y: -88, scale: 0.78 * scaleUnit, duration: 0.68, tint: 0xffffff, rotDir: -1 },
+          ];
+          for (const spot of flashSpots) {
+            const sp = this.add
+              .image(spot.x, spot.y, flashKey)
+              .setTint(spot.tint)
+              .setAlpha(0)
+              .setScale(spot.scale)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setVisible(false);
+            logoContainer.add(sp);
+            logoSparkles.push({
+              img: sp,
+              active: false,
+              elapsed: 0,
+              duration: spot.duration,
+              baseScale: spot.scale,
+              rotDir: spot.rotDir,
+            });
+          }
+        }
+
+        children.push(logoContainer);
+      }
+
+      // Floating magical fireflies / golden-cyan forest particles drifting upward and swaying
+      const fireflies: Array<{
+        img: Phaser.GameObjects.Image;
+        x: number;
+        y: number;
+        baseX: number;
+        vy: number;
+        swayAmp: number;
+        swaySpeed: number;
+        phase: number;
+        pulseSpeed: number;
+        pulsePhase: number;
+        baseScale: number;
+        maxAlpha: number;
+        minY: number;
+        maxY: number;
+      }> = [];
+
+      if (this.textures.exists('title_firefly_tex')) {
+        const fireflyCount = portrait ? 20 : 28;
+        const maxY = portrait ? Math.min(vh * 0.62, dispH) : vh + 18;
+        const minY = -18;
+        const palette = [0xffe97d, 0x7fffe8, 0xffd25a, 0xa8fff6, 0xfff3ad];
+        for (let i = 0; i < fireflyCount; i++) {
+          // Deterministic golden-ratio distribution so fireflies look balanced immediately on frame 1
+          const fracX = ((i * 0.6180339887 + 0.07) % 1);
+          const fracY = ((i * 0.3819660113 + 0.13) % 1);
+          const baseX = vw * (0.04 + fracX * 0.92);
+          const y = minY + fracY * (maxY - minY);
+          const baseScale = (compact ? 0.24 : 0.3) + (i % 5) * 0.095;
+          const tint = palette[i % palette.length];
+          const maxAlpha = 0.52 + (i % 4) * 0.11;
+          const img = this.add
+            .image(baseX, y, 'title_firefly_tex')
+            .setTint(tint)
+            .setScale(baseScale)
+            .setAlpha(maxAlpha * 0.7)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          children.push(img);
+          fireflies.push({
+            img,
+            x: baseX,
+            y,
+            baseX,
+            vy: 14 + (i % 6) * 4.5,
+            swayAmp: 10 + (i % 5) * 5.5,
+            swaySpeed: 0.75 + (i % 4) * 0.28,
+            phase: i * 1.7,
+            pulseSpeed: 1.5 + (i % 5) * 0.42,
+            pulsePhase: i * 2.1,
+            baseScale,
+            maxAlpha,
+            minY,
+            maxY,
+          });
+        }
+      }
+
+      let playBtn: Phaser.GameObjects.Container | undefined;
+      let playGlow: Phaser.GameObjects.Image | undefined;
+      let playGlowBaseW = 0;
+      let playGlowBaseH = 0;
+
       if (portrait) {
-        const panelW = Math.min(vw - 36, 360);
+        const panelW = Math.min(vw - 24, 384);
         const panelH = Math.min(vh * 0.45, 340);
         const panelLeft = (vw - panelW) * 0.5;
         const panelTop = vh - panelH - 30;
@@ -1185,7 +2985,7 @@ export class HudScene extends Phaser.Scene {
         panel.strokeRoundedRect(panelLeft, panelTop, panelW, panelH, 20);
         children.push(panel);
 
-        const btnW = Math.min(panelW - 44, 240);
+        const btnW = Math.min(panelW - 56, 240);
         const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor((panelH - 54) / 4));
         const adjW = Math.round(btnH * (431 / 160));
         const gap = Math.max(8, Math.floor((panelH - 24 - btnH * 4) / 3.4));
@@ -1197,7 +2997,7 @@ export class HudScene extends Phaser.Scene {
         settingsBtn.setPosition(panelCx, startY);
 
         const storiesBtn = this.makeGlossyMenuButton('btn_menu_shop', adjW, btnH, t.menuStories, () => {
-          this.playUiClickOnly();
+          gameBus.emit('ui:open-stories');
         });
         storiesBtn.setPosition(panelCx, startY + (btnH + gap));
 
@@ -1206,16 +3006,28 @@ export class HudScene extends Phaser.Scene {
         });
         charBtn.setPosition(panelCx, startY + 2 * (btnH + gap));
 
-        const playBtn = this.makeGlossyMenuButton('btn_menu_play', adjW, btnH, t.menuPlay, () => {
+        const playY = panelTop + panelH - 16 - btnH * 0.5;
+        if (this.textures.exists('title_play_glow')) {
+          playGlowBaseW = adjW * 1.24;
+          playGlowBaseH = btnH * 1.68;
+          playGlow = this.add
+            .image(panelCx, playY, 'title_play_glow')
+            .setDisplaySize(playGlowBaseW, playGlowBaseH)
+            .setAlpha(0.36)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          children.push(playGlow);
+        }
+
+        playBtn = this.makeGlossyMenuButton('btn_menu_play', adjW, btnH, t.menuPlay, () => {
           gameBus.emit('ui:open-selector');
         });
-        playBtn.setPosition(panelCx, panelTop + panelH - 16 - btnH * 0.5);
+        playBtn.setPosition(panelCx, playY);
 
         children.push(settingsBtn, storiesBtn, charBtn, playBtn);
       } else {
         // Landscape layout matching reference image: tall semi-transparent vertical panel on right side
-        const panelW = Phaser.Math.Clamp(Math.round(vw * 0.285), 210, 350);
-        const rightMargin = Math.max(16, Math.round(vw * 0.058));
+        const panelW = Phaser.Math.Clamp(Math.round(vw * 0.325), 236, 406);
+        const rightMargin = Math.max(14, Math.round(vw * 0.044));
         const panelLeft = vw - rightMargin - panelW;
         const panelCx = panelLeft + panelW * 0.5;
 
@@ -1227,7 +3039,7 @@ export class HudScene extends Phaser.Scene {
         panel.lineBetween(panelLeft + panelW, 0, panelLeft + panelW, vh);
         children.push(panel);
 
-        const btnW = Math.min(panelW - 36, 286);
+        const btnW = Math.min(panelW - 56, 286);
         const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor(vh * 0.145));
         const adjW = Math.round(btnH * (431 / 160));
         const topPad = Math.max(24, Math.round(vh * 0.075));
@@ -1239,7 +3051,7 @@ export class HudScene extends Phaser.Scene {
         settingsBtn.setPosition(panelCx, topPad + btnH * 0.5);
 
         const storiesBtn = this.makeGlossyMenuButton('btn_menu_shop', adjW, btnH, t.menuStories, () => {
-          this.playUiClickOnly();
+          gameBus.emit('ui:open-stories');
         });
         storiesBtn.setPosition(panelCx, topPad + btnH * 0.5 + (btnH + gap));
 
@@ -1252,7 +3064,18 @@ export class HudScene extends Phaser.Scene {
           topPad + btnH * 0.5 + 2 * (btnH + gap) + btnH + 22,
           vh - Math.max(26, Math.round(vh * 0.075)) - btnH * 0.5
         );
-        const playBtn = this.makeGlossyMenuButton('btn_menu_play', adjW, btnH, t.menuPlay, () => {
+        if (this.textures.exists('title_play_glow')) {
+          playGlowBaseW = adjW * 1.24;
+          playGlowBaseH = btnH * 1.68;
+          playGlow = this.add
+            .image(panelCx, playY, 'title_play_glow')
+            .setDisplaySize(playGlowBaseW, playGlowBaseH)
+            .setAlpha(0.36)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          children.push(playGlow);
+        }
+
+        playBtn = this.makeGlossyMenuButton('btn_menu_play', adjW, btnH, t.menuPlay, () => {
           gameBus.emit('ui:open-selector');
         });
         playBtn.setPosition(panelCx, playY);
@@ -1262,25 +3085,67 @@ export class HudScene extends Phaser.Scene {
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.25', {
-          fontFamily: "'Tovari Sans', sans-serif",
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.59', {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
           fontSize: `${verFontSize}px`,
           color: '#eef9f4',
-          stroke: '#0b1e24',
-          strokeThickness: 4,
           padding: { x: 4, y: 2 },
-          shadow: {
-            offsetX: 0,
-            offsetY: 2,
-            color: 'rgba(0, 0, 0, 0.55)',
-            blur: 3,
-            stroke: true,
-            fill: false,
-          },
         })
         .setOrigin(0, 1)
         .setAlpha(0.92);
       children.push(versionLabel);
+
+      this.titleAnimState = {
+        elapsed: 0,
+        vw,
+        vh,
+        portrait,
+        mistFar,
+        mistNear,
+        windowGlows,
+        windowBlink: {
+          active: false,
+          windowIdx: -1,
+          lastWindowIdx: -1,
+          blinksRemaining: 0,
+          cycleElapsed: 0,
+          cycleDuration: 0.36,
+          cooldown: Phaser.Math.FloatBetween(7, 20),
+        },
+        swordSheenImg,
+        swordFlashImg,
+        swordFlashBaseScale,
+        swordSheen: {
+          active: false,
+          elapsed: 0,
+          duration: 0.78,
+          cooldown: Phaser.Math.FloatBetween(4, 10),
+          flashTriggered: false,
+        },
+        swordFlash: {
+          active: false,
+          elapsed: 0,
+          duration: 0.66,
+        },
+        logoContainer,
+        logoGlow,
+        logoSheenImg,
+        logoSheen: {
+          active: false,
+          elapsed: 0,
+          duration: 1.15,
+          cooldown: Phaser.Math.FloatBetween(4, 10),
+        },
+        logoSparkles,
+        logoSparkleCooldown: Phaser.Math.FloatBetween(3.0, 7.0),
+        lastLogoSparkleIdx: -1,
+        fireflies,
+        playBtn,
+        playGlow,
+        playGlowBaseW,
+        playGlowBaseH,
+      };
 
       this.overlayContainer.add(children);
       return;
@@ -1307,7 +3172,7 @@ export class HudScene extends Phaser.Scene {
 
       // Centered frosted settings card matching Selector style
       const cardW = Math.min(vw - 32, compact ? 380 : 480);
-      const cardH = Math.min(vh - 96, compact ? 350 : 410);
+      const cardH = Math.min(vh - 56, compact ? 420 : 520);
       const cardLeft = cx - cardW * 0.5;
       const cardTop = cy - cardH * 0.5;
 
@@ -1317,7 +3182,7 @@ export class HudScene extends Phaser.Scene {
       cardGfx.lineStyle(2, 0xffffff, 0.72);
       cardGfx.strokeRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
 
-      const headerH = compact ? 46 : 56;
+      const headerH = compact ? 44 : 52;
       const headerW = Math.min(cardW - 44, Math.round(cardW * 0.78));
       cardGfx.fillStyle(0xf5fbfa, 0.94);
       cardGfx.fillRoundedRect(cx - headerW * 0.5, cardTop + 2, headerW, headerH, {
@@ -1331,39 +3196,60 @@ export class HudScene extends Phaser.Scene {
       const headerFontPx = compact ? 20 : 26;
       const headerTitle = this.add
         .text(cx, cardTop + 2 + headerH * 0.5, t.settingsTitle, {
-          fontFamily: "'Tovari Sans', sans-serif",
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
           fontSize: `${headerFontPx}px`,
           color: '#6b502a',
         })
         .setOrigin(0.5);
       children.push(headerTitle);
 
-      // 3 Action Buttons: Reset, Unlock All Levels, Language
-      const bodyTop = cardTop + headerH + 22;
-      const bodyH = cardTop + cardH - 22 - bodyTop;
+      // 5 Action Buttons: Reset (red), Unlock All Levels / Complete ALL / Unlock All Orbs / Language (grey)
+      const btnCount = 5;
+      const bodyTop = cardTop + headerH + 14;
+      const bodyH = cardTop + cardH - 16 - bodyTop;
       const btnMaxW = Math.min(cardW - 56, 320);
-      const btnH = Math.min(Math.round(btnMaxW * (160 / 431)), Math.floor((bodyH - 28) / 3));
-      const adjW = Math.min(btnMaxW, Math.round(btnH * (431 / 160)) + 36);
-      const gap = Math.max(12, Math.floor((bodyH - btnH * 3) / 2.6));
-      const totalStackH = btnH * 3 + gap * 2;
+      const gap = compact ? 8 : 10;
+      const btnH = Math.min(
+        Math.round(btnMaxW * (160 / 431)),
+        Math.floor((bodyH - gap * (btnCount - 1)) / btnCount)
+      );
+      const adjW = Math.min(btnMaxW, Math.round(btnH * (431 / 160)) + 48);
+      const totalStackH = btnH * btnCount + gap * (btnCount - 1);
       const firstY = bodyTop + (bodyH - totalStackH) * 0.5 + btnH * 0.5;
 
-      const resetBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.settingsReset, () => {
+      const resetBtn = this.makeGlossyMenuButton('btn_menu_shop', adjW, btnH, t.settingsReset, () => {
         gameBus.emit('ui:reset-progress');
       });
       resetBtn.setPosition(cx, firstY);
 
-      const unlockBtn = this.makeGlossyMenuButton('btn_menu_play', adjW, btnH, t.settingsUnlockAll, () => {
+      const unlockBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.settingsUnlockAll, () => {
         gameBus.emit('ui:unlock-all-levels');
       });
-      unlockBtn.setPosition(cx, firstY + btnH + gap);
+      unlockBtn.setPosition(cx, firstY + (btnH + gap));
 
-      const langBtn = this.makeGlossyMenuButton('btn_menu_map', adjW, btnH, t.settingsLanguageBtn, () => {
+      const completeAllBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.settingsCompleteAll, () => {
+        gameBus.emit('ui:complete-all-levels');
+      });
+      completeAllBtn.setPosition(cx, firstY + 2 * (btnH + gap));
+
+      const unlockOrbsBtn = this.makeGlossyMenuButton(
+        'btn_menu_settings',
+        adjW,
+        btnH,
+        t.settingsUnlockAllOrbs,
+        () => {
+          gameBus.emit('ui:unlock-all-orbs');
+        }
+      );
+      unlockOrbsBtn.setPosition(cx, firstY + 3 * (btnH + gap));
+
+      const langBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.settingsLanguageBtn, () => {
         gameBus.emit('ui:toggle-language');
       });
-      langBtn.setPosition(cx, firstY + 2 * (btnH + gap));
+      langBtn.setPosition(cx, firstY + 4 * (btnH + gap));
 
-      children.push(resetBtn, unlockBtn, langBtn);
+      children.push(resetBtn, unlockBtn, completeAllBtn, unlockOrbsBtn, langBtn);
 
       this.overlayContainer.add(children);
       return;
@@ -1371,6 +3257,8 @@ export class HudScene extends Phaser.Scene {
 
     if (s.screen === 'selector') {
       const portrait = vw < vh * 0.92;
+      const epDef = getEpisodeDef(s.episodeIndex);
+      const epCount = Math.max(1, s.episodeCount || EPISODE_COUNT);
       const baseBg = this.add.rectangle(cx, cy, vw, vh, 0x082026, 1);
       const children: Phaser.GameObjects.GameObject[] = [baseBg];
 
@@ -1383,29 +3271,6 @@ export class HudScene extends Phaser.Scene {
         children.push(bgImg);
       }
 
-      // Guardian character standing on the grass on the right side
-      if (this.textures.exists('selector_guardian')) {
-        const guardImg = this.add.image(0, 0, 'selector_guardian').setOrigin(0.5, 1);
-        const gH = guardImg.height || 649;
-        const targetH = portrait
-          ? Math.min(vh * 0.22, vw * 0.34)
-          : Math.min(vh * 0.48, vw * 0.29);
-        const gScale = targetH / gH;
-        const guardX = portrait ? vw * 0.80 : vw * 0.77;
-        const guardY = portrait ? vh - 12 : vh * 0.895;
-        guardImg.setScale(gScale).setPosition(guardX, guardY);
-        this.tweens.add({
-          targets: guardImg,
-          scaleY: gScale * 1.022,
-          scaleX: gScale * 0.988,
-          duration: 1400,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-        children.push(guardImg);
-      }
-
       // Top-right round blue back button (btn_exit2) -> returns to Start Screen
       const backMargin = compact ? 12 : 20;
       const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
@@ -1414,21 +3279,133 @@ export class HudScene extends Phaser.Scene {
       });
       children.push(backContainer);
 
+      // Reserve side gutters for Left/Right episode arrows and bottom band for page indicator dots
+      const arrowGutter = portrait
+        ? Math.max(38, Math.round(vw * 0.11))
+        : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
+      const dotsBandH = compact ? 30 : 40;
+
       // Left/center semi-transparent rounded card with episode header + 3x3 level grid
       const cardW = portrait
-        ? Math.min(vw - 28, 430)
-        : Math.min(Math.round(vw * 0.45), Math.round(vh * 0.78), 520);
+        ? Math.min(vw - arrowGutter * 2 - 12, 410)
+        : Math.min(Math.round(vw * 0.43), Math.round(vh * 0.74), 500);
       const cardH = portrait
-        ? Math.min(Math.round(vh * 0.61), 460)
-        : Math.min(Math.round(vh * 0.80), 535);
+        ? Math.min(Math.round(vh * 0.47), 390)
+        : Math.min(Math.round(vh * 0.75), 500);
       const cardCx = portrait
         ? vw * 0.5
-        : Math.max(cardW * 0.5 + 22, Math.round(vw * 0.355));
+        : Math.max(arrowGutter + cardW * 0.5 + 10, Math.round(vw * 0.34));
       const cardCy = portrait
-        ? Math.max(cardH * 0.5 + backMargin + backSize + 8, vh * 0.43)
-        : vh * 0.5;
+        ? Math.max(cardH * 0.5 + backMargin + backSize + 4, vh * 0.34)
+        : Math.round((vh - dotsBandH) * 0.5);
       const cardLeft = cardCx - cardW * 0.5;
       const cardTop = cardCy - cardH * 0.5;
+      const cardRight = cardLeft + cardW;
+      const cardBottom = cardTop + cardH;
+
+      // Pedestal + Boss character on the right (or below the dots in portrait)
+      const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 9;
+      const isBossDefeated = s.completedLevels.includes(bossLevelNum);
+      const bossTexKey =
+        isBossDefeated && this.textures.exists(epDef.bossDefeatedKey)
+          ? epDef.bossDefeatedKey
+          : epDef.bossNormalKey;
+
+      const availRightW = Math.max(160, vw - arrowGutter - cardRight - 16);
+      const availBottomH = Math.max(110, vh - (cardBottom + dotsBandH) - 10);
+
+      const pedestalW = portrait
+        ? Math.min(vw * 0.58, availBottomH * 1.15, 265)
+        : Math.min(availRightW * 0.88, vh * 0.52, 400);
+      const pedestalH = pedestalW * (433 / 1122);
+      const pedestalCx = portrait
+        ? vw * 0.5
+        : cardRight + (vw - arrowGutter - cardRight) * 0.5;
+      const pedestalBottomY = portrait
+        ? vh - 10
+        : Math.min(vh - 18, vh * 0.91);
+
+      if (this.textures.exists('selector_pedestal')) {
+        const pedImg = this.add
+          .image(pedestalCx, pedestalBottomY, 'selector_pedestal')
+          .setOrigin(0.5, 1)
+          .setDisplaySize(pedestalW, pedestalH);
+        children.push(pedImg);
+      }
+
+      if (this.textures.exists(bossTexKey)) {
+        const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
+        const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+        const bW = bossImg.width || 584;
+        const bH = bossImg.height || 649;
+        const contentW = Math.max(1, bW * metrics.contentWidthRatio);
+        const contentH = Math.max(1, bH * metrics.contentHeightRatio);
+
+        // Unified target visible height matching Episode 1 Thunderhorn as reference
+        const baseTargetVisibleH = portrait
+          ? Math.max(76, (availBottomH - pedestalH * 0.42) * 0.94)
+          : Math.min(vh * 0.46, pedestalW * 0.88);
+        const targetVisibleH = baseTargetVisibleH * metrics.visualHeightMult;
+        const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.76;
+        const clampedTargetH = Math.min(targetVisibleH, maxPortraitH);
+        const baseMaxVisibleW = portrait
+          ? Math.max(92, vw * 0.50)
+          : Math.max(130, Math.min(availRightW * 0.84, pedestalW * 0.94));
+        const maxVisibleW = baseMaxVisibleW * (metrics.maxWidthMult ?? 1);
+
+        const bScale = Math.min(clampedTargetH / contentH, maxVisibleW / contentW);
+        const renderedVisibleW = contentW * bScale;
+
+        // Place boss feet directly on the green grass top surface of the pedestal
+        const feetY = pedestalBottomY - pedestalH * 0.68;
+        const bossY = feetY + bH * bScale * metrics.feetBottomPadRatio;
+        const bossX = pedestalCx + bW * bScale * (metrics.offsetXRatio ?? 0);
+
+        // Ground contact shadow aligned cleanly with the boss's feet on the pedestal top
+        const shadowW = Math.min(
+          pedestalW * 0.68,
+          Math.max(pedestalW * 0.30, renderedVisibleW * metrics.shadowWidthRatio)
+        );
+        const shadowH = Math.max(10, Math.round(pedestalH * 0.145));
+        const shadowGfx = this.add.graphics();
+        const outerAlpha = metrics.hasBakedShadow ? 0.15 : 0.24;
+        const innerAlpha = metrics.hasBakedShadow ? 0.26 : 0.40;
+        shadowGfx.fillStyle(0x072118, outerAlpha);
+        shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW, shadowH);
+        shadowGfx.fillStyle(0x051812, innerAlpha);
+        shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW * 0.72, shadowH * 0.66);
+        children.push(shadowGfx);
+
+        bossImg.setScale(bScale).setPosition(bossX, bossY);
+        this.tweens.add({
+          targets: bossImg,
+          scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
+          scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
+          duration: isBossDefeated ? 1900 : 1400,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        children.push(bossImg);
+      }
+
+      // Boss name plaque text centered on the pedestal's cream front oval
+      const plaqueY = pedestalBottomY - pedestalH * 0.285;
+      const plaqueFontPx = Math.max(13, Math.round(pedestalH * 0.20));
+      const bossPlaqueLabel = this.add
+        .text(pedestalCx, plaqueY, epDef.bossName[s.language], {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
+          fontSize: `${plaqueFontPx}px`,
+          color: '#5b3e1e',
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5);
+      const maxPlaqueW = pedestalW * 0.36;
+      if (bossPlaqueLabel.width > maxPlaqueW && bossPlaqueLabel.width > 0) {
+        bossPlaqueLabel.setScale(maxPlaqueW / bossPlaqueLabel.width);
+      }
+      children.push(bossPlaqueLabel);
 
       const cardGfx = this.add.graphics();
       cardGfx.fillStyle(0xe8f6f3, 0.78);
@@ -1449,12 +3426,17 @@ export class HudScene extends Phaser.Scene {
 
       const headerFontPx = compact ? 17 : Math.min(25, Math.max(17, Math.round(cardW * 0.048)));
       const headerTitle = this.add
-        .text(cardCx, cardTop + 2 + headerH * 0.5, t.episodeHeader, {
-          fontFamily: "'Tovari Sans', sans-serif",
+        .text(cardCx, cardTop + 2 + headerH * 0.5, epDef.title[s.language], {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
           fontSize: `${headerFontPx}px`,
           color: '#6b502a',
         })
         .setOrigin(0.5);
+      const maxHeaderW = headerW - 24;
+      if (headerTitle.width > maxHeaderW && headerTitle.width > 0) {
+        headerTitle.setScale(maxHeaderW / headerTitle.width);
+      }
       children.push(headerTitle);
 
       // 3x3 Grid for 9 levels
@@ -1492,13 +3474,42 @@ export class HudScene extends Phaser.Scene {
           const lockW = Math.round(lockH * (84 / 110));
           const lockIcon = this.add.image(0, 0, 'lvl_button_lock').setDisplaySize(lockW, lockH);
           tile.add([bg, lockIcon]);
+          tile.setSize(tileW, tileH);
+          tile.setInteractive({ useHandCursor: true });
+          tile.on('pointerdown', () => {
+            this.playUiClickOnly();
+            this.tweens.killTweensOf(lockIcon);
+            this.tweens.killTweensOf(tile);
+            lockIcon.setPosition(0, 0).setAngle(0);
+            tile.setPosition(tx, ty);
+            const shakeAmpX = Math.max(5, Math.round(tileW * 0.065));
+            const tileAmpX = Math.max(2, Math.round(tileW * 0.022));
+            this.tweens.addCounter({
+              from: 0,
+              to: 1,
+              duration: 340,
+              ease: 'Linear',
+              onUpdate: (tw) => {
+                if (!lockIcon.active || !tile.active) return;
+                const p = tw.getValue() ?? 0;
+                const osc = Math.sin(p * Math.PI * 6) * (1 - p);
+                lockIcon.setPosition(osc * shakeAmpX, 0).setAngle(osc * 12);
+                tile.setPosition(tx + osc * tileAmpX, ty);
+              },
+              onComplete: () => {
+                if (lockIcon.active) lockIcon.setPosition(0, 0).setAngle(0);
+                if (tile.active) tile.setPosition(tx, ty);
+              },
+            });
+          });
         } else {
           const texKey = isCompleted && starsEarned >= 3 ? 'lvl_button_01' : 'lvl_button_02';
           const bg = this.add.image(0, 0, texKey).setDisplaySize(tileW, tileH);
           const numFontPx = Math.max(20, Math.round(tileH * 0.38));
           const numText = this.add
             .text(0, -tileH * 0.14, `${levelNum}`, {
-              fontFamily: "'Tovari Sans', sans-serif",
+              fontFamily: "'Balsamiq Sans', sans-serif",
+              fontStyle: '700',
               fontSize: `${numFontPx}px`,
               color: '#5c4119',
             })
@@ -1530,11 +3541,119 @@ export class HudScene extends Phaser.Scene {
           });
           tile.on('pointerdown', () => {
             tile.setScale(0.94);
+            this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
             gameBus.emit('ui:select-level', idx);
           });
         }
         children.push(tile);
       }
+
+      // Page indicator dots under the 9-level block (7 episodes: larger green active dot, cream-white inactive dots)
+      const dotsY = Math.min(vh - (compact ? 16 : 24), cardBottom + (compact ? 20 : 28));
+      const activeDotSize = compact ? 24 : Math.min(34, Math.max(24, Math.round(vh * 0.044)));
+      const inactiveDotSize = compact ? 19 : Math.min(27, Math.max(19, Math.round(vh * 0.035)));
+      const dotSpacing = Math.min(
+        compact ? 32 : 48,
+        Math.max(activeDotSize + 8, (cardW - 28) / Math.max(1, epCount - 1))
+      );
+      const dotsStartX = cardCx - ((epCount - 1) * dotSpacing) * 0.5;
+
+      for (let epIdx = 0; epIdx < epCount; epIdx++) {
+        const isCurrent = epIdx === s.episodeIndex;
+        const dx = dotsStartX + epIdx * dotSpacing;
+        const dotSize = isCurrent ? activeDotSize : inactiveDotSize;
+        const dotContainer = this.add.container(dx, dotsY);
+        const dotKey = isCurrent ? 'selector_dot_active' : 'selector_dot_inactive';
+
+        if (this.textures.exists(dotKey)) {
+          const dotImg = this.add.image(0, 0, dotKey).setDisplaySize(dotSize, dotSize);
+          dotContainer.add(dotImg);
+        } else {
+          const r = dotSize * 0.5;
+          const dotGfx = this.add.graphics();
+          dotGfx.fillStyle(isCurrent ? 0x4cd964 : 0xfff8dc, 1);
+          dotGfx.fillCircle(0, 0, r);
+          dotGfx.lineStyle(isCurrent ? 3 : 2.5, 0x162b1c, 0.95);
+          dotGfx.strokeCircle(0, 0, r);
+          dotContainer.add(dotGfx);
+        }
+
+        const hitSize = Math.max(30, activeDotSize + 10);
+        const dotHit = this.add.circle(0, 0, hitSize * 0.5, 0x000000, 0);
+        dotContainer.addAt(dotHit, 0);
+        dotContainer.setSize(hitSize, hitSize);
+        dotContainer.setInteractive({ useHandCursor: true });
+        dotContainer.on('pointerover', () => {
+          if (!isCurrent) {
+            this.tweens.killTweensOf(dotContainer);
+            this.tweens.add({ targets: dotContainer, scaleX: 1.2, scaleY: 1.2, duration: 85 });
+          }
+        });
+        dotContainer.on('pointerout', () => {
+          this.tweens.killTweensOf(dotContainer);
+          this.tweens.add({ targets: dotContainer, scaleX: 1, scaleY: 1, duration: 85 });
+        });
+        dotContainer.on('pointerdown', () => {
+          gameBus.emit('ui:select-episode', epIdx);
+        });
+        children.push(dotContainer);
+      }
+
+      // Left & Right side navigation arrows for switching episodes (extracted from reference mockup)
+      const makeEpisodeArrow = (dir: -1 | 1, ax: number, ay: number) => {
+        const arrowTexKey = dir < 0 ? 'selector_arrow_left' : 'selector_arrow_right';
+        const arrowH = portrait ? 62 : compact ? 74 : Math.min(126, Math.round(vh * 0.19));
+        const arrowW = Math.round(arrowH * (99 / 186));
+        const hitW = Math.max(50, arrowW + 22);
+        const hitH = Math.max(72, arrowH + 24);
+
+        const arrowContainer = this.add.container(ax, ay);
+        const hitRect = this.add.rectangle(0, 0, hitW, hitH, 0x000000, 0);
+        arrowContainer.add(hitRect);
+
+        if (this.textures.exists(arrowTexKey)) {
+          const arrowImg = this.add.image(0, 0, arrowTexKey).setDisplaySize(arrowW, arrowH);
+          arrowContainer.add(arrowImg);
+        } else {
+          const gfx = this.add.graphics();
+          const halfH = arrowH * 0.44;
+          const halfW = arrowW * 0.36;
+          gfx.lineStyle(Math.max(7, Math.round(arrowH * 0.12)), 0xfff8dc, 0.98);
+          gfx.beginPath();
+          if (dir < 0) {
+            gfx.moveTo(halfW, -halfH);
+            gfx.lineTo(-halfW, 0);
+            gfx.lineTo(halfW, halfH);
+          } else {
+            gfx.moveTo(-halfW, -halfH);
+            gfx.lineTo(halfW, 0);
+            gfx.lineTo(-halfW, halfH);
+          }
+          gfx.strokePath();
+          arrowContainer.add(gfx);
+        }
+
+        arrowContainer.setSize(hitW, hitH);
+        arrowContainer.setInteractive({ useHandCursor: true });
+        arrowContainer.on('pointerover', () => {
+          this.tweens.killTweensOf(arrowContainer);
+          this.tweens.add({ targets: arrowContainer, scaleX: 1.1, scaleY: 1.1, duration: 90, ease: 'Quad.easeOut' });
+        });
+        arrowContainer.on('pointerout', () => {
+          this.tweens.killTweensOf(arrowContainer);
+          this.tweens.add({ targets: arrowContainer, scaleX: 1, scaleY: 1, duration: 90, ease: 'Quad.easeOut' });
+        });
+        arrowContainer.on('pointerdown', () => {
+          arrowContainer.setScale(0.9);
+          gameBus.emit('ui:change-episode', dir);
+        });
+        return arrowContainer;
+      };
+
+      const arrowY = portrait ? cardCy : vh * 0.5;
+      const leftArrow = makeEpisodeArrow(-1, arrowGutter * 0.5, arrowY);
+      const rightArrow = makeEpisodeArrow(1, vw - arrowGutter * 0.5, arrowY);
+      children.push(leftArrow, rightArrow);
 
       this.overlayContainer.add(children);
       return;
@@ -1561,30 +3680,35 @@ export class HudScene extends Phaser.Scene {
     if (s.screen === 'level_clear') {
       headingText = t.modalClearTitle;
       headingColor = '#a8ffbe';
-      bodyText = t.modalClearBody(s.levelBonus ?? 500, s.score, s.starsCollected, s.starsTotal);
+      bodyText = t.modalClearBody(s.starsCollected, s.starsTotal);
       btnLabel = t.modalClearBtn;
       btnAction = () => gameBus.emit('ui:next-level');
     } else if (s.screen === 'gameover') {
       headingText = t.modalGameOverTitle;
       headingColor = '#ff9e9e';
-      bodyText = t.modalGameOverBody(s.levelIndex + 1, s.score, s.highScore);
+      bodyText = t.modalGameOverBody(`${s.episodeIndex + 1}-${s.levelIndex + 1}`);
       btnLabel = t.modalGameOverBtn;
       btnAction = () => gameBus.emit('ui:restart-game');
     } else if (s.screen === 'victory') {
+      const hasNextEpisode = s.episodeIndex + 1 < (s.episodeCount || EPISODE_COUNT);
       headingText = t.modalVictoryTitle;
       headingColor = '#ffe885';
-      bodyText = t.modalVictoryBody(s.levelCount, s.score, s.starsCollected, s.starsTotal, s.highScore);
-      btnLabel = t.modalVictoryBtn;
-      btnAction = () => gameBus.emit('ui:restart-game');
+      bodyText = t.modalVictoryBody(s.levelCount, s.starsCollected, s.starsTotal);
+      if (hasNextEpisode) {
+        btnLabel = t.modalNextEpisodeBtn;
+        btnAction = () => gameBus.emit('ui:next-level');
+      } else {
+        btnLabel = t.modalVictoryBtn;
+        btnAction = () => gameBus.emit('ui:restart-game');
+      }
     }
 
     const heading = this.add
       .text(cx, cardTop + (compact ? 36 : 44), headingText, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
         fontSize: compact ? '22px' : '28px',
         color: headingColor,
-        stroke: '#24160e',
-        strokeThickness: 5,
         padding: { x: 4, y: 4 },
         align: 'center',
       })
@@ -1592,7 +3716,8 @@ export class HudScene extends Phaser.Scene {
 
     const body = this.add
       .text(cx, cardTop + (compact ? 104 : 120), bodyText, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
         fontSize: compact ? '16px' : '19px',
         color: '#ebfff0',
         align: 'center',

@@ -4,6 +4,7 @@ export type ScreenState =
   | 'title'
   | 'selector'
   | 'settings'
+  | 'stories'
   | 'playing'
   | 'paused'
   | 'level_clear'
@@ -28,19 +29,29 @@ export interface FlameStats {
   damage: number;
 }
 
+export interface EpisodeProgress {
+  unlockedLevel: number;
+  completedLevels: number[];
+  levelStars: Record<string, number>;
+  levelStarMasks: Record<string, number>;
+}
+
 export interface HudState {
   screen: ScreenState;
   language: Language;
-  score: number;
-  highScore: number;
+  coins: number;
   lives: number;
   maxLives: number;
+  episodeIndex: number;
+  episodeCount: number;
   levelIndex: number;
   levelCount: number;
   levelName: string;
   hasKey: boolean;
   starsCollected: number;
   starsTotal: number;
+  totalCollectedStars: number;
+  orbsUnlockedCheat: boolean;
   muted: boolean;
   unlockedLevel: number;
   completedLevels: number[];
@@ -48,7 +59,6 @@ export interface HudState {
   levelStarMasks: Record<string, number>;
   flameCooldown: number;
   flameCooldownMax: number;
-  levelBonus?: number;
   bossName?: string;
   bossHp?: number;
   bossMaxHp?: number;
@@ -60,15 +70,18 @@ export interface GameHandle {
   state: {
     screen: ScreenState;
     language: Language;
-    score: number;
-    highScore: number;
+    coins: number;
     lives: number;
     maxLives: number;
+    episode: number;
+    episodeCount: number;
     level: number;
     unlockedLevel: number;
     hasKey: boolean;
     starsCollected: number;
     starsTotal: number;
+    totalCollectedStars: number;
+    orbsUnlockedCheat: boolean;
     levelStars: Record<string, number>;
     levelStarMasks: Record<string, number>;
     flameStats?: FlameStats;
@@ -86,18 +99,25 @@ export interface GameHandle {
   resume(): void;
   restart(): void;
   loadLevel(index: number): void;
+  selectEpisode(episodeIndex: number): void;
   openSelector(): void;
   openSettings(): void;
+  openStories(): void;
+  unlockAllOrbs(): void;
+  setFlameStats?(stats: Partial<FlameStats>): FlameStats;
 }
 
 export interface SaveData {
   schemaVersion: number;
-  highScore: number;
+  coins: number;
   bestLevel: number;
   unlockedLevel: number;
   completedLevels: number[];
   levelStars: Record<string, number>;
   levelStarMasks: Record<string, number>;
+  currentEpisode: number;
+  episodes: Record<string, EpisodeProgress>;
+  orbsUnlockedCheat?: boolean;
   muted: boolean;
   language: Language;
 }

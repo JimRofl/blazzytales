@@ -1,15 +1,84 @@
 export type Language = 'en' | 'ru';
 
-export const LEVEL_NAMES: Record<number, { en: string; ru: string }> = {
-  1: { en: '1-1 Quiet Glade', ru: '1-1 Тихая полянка' },
-  2: { en: '1-2 Mushroom Canopy', ru: '1-2 Грибные кроны' },
-  3: { en: '1-3 Dragon Peak', ru: '1-3 Вершина дракона' },
-  4: { en: '1-4 Twilight Thicket', ru: '1-4 Сумеречная чаща' },
-  5: { en: '1-5 Emerald Canyon', ru: '1-5 Изумрудный каньон' },
-  6: { en: '1-6 Amber Grove', ru: '1-6 Огненная роща' },
-  7: { en: '1-7 Misty Pass', ru: '1-7 Туманный перевал' },
-  8: { en: '1-8 Castle Outskirts', ru: '1-8 Предместье замка' },
-  9: { en: '1-9 Fierce Guardian', ru: '1-9 Грозный Страж' },
+export interface EpisodeDef {
+  id: number;
+  title: { en: string; ru: string };
+  bossName: { en: string; ru: string };
+  bossNormalKey: string;
+  bossDefeatedKey: string;
+  legacyNormalMargin?: boolean;
+}
+
+export const EPISODES: EpisodeDef[] = [
+  {
+    id: 1,
+    title: { en: 'Episode 1: Dark Forest', ru: 'Эпизод 1: Тёмный лес' },
+    bossName: { en: 'Thunderhorn', ru: 'Громорог' },
+    bossNormalKey: 'selector_guardian',
+    bossDefeatedKey: 'selector_guardian_defeated',
+    legacyNormalMargin: true,
+  },
+  {
+    id: 2,
+    title: { en: 'Episode 2: Bearblaze', ru: 'Эпизод 2: Медвежар' },
+    bossName: { en: 'Bearblaze', ru: 'Медвежар' },
+    bossNormalKey: 'selector_boss_ep2',
+    bossDefeatedKey: 'selector_boss_ep2_defeated',
+  },
+  {
+    id: 3,
+    title: { en: 'Episode 3: Shellking', ru: 'Эпизод 3: Панцирник' },
+    bossName: { en: 'Shellking', ru: 'Панцирник' },
+    bossNormalKey: 'selector_boss_ep3',
+    bossDefeatedKey: 'selector_boss_ep3_defeated',
+  },
+  {
+    id: 4,
+    title: { en: 'Episode 4: Flufftail', ru: 'Эпизод 4: Пушистик' },
+    bossName: { en: 'Flufftail', ru: 'Пушистик' },
+    bossNormalKey: 'selector_boss_ep4',
+    bossDefeatedKey: 'selector_boss_ep4_defeated',
+  },
+  {
+    id: 5,
+    title: { en: 'Episode 5: Alpacore', ru: 'Эпизод 5: Альпакор' },
+    bossName: { en: 'Alpacore', ru: 'Альпакор' },
+    bossNormalKey: 'selector_boss_ep5',
+    bossDefeatedKey: 'selector_boss_ep5_defeated',
+  },
+  {
+    id: 6,
+    title: { en: 'Episode 6: Swiftfoot', ru: 'Эпизод 6: Быстроног' },
+    bossName: { en: 'Swiftfoot', ru: 'Быстроног' },
+    bossNormalKey: 'selector_boss_ep6',
+    bossDefeatedKey: 'selector_boss_ep6_defeated',
+  },
+  {
+    id: 7,
+    title: { en: 'Episode 7: Featherdash', ru: 'Эпизод 7: Перышко' },
+    bossName: { en: 'Featherdash', ru: 'Перышко' },
+    bossNormalKey: 'selector_boss_ep7',
+    bossDefeatedKey: 'selector_boss_ep7_defeated',
+  },
+];
+
+export const EPISODE_COUNT = EPISODES.length;
+
+export function getEpisodeDef(episodeIndex: number): EpisodeDef {
+  const clamped = Math.max(0, Math.min(EPISODES.length - 1, Math.floor(episodeIndex)));
+  return EPISODES[clamped];
+}
+
+export const LEVEL_SUBTITLES: Record<number, { en: string; ru: string }> = {
+  1: { en: 'Quiet Glade', ru: 'Тихая Полянка' },
+  2: { en: 'Mushroom Canopy', ru: 'Грибные кроны' },
+  3: { en: 'Dragon Peak', ru: 'Вершина дракона' },
+  4: { en: 'Twilight Thicket', ru: 'Сумеречная чаща' },
+  5: { en: 'Emerald Canyon', ru: 'Изумрудный каньон' },
+  6: { en: 'Amber Grove', ru: 'Огненная роща' },
+  7: { en: 'Misty Pass', ru: 'Туманный перевал' },
+  8: { en: 'Castle Outskirts', ru: 'Предместье замка' },
+  9: { en: 'Thunderhorn', ru: 'Громорог' },
 };
 
 export interface Translations {
@@ -23,11 +92,16 @@ export interface Translations {
   settingsTitle: string;
   settingsReset: string;
   settingsUnlockAll: string;
+  settingsCompleteAll: string;
+  settingsUnlockAllOrbs: string;
   settingsLanguageBtn: string;
+  storiesTitle: string;
+  storiesLockedToast: (required: number) => string;
   toastProgressReset: string;
   toastAllUnlocked: string;
+  toastAllCompleted: string;
+  toastAllOrbsUnlocked: string;
   toastLanguageChanged: string;
-  hudScore: (score: number) => string;
   hudKeyFound: string;
   hudKeyWithBoss: string;
   hudKeyNotFound: string;
@@ -42,14 +116,15 @@ export interface Translations {
   modalPausedBody: string;
   modalPausedBtn: string;
   modalClearTitle: string;
-  modalClearBody: (bonus: number, score: number, stars: number, total: number) => string;
+  modalClearBody: (stars: number, total: number) => string;
   modalClearBtn: string;
   modalGameOverTitle: string;
-  modalGameOverBody: (levelNum: number, score: number, highScore: number) => string;
+  modalGameOverBody: (levelLabel: string | number) => string;
   modalGameOverBtn: string;
   modalVictoryTitle: string;
-  modalVictoryBody: (levelCount: number, score: number, stars: number, total: number, highScore: number) => string;
+  modalVictoryBody: (levelCount: number, stars: number, total: number) => string;
   modalVictoryBtn: string;
+  modalNextEpisodeBtn: string;
   modalToLevelsBtn: string;
   hintLevel1: string;
   hintBoss: string;
@@ -78,18 +153,23 @@ const EN: Translations = {
   settingsTitle: 'Settings',
   settingsReset: 'Reset',
   settingsUnlockAll: 'Unlock All Levels',
+  settingsCompleteAll: 'Complete ALL',
+  settingsUnlockAllOrbs: 'Unlock All Orbs',
   settingsLanguageBtn: 'Language: EN',
+  storiesTitle: 'Stories',
+  storiesLockedToast: (required) => `Collect ${required} stars to unlock!`,
   toastProgressReset: 'Progress reset!',
   toastAllUnlocked: 'All levels unlocked!',
+  toastAllCompleted: 'All episodes completed!',
+  toastAllOrbsUnlocked: 'All magic orbs unlocked!',
   toastLanguageChanged: 'Language: English',
-  hudScore: (score) => `Score: ${score}`,
   hudKeyFound: 'Key found! To the door!',
   hudKeyWithBoss: 'Guardian has the key!',
   hudKeyNotFound: 'Key not found',
   hudSoundOn: 'SOUND: ♪',
   hudSoundOff: 'SOUND: ×',
   hudBack: 'BACK',
-  bossName: 'Fierce Guardian',
+  bossName: 'Thunderhorn',
   touchMove: 'MOVE',
   touchFire: 'FIRE',
   touchJump: 'JUMP',
@@ -97,18 +177,17 @@ const EN: Translations = {
   modalPausedBody: 'Taking a quick rest in the glade!',
   modalPausedBtn: 'RESUME',
   modalClearTitle: 'LEVEL CLEAR!',
-  modalClearBody: (bonus, score, stars, total) =>
-    `Level bonus: +${bonus}\nScore: ${score}   •   Stars: ${stars}/${total}`,
+  modalClearBody: (stars, total) => `Stars: ${stars}/${total}`,
   modalClearBtn: 'NEXT',
   modalGameOverTitle: 'GAME OVER',
-  modalGameOverBody: (levelNum, score, highScore) =>
-    `All hearts lost!\nRestarting Level ${levelNum}.\nScore: ${score}   •   Best: ${highScore}`,
+  modalGameOverBody: (levelLabel) => `All hearts lost!\nRestarting Level ${levelLabel}.`,
   modalGameOverBtn: 'RETRY',
   modalVictoryTitle: 'VICTORY!',
-  modalVictoryBody: (levelCount, score, stars, total, highScore) =>
-    `The Fierce Guardian is defeated!\nAll ${levelCount} levels completed!\nScore: ${score}  •  Stars: ${stars}/${total}  •  Best: ${highScore}`,
+  modalVictoryBody: (levelCount, stars, total) =>
+    `The Fierce Guardian is defeated!\nAll ${levelCount} levels completed!\nStars: ${stars}/${total}`,
   modalVictoryBtn: 'PLAY AGAIN',
-  modalToLevelsBtn: 'LEVELS',
+  modalNextEpisodeBtn: 'PLAY NEXT',
+  modalToLevelsBtn: 'LEVEL SELECTOR',
   hintLevel1: '←/→ or A/D: move   Space/W/↑: jump\nF / Shift / X: breathe fire',
   hintBoss: 'Jump onto the arena to start the fight!\nFlame: F / Shift / X',
   popupSaved: 'Saved!',
@@ -136,18 +215,23 @@ const RU: Translations = {
   settingsTitle: 'Настройки',
   settingsReset: 'Обнуление',
   settingsUnlockAll: 'Открыть все уровни',
+  settingsCompleteAll: 'Завершить все',
+  settingsUnlockAllOrbs: 'Открыть все шары',
   settingsLanguageBtn: 'Язык: RU',
+  storiesTitle: 'Истории',
+  storiesLockedToast: (required) => `Собери ${required} звёзд, чтобы открыть!`,
   toastProgressReset: 'Прогресс сброшен!',
   toastAllUnlocked: 'Все уровни открыты!',
+  toastAllCompleted: 'Все эпизоды пройдены!',
+  toastAllOrbsUnlocked: 'Все магические шары открыты!',
   toastLanguageChanged: 'Язык: Русский',
-  hudScore: (score) => `Очки: ${score}`,
   hudKeyFound: 'Ключ найден! К двери!',
   hudKeyWithBoss: 'Ключ у Стража!',
   hudKeyNotFound: 'Ключ не найден',
   hudSoundOn: 'ЗВУК: ♪',
   hudSoundOff: 'ЗВУК: ×',
   hudBack: 'НАЗАД',
-  bossName: 'Грозный Страж',
+  bossName: 'Громорог',
   touchMove: 'ДВИЖЕНИЕ',
   touchFire: 'ОГОНЬ',
   touchJump: 'ПРЫЖОК',
@@ -155,17 +239,17 @@ const RU: Translations = {
   modalPausedBody: 'Передохнём на полянке!',
   modalPausedBtn: 'ПРОДОЛЖИТЬ',
   modalClearTitle: 'УРОВЕНЬ ПРОЙДЕН!',
-  modalClearBody: (bonus, score, stars, total) =>
-    `Бонус уровня: +${bonus}\nОчки: ${score}   •   Звёзды: ${stars}/${total}`,
+  modalClearBody: (stars, total) => `Звёзды: ${stars}/${total}`,
   modalClearBtn: 'ДАЛЕЕ',
   modalGameOverTitle: 'ПОРАЖЕНИЕ',
-  modalGameOverBody: (levelNum, score, highScore) =>
-    `Дракоша потерял все сердца!\nНачинаем уровень ${levelNum} заново.\nСчёт: ${score}   •   Рекорд: ${highScore}`,
+  modalGameOverBody: (levelLabel) =>
+    `Герой потерял все сердца!\nНачинаем уровень ${levelLabel} заново.`,
   modalGameOverBtn: 'ЗАНОВО',
   modalVictoryTitle: 'ПОБЕДА!',
-  modalVictoryBody: (levelCount, score, stars, total, highScore) =>
-    `Грозный Страж повержен!\nДракоша прошёл все ${levelCount} уровней!\nОчки: ${score}  •  Звёзды: ${stars}/${total}  •  Рекорд: ${highScore}`,
+  modalVictoryBody: (levelCount, stars, total) =>
+    `Грозный Страж повержен!\nВсе ${levelCount} уровней пройдены!\nЗвёзды: ${stars}/${total}`,
   modalVictoryBtn: 'ИГРАТЬ СНОВА',
+  modalNextEpisodeBtn: 'ИГРАТЬ ДАЛЬШЕ',
   modalToLevelsBtn: 'К УРОВНЯМ',
   hintLevel1: '←/→ или A/D: шаг   Пробел/W/↑: прыжок\nF / Shift / X: выдохнуть пламя',
   hintBoss: 'Перепрыгни на арену, чтобы начать бой!\nПламя: F / Shift / X',
@@ -187,10 +271,24 @@ export function getTranslations(lang: Language): Translations {
   return lang === 'ru' ? RU : EN;
 }
 
-export function getLevelName(levelId: number, lang: Language): string {
-  const entry = LEVEL_NAMES[levelId];
-  if (!entry) return lang === 'ru' ? `Уровень ${levelId}` : `Level ${levelId}`;
-  return entry[lang];
+export function getLevelName(levelId: number, lang: Language, episodeNum = 1): string {
+  const entry = LEVEL_SUBTITLES[levelId];
+  const code = `${episodeNum}-${levelId}`;
+  if (!entry) return lang === 'ru' ? `Уровень ${code}` : `Level ${code}`;
+  return `${code} ${entry[lang]}`;
+}
+
+export function getLevelIntroLines(
+  levelId: number,
+  lang: Language,
+  episodeNum = 1
+): { line1: string; line2: string } {
+  const code = `${episodeNum}-${levelId}`;
+  const title = LEVEL_SUBTITLES[levelId]?.[lang] ?? '';
+  return {
+    line1: lang === 'ru' ? `Уровень ${code}` : `Level ${code}`,
+    line2: title,
+  };
 }
 
 export function countStarMaskBits(mask: number): number {

@@ -6,12 +6,17 @@ export interface GameEvents {
   'hud:toast': (message: string, color?: string) => void;
   'hud:cooldown': (remaining: number, max: number) => void;
   'hud:key-fly': (screenX: number, screenY: number) => void;
+  'hud:coin-fly': (screenX: number, screenY: number, amount: number) => void;
+  'hud:level-intro': (levelId: number, episodeNum?: number) => void;
   'ui:start': () => void;
   'ui:open-selector': () => void;
   'ui:open-settings': () => void;
+  'ui:open-stories': () => void;
   'ui:back-to-title': () => void;
   'ui:exit-to-selector': () => void;
   'ui:select-level': (levelIndex: number) => void;
+  'ui:select-episode': (episodeIndex: number) => void;
+  'ui:change-episode': (delta: number) => void;
   'ui:next-level': () => void;
   'ui:restart-game': () => void;
   'ui:resume': () => void;
@@ -19,9 +24,12 @@ export interface GameEvents {
   'ui:toggle-mute': () => void;
   'ui:reset-progress': () => void;
   'ui:unlock-all-levels': () => void;
+  'ui:complete-all-levels': () => void;
+  'ui:unlock-all-orbs': () => void;
   'ui:toggle-language': () => void;
   'ui:unlock-audio': () => void;
   'ui:fire-flame': () => void;
+  'ui:cheat-delta': (kind: 'heart' | 'star' | 'coin', delta: number) => void;
 }
 
 export const gameBus = new EventEmitter<GameEvents>();

@@ -196,22 +196,115 @@
   });
 
   // src/main.ts
-  var import_phaser4 = __toESM(require_phaser_global());
+  var import_phaser5 = __toESM(require_phaser_global());
+
+  // src/display.ts
+  var MAX_RENDER_DPR = 3;
+  var currentDpr = 1;
+  var logicalWidth = 1280;
+  var logicalHeight = 720;
+  function computeRenderDpr() {
+    if (typeof window === "undefined") return 1;
+    return Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_RENDER_DPR);
+  }
+  function getRenderDpr() {
+    return currentDpr;
+  }
+  function getTextResolution() {
+    return Math.max(2, Math.ceil(currentDpr));
+  }
+  function setDisplayMetrics(cssW, cssH, dpr) {
+    logicalWidth = Math.max(1, Math.round(cssW));
+    logicalHeight = Math.max(1, Math.round(cssH));
+    currentDpr = Math.min(Math.max(dpr || 1, 1), MAX_RENDER_DPR);
+  }
+  function getLogicalSize(scene) {
+    const dpr = currentDpr || 1;
+    const width = logicalWidth > 0 ? logicalWidth : Math.max(1, Math.round(scene.scale.width / dpr));
+    const height = logicalHeight > 0 ? logicalHeight : Math.max(1, Math.round(scene.scale.height / dpr));
+    return { width, height, dpr };
+  }
+  function syncUiCamera(scene) {
+    const { width, height, dpr } = getLogicalSize(scene);
+    const cam = scene.cameras.main;
+    if (cam) {
+      cam.setZoom(dpr);
+      cam.centerOn(width * 0.5, height * 0.5);
+    }
+    return { width, height, dpr };
+  }
 
   // src/scenes/BootScene.ts
   var import_phaser = __toESM(require_phaser_global());
 
   // src/i18n.ts
-  var LEVEL_NAMES = {
-    1: { en: "1-1 Quiet Glade", ru: "1-1 \u0422\u0438\u0445\u0430\u044F \u043F\u043E\u043B\u044F\u043D\u043A\u0430" },
-    2: { en: "1-2 Mushroom Canopy", ru: "1-2 \u0413\u0440\u0438\u0431\u043D\u044B\u0435 \u043A\u0440\u043E\u043D\u044B" },
-    3: { en: "1-3 Dragon Peak", ru: "1-3 \u0412\u0435\u0440\u0448\u0438\u043D\u0430 \u0434\u0440\u0430\u043A\u043E\u043D\u0430" },
-    4: { en: "1-4 Twilight Thicket", ru: "1-4 \u0421\u0443\u043C\u0435\u0440\u0435\u0447\u043D\u0430\u044F \u0447\u0430\u0449\u0430" },
-    5: { en: "1-5 Emerald Canyon", ru: "1-5 \u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u0439 \u043A\u0430\u043D\u044C\u043E\u043D" },
-    6: { en: "1-6 Amber Grove", ru: "1-6 \u041E\u0433\u043D\u0435\u043D\u043D\u0430\u044F \u0440\u043E\u0449\u0430" },
-    7: { en: "1-7 Misty Pass", ru: "1-7 \u0422\u0443\u043C\u0430\u043D\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0432\u0430\u043B" },
-    8: { en: "1-8 Castle Outskirts", ru: "1-8 \u041F\u0440\u0435\u0434\u043C\u0435\u0441\u0442\u044C\u0435 \u0437\u0430\u043C\u043A\u0430" },
-    9: { en: "1-9 Fierce Guardian", ru: "1-9 \u0413\u0440\u043E\u0437\u043D\u044B\u0439 \u0421\u0442\u0440\u0430\u0436" }
+  var EPISODES = [
+    {
+      id: 1,
+      title: { en: "Episode 1: Dark Forest", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 1: \u0422\u0451\u043C\u043D\u044B\u0439 \u043B\u0435\u0441" },
+      bossName: { en: "Thunderhorn", ru: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433" },
+      bossNormalKey: "selector_guardian",
+      bossDefeatedKey: "selector_guardian_defeated",
+      legacyNormalMargin: true
+    },
+    {
+      id: 2,
+      title: { en: "Episode 2: Bearblaze", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 2: \u041C\u0435\u0434\u0432\u0435\u0436\u0430\u0440" },
+      bossName: { en: "Bearblaze", ru: "\u041C\u0435\u0434\u0432\u0435\u0436\u0430\u0440" },
+      bossNormalKey: "selector_boss_ep2",
+      bossDefeatedKey: "selector_boss_ep2_defeated"
+    },
+    {
+      id: 3,
+      title: { en: "Episode 3: Shellking", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 3: \u041F\u0430\u043D\u0446\u0438\u0440\u043D\u0438\u043A" },
+      bossName: { en: "Shellking", ru: "\u041F\u0430\u043D\u0446\u0438\u0440\u043D\u0438\u043A" },
+      bossNormalKey: "selector_boss_ep3",
+      bossDefeatedKey: "selector_boss_ep3_defeated"
+    },
+    {
+      id: 4,
+      title: { en: "Episode 4: Flufftail", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 4: \u041F\u0443\u0448\u0438\u0441\u0442\u0438\u043A" },
+      bossName: { en: "Flufftail", ru: "\u041F\u0443\u0448\u0438\u0441\u0442\u0438\u043A" },
+      bossNormalKey: "selector_boss_ep4",
+      bossDefeatedKey: "selector_boss_ep4_defeated"
+    },
+    {
+      id: 5,
+      title: { en: "Episode 5: Alpacore", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 5: \u0410\u043B\u044C\u043F\u0430\u043A\u043E\u0440" },
+      bossName: { en: "Alpacore", ru: "\u0410\u043B\u044C\u043F\u0430\u043A\u043E\u0440" },
+      bossNormalKey: "selector_boss_ep5",
+      bossDefeatedKey: "selector_boss_ep5_defeated"
+    },
+    {
+      id: 6,
+      title: { en: "Episode 6: Swiftfoot", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 6: \u0411\u044B\u0441\u0442\u0440\u043E\u043D\u043E\u0433" },
+      bossName: { en: "Swiftfoot", ru: "\u0411\u044B\u0441\u0442\u0440\u043E\u043D\u043E\u0433" },
+      bossNormalKey: "selector_boss_ep6",
+      bossDefeatedKey: "selector_boss_ep6_defeated"
+    },
+    {
+      id: 7,
+      title: { en: "Episode 7: Featherdash", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 7: \u041F\u0435\u0440\u044B\u0448\u043A\u043E" },
+      bossName: { en: "Featherdash", ru: "\u041F\u0435\u0440\u044B\u0448\u043A\u043E" },
+      bossNormalKey: "selector_boss_ep7",
+      bossDefeatedKey: "selector_boss_ep7_defeated"
+    }
+  ];
+  var EPISODE_COUNT = EPISODES.length;
+  function getEpisodeDef(episodeIndex) {
+    const clamped = Math.max(0, Math.min(EPISODES.length - 1, Math.floor(episodeIndex)));
+    return EPISODES[clamped];
+  }
+  var LEVEL_SUBTITLES = {
+    1: { en: "Quiet Glade", ru: "\u0422\u0438\u0445\u0430\u044F \u041F\u043E\u043B\u044F\u043D\u043A\u0430" },
+    2: { en: "Mushroom Canopy", ru: "\u0413\u0440\u0438\u0431\u043D\u044B\u0435 \u043A\u0440\u043E\u043D\u044B" },
+    3: { en: "Dragon Peak", ru: "\u0412\u0435\u0440\u0448\u0438\u043D\u0430 \u0434\u0440\u0430\u043A\u043E\u043D\u0430" },
+    4: { en: "Twilight Thicket", ru: "\u0421\u0443\u043C\u0435\u0440\u0435\u0447\u043D\u0430\u044F \u0447\u0430\u0449\u0430" },
+    5: { en: "Emerald Canyon", ru: "\u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u0439 \u043A\u0430\u043D\u044C\u043E\u043D" },
+    6: { en: "Amber Grove", ru: "\u041E\u0433\u043D\u0435\u043D\u043D\u0430\u044F \u0440\u043E\u0449\u0430" },
+    7: { en: "Misty Pass", ru: "\u0422\u0443\u043C\u0430\u043D\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0432\u0430\u043B" },
+    8: { en: "Castle Outskirts", ru: "\u041F\u0440\u0435\u0434\u043C\u0435\u0441\u0442\u044C\u0435 \u0437\u0430\u043C\u043A\u0430" },
+    9: { en: "Thunderhorn", ru: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433" }
   };
   var EN = {
     gameTitle: "Dragon Leap",
@@ -224,18 +317,23 @@
     settingsTitle: "Settings",
     settingsReset: "Reset",
     settingsUnlockAll: "Unlock All Levels",
+    settingsCompleteAll: "Complete ALL",
+    settingsUnlockAllOrbs: "Unlock All Orbs",
     settingsLanguageBtn: "Language: EN",
+    storiesTitle: "Stories",
+    storiesLockedToast: (required) => `Collect ${required} stars to unlock!`,
     toastProgressReset: "Progress reset!",
     toastAllUnlocked: "All levels unlocked!",
+    toastAllCompleted: "All episodes completed!",
+    toastAllOrbsUnlocked: "All magic orbs unlocked!",
     toastLanguageChanged: "Language: English",
-    hudScore: (score) => `Score: ${score}`,
     hudKeyFound: "Key found! To the door!",
     hudKeyWithBoss: "Guardian has the key!",
     hudKeyNotFound: "Key not found",
     hudSoundOn: "SOUND: \u266A",
     hudSoundOff: "SOUND: \xD7",
     hudBack: "BACK",
-    bossName: "Fierce Guardian",
+    bossName: "Thunderhorn",
     touchMove: "MOVE",
     touchFire: "FIRE",
     touchJump: "JUMP",
@@ -243,20 +341,19 @@
     modalPausedBody: "Taking a quick rest in the glade!",
     modalPausedBtn: "RESUME",
     modalClearTitle: "LEVEL CLEAR!",
-    modalClearBody: (bonus, score, stars, total) => `Level bonus: +${bonus}
-Score: ${score}   \u2022   Stars: ${stars}/${total}`,
+    modalClearBody: (stars, total) => `Stars: ${stars}/${total}`,
     modalClearBtn: "NEXT",
     modalGameOverTitle: "GAME OVER",
-    modalGameOverBody: (levelNum, score, highScore) => `All hearts lost!
-Restarting Level ${levelNum}.
-Score: ${score}   \u2022   Best: ${highScore}`,
+    modalGameOverBody: (levelLabel) => `All hearts lost!
+Restarting Level ${levelLabel}.`,
     modalGameOverBtn: "RETRY",
     modalVictoryTitle: "VICTORY!",
-    modalVictoryBody: (levelCount, score, stars, total, highScore) => `The Fierce Guardian is defeated!
+    modalVictoryBody: (levelCount, stars, total) => `The Fierce Guardian is defeated!
 All ${levelCount} levels completed!
-Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
+Stars: ${stars}/${total}`,
     modalVictoryBtn: "PLAY AGAIN",
-    modalToLevelsBtn: "LEVELS",
+    modalNextEpisodeBtn: "PLAY NEXT",
+    modalToLevelsBtn: "LEVEL SELECTOR",
     hintLevel1: "\u2190/\u2192 or A/D: move   Space/W/\u2191: jump\nF / Shift / X: breathe fire",
     hintBoss: "Jump onto the arena to start the fight!\nFlame: F / Shift / X",
     popupSaved: "Saved!",
@@ -283,18 +380,23 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     settingsTitle: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438",
     settingsReset: "\u041E\u0431\u043D\u0443\u043B\u0435\u043D\u0438\u0435",
     settingsUnlockAll: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u0441\u0435 \u0443\u0440\u043E\u0432\u043D\u0438",
+    settingsCompleteAll: "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u0432\u0441\u0435",
+    settingsUnlockAllOrbs: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u0441\u0435 \u0448\u0430\u0440\u044B",
     settingsLanguageBtn: "\u042F\u0437\u044B\u043A: RU",
+    storiesTitle: "\u0418\u0441\u0442\u043E\u0440\u0438\u0438",
+    storiesLockedToast: (required) => `\u0421\u043E\u0431\u0435\u0440\u0438 ${required} \u0437\u0432\u0451\u0437\u0434, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C!`,
     toastProgressReset: "\u041F\u0440\u043E\u0433\u0440\u0435\u0441\u0441 \u0441\u0431\u0440\u043E\u0448\u0435\u043D!",
     toastAllUnlocked: "\u0412\u0441\u0435 \u0443\u0440\u043E\u0432\u043D\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044B!",
+    toastAllCompleted: "\u0412\u0441\u0435 \u044D\u043F\u0438\u0437\u043E\u0434\u044B \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u044B!",
+    toastAllOrbsUnlocked: "\u0412\u0441\u0435 \u043C\u0430\u0433\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u0448\u0430\u0440\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044B!",
     toastLanguageChanged: "\u042F\u0437\u044B\u043A: \u0420\u0443\u0441\u0441\u043A\u0438\u0439",
-    hudScore: (score) => `\u041E\u0447\u043A\u0438: ${score}`,
     hudKeyFound: "\u041A\u043B\u044E\u0447 \u043D\u0430\u0439\u0434\u0435\u043D! \u041A \u0434\u0432\u0435\u0440\u0438!",
     hudKeyWithBoss: "\u041A\u043B\u044E\u0447 \u0443 \u0421\u0442\u0440\u0430\u0436\u0430!",
     hudKeyNotFound: "\u041A\u043B\u044E\u0447 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D",
     hudSoundOn: "\u0417\u0412\u0423\u041A: \u266A",
     hudSoundOff: "\u0417\u0412\u0423\u041A: \xD7",
     hudBack: "\u041D\u0410\u0417\u0410\u0414",
-    bossName: "\u0413\u0440\u043E\u0437\u043D\u044B\u0439 \u0421\u0442\u0440\u0430\u0436",
+    bossName: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
     touchMove: "\u0414\u0412\u0418\u0416\u0415\u041D\u0418\u0415",
     touchFire: "\u041E\u0413\u041E\u041D\u042C",
     touchJump: "\u041F\u0420\u042B\u0416\u041E\u041A",
@@ -302,19 +404,18 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     modalPausedBody: "\u041F\u0435\u0440\u0435\u0434\u043E\u0445\u043D\u0451\u043C \u043D\u0430 \u043F\u043E\u043B\u044F\u043D\u043A\u0435!",
     modalPausedBtn: "\u041F\u0420\u041E\u0414\u041E\u041B\u0416\u0418\u0422\u042C",
     modalClearTitle: "\u0423\u0420\u041E\u0412\u0415\u041D\u042C \u041F\u0420\u041E\u0419\u0414\u0415\u041D!",
-    modalClearBody: (bonus, score, stars, total) => `\u0411\u043E\u043D\u0443\u0441 \u0443\u0440\u043E\u0432\u043D\u044F: +${bonus}
-\u041E\u0447\u043A\u0438: ${score}   \u2022   \u0417\u0432\u0451\u0437\u0434\u044B: ${stars}/${total}`,
+    modalClearBody: (stars, total) => `\u0417\u0432\u0451\u0437\u0434\u044B: ${stars}/${total}`,
     modalClearBtn: "\u0414\u0410\u041B\u0415\u0415",
     modalGameOverTitle: "\u041F\u041E\u0420\u0410\u0416\u0415\u041D\u0418\u0415",
-    modalGameOverBody: (levelNum, score, highScore) => `\u0414\u0440\u0430\u043A\u043E\u0448\u0430 \u043F\u043E\u0442\u0435\u0440\u044F\u043B \u0432\u0441\u0435 \u0441\u0435\u0440\u0434\u0446\u0430!
-\u041D\u0430\u0447\u0438\u043D\u0430\u0435\u043C \u0443\u0440\u043E\u0432\u0435\u043D\u044C ${levelNum} \u0437\u0430\u043D\u043E\u0432\u043E.
-\u0421\u0447\u0451\u0442: ${score}   \u2022   \u0420\u0435\u043A\u043E\u0440\u0434: ${highScore}`,
+    modalGameOverBody: (levelLabel) => `\u0413\u0435\u0440\u043E\u0439 \u043F\u043E\u0442\u0435\u0440\u044F\u043B \u0432\u0441\u0435 \u0441\u0435\u0440\u0434\u0446\u0430!
+\u041D\u0430\u0447\u0438\u043D\u0430\u0435\u043C \u0443\u0440\u043E\u0432\u0435\u043D\u044C ${levelLabel} \u0437\u0430\u043D\u043E\u0432\u043E.`,
     modalGameOverBtn: "\u0417\u0410\u041D\u041E\u0412\u041E",
     modalVictoryTitle: "\u041F\u041E\u0411\u0415\u0414\u0410!",
-    modalVictoryBody: (levelCount, score, stars, total, highScore) => `\u0413\u0440\u043E\u0437\u043D\u044B\u0439 \u0421\u0442\u0440\u0430\u0436 \u043F\u043E\u0432\u0435\u0440\u0436\u0435\u043D!
-\u0414\u0440\u0430\u043A\u043E\u0448\u0430 \u043F\u0440\u043E\u0448\u0451\u043B \u0432\u0441\u0435 ${levelCount} \u0443\u0440\u043E\u0432\u043D\u0435\u0439!
-\u041E\u0447\u043A\u0438: ${score}  \u2022  \u0417\u0432\u0451\u0437\u0434\u044B: ${stars}/${total}  \u2022  \u0420\u0435\u043A\u043E\u0440\u0434: ${highScore}`,
+    modalVictoryBody: (levelCount, stars, total) => `\u0413\u0440\u043E\u0437\u043D\u044B\u0439 \u0421\u0442\u0440\u0430\u0436 \u043F\u043E\u0432\u0435\u0440\u0436\u0435\u043D!
+\u0412\u0441\u0435 ${levelCount} \u0443\u0440\u043E\u0432\u043D\u0435\u0439 \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u044B!
+\u0417\u0432\u0451\u0437\u0434\u044B: ${stars}/${total}`,
     modalVictoryBtn: "\u0418\u0413\u0420\u0410\u0422\u042C \u0421\u041D\u041E\u0412\u0410",
+    modalNextEpisodeBtn: "\u0418\u0413\u0420\u0410\u0422\u042C \u0414\u0410\u041B\u042C\u0428\u0415",
     modalToLevelsBtn: "\u041A \u0423\u0420\u041E\u0412\u041D\u042F\u041C",
     hintLevel1: "\u2190/\u2192 \u0438\u043B\u0438 A/D: \u0448\u0430\u0433   \u041F\u0440\u043E\u0431\u0435\u043B/W/\u2191: \u043F\u0440\u044B\u0436\u043E\u043A\nF / Shift / X: \u0432\u044B\u0434\u043E\u0445\u043D\u0443\u0442\u044C \u043F\u043B\u0430\u043C\u044F",
     hintBoss: "\u041F\u0435\u0440\u0435\u043F\u0440\u044B\u0433\u043D\u0438 \u043D\u0430 \u0430\u0440\u0435\u043D\u0443, \u0447\u0442\u043E\u0431\u044B \u043D\u0430\u0447\u0430\u0442\u044C \u0431\u043E\u0439!\n\u041F\u043B\u0430\u043C\u044F: F / Shift / X",
@@ -334,10 +435,19 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
   function getTranslations(lang) {
     return lang === "ru" ? RU : EN;
   }
-  function getLevelName(levelId, lang) {
-    const entry = LEVEL_NAMES[levelId];
-    if (!entry) return lang === "ru" ? `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${levelId}` : `Level ${levelId}`;
-    return entry[lang];
+  function getLevelName(levelId, lang, episodeNum = 1) {
+    const entry = LEVEL_SUBTITLES[levelId];
+    const code = `${episodeNum}-${levelId}`;
+    if (!entry) return lang === "ru" ? `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${code}` : `Level ${code}`;
+    return `${code} ${entry[lang]}`;
+  }
+  function getLevelIntroLines(levelId, lang, episodeNum = 1) {
+    const code = `${episodeNum}-${levelId}`;
+    const title = LEVEL_SUBTITLES[levelId]?.[lang] ?? "";
+    return {
+      line1: lang === "ru" ? `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${code}` : `Level ${code}`,
+      line2: title
+    };
   }
   function countStarMaskBits(mask) {
     let count = 0;
@@ -351,32 +461,49 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
 
   // src/platform.ts
   var SAVE_KEY = "puggy_leap_save_v1";
-  var HIGH_SCORE_KEY = "high_score";
   var MAX_LEVELS = 9;
   var memoryFallback = /* @__PURE__ */ new Map();
+  function isEpisodeCompleted(ep) {
+    if (!ep || !Array.isArray(ep.completedLevels)) return false;
+    for (let lvl = 1; lvl <= MAX_LEVELS; lvl++) {
+      if (!ep.completedLevels.includes(lvl)) return false;
+    }
+    return true;
+  }
+  function createDefaultEpisodeProgress(unlockedLevel = 1) {
+    return {
+      unlockedLevel,
+      completedLevels: [],
+      levelStars: {},
+      levelStarMasks: {}
+    };
+  }
+  function createDefaultEpisodes() {
+    const episodes = {};
+    for (let ep = 1; ep <= EPISODE_COUNT; ep++) {
+      episodes[String(ep)] = createDefaultEpisodeProgress(ep === 1 ? 1 : 0);
+    }
+    return episodes;
+  }
   var DEFAULT_SAVE = {
-    schemaVersion: 3,
-    highScore: 0,
+    schemaVersion: 6,
+    coins: 0,
     bestLevel: 1,
     unlockedLevel: 1,
     completedLevels: [],
     levelStars: {},
     levelStarMasks: {},
+    currentEpisode: 0,
+    episodes: createDefaultEpisodes(),
+    orbsUnlockedCheat: false,
     muted: false,
     language: "en"
   };
-  function sanitizeSaveData(raw, extraHigh = 0) {
+  function sanitizeEpisodeProgress(raw, isFirstEpisode, fallbackBestLevel) {
     const src = raw && typeof raw === "object" ? raw : {};
-    const highScore = Math.max(
-      Number.isFinite(src.highScore) ? src.highScore : 0,
-      Number.isFinite(extraHigh) ? extraHigh : 0
-    );
-    const rawUnlocked = Number.isFinite(src.unlockedLevel) ? src.unlockedLevel : Number.isFinite(src.bestLevel) ? src.bestLevel : 1;
-    const unlockedLevel = Math.max(1, Math.min(MAX_LEVELS, Math.floor(rawUnlocked)));
-    const bestLevel = Math.max(
-      unlockedLevel,
-      Number.isFinite(src.bestLevel) ? Math.min(MAX_LEVELS, Math.max(1, Math.floor(src.bestLevel))) : 1
-    );
+    const minUnlocked = isFirstEpisode ? 1 : 0;
+    const rawUnlocked = Number.isFinite(src.unlockedLevel) ? src.unlockedLevel : Number.isFinite(fallbackBestLevel) ? fallbackBestLevel : minUnlocked;
+    const unlockedLevel = Math.max(minUnlocked, Math.min(MAX_LEVELS, Math.floor(rawUnlocked)));
     const completedSet = /* @__PURE__ */ new Set();
     if (Array.isArray(src.completedLevels)) {
       for (const id of src.completedLevels) {
@@ -410,15 +537,65 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     for (const [key, mask] of Object.entries(levelStarMasks)) {
       levelStars[key] = countStarMaskBits(mask);
     }
-    const language = src.language === "ru" ? "ru" : "en";
     return {
-      schemaVersion: DEFAULT_SAVE.schemaVersion,
-      highScore,
-      bestLevel,
       unlockedLevel,
       completedLevels: Array.from(completedSet).sort((a, b) => a - b),
       levelStars,
-      levelStarMasks,
+      levelStarMasks
+    };
+  }
+  function sanitizeSaveData(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const coins = Number.isFinite(src.coins) ? Math.max(0, Math.floor(src.coins)) : 0;
+    const prevSchemaVersion = Number.isFinite(src.schemaVersion) ? Math.floor(src.schemaVersion) : 0;
+    const rawEpisodes = src.episodes && typeof src.episodes === "object" ? src.episodes : null;
+    const episodes = {};
+    for (let ep = 1; ep <= EPISODE_COUNT; ep++) {
+      const epKey = String(ep);
+      if (rawEpisodes && rawEpisodes[epKey]) {
+        episodes[epKey] = sanitizeEpisodeProgress(rawEpisodes[epKey], ep === 1);
+      } else if (ep === 1) {
+        episodes[epKey] = sanitizeEpisodeProgress(
+          {
+            unlockedLevel: src.unlockedLevel,
+            completedLevels: src.completedLevels,
+            levelStars: src.levelStars,
+            levelStarMasks: src.levelStarMasks
+          },
+          true,
+          src.bestLevel
+        );
+      } else {
+        episodes[epKey] = createDefaultEpisodeProgress(0);
+      }
+    }
+    for (let ep = 2; ep <= EPISODE_COUNT; ep++) {
+      const prevEp = episodes[String(ep - 1)];
+      const currEp = episodes[String(ep)];
+      if (isEpisodeCompleted(prevEp)) {
+        currEp.unlockedLevel = Math.max(currEp.unlockedLevel, 1);
+      } else if (prevSchemaVersion < 6 && currEp.completedLevels.length === 0 && currEp.unlockedLevel <= 1) {
+        currEp.unlockedLevel = 0;
+      }
+    }
+    const ep1 = episodes["1"];
+    const bestLevel = Math.max(
+      ep1.unlockedLevel,
+      Number.isFinite(src.bestLevel) ? Math.min(MAX_LEVELS, Math.max(1, Math.floor(src.bestLevel))) : 1
+    );
+    const currentEpisode = Number.isFinite(src.currentEpisode) ? Math.max(0, Math.min(EPISODE_COUNT - 1, Math.floor(src.currentEpisode))) : 0;
+    const language = src.language === "ru" ? "ru" : "en";
+    return {
+      schemaVersion: DEFAULT_SAVE.schemaVersion,
+      coins,
+      bestLevel,
+      unlockedLevel: ep1.unlockedLevel,
+      completedLevels: [...ep1.completedLevels],
+      levelStars: { ...ep1.levelStars },
+      levelStarMasks: { ...ep1.levelStarMasks },
+      currentEpisode,
+      episodes,
+      orbsUnlockedCheat: Boolean(src.orbsUnlockedCheat),
       muted: Boolean(src.muted),
       language
     };
@@ -453,28 +630,24 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     try {
       if (storage) {
         const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 500));
-        const [rawSave, rawHigh] = await Promise.race([
-          Promise.all([storage.get(SAVE_KEY), storage.get(HIGH_SCORE_KEY, 0)]),
-          timeout.then(() => [null, 0])
+        const rawSave = await Promise.race([
+          storage.get(SAVE_KEY),
+          timeout
         ]);
-        return sanitizeSaveData(rawSave, rawHigh ?? 0);
+        return sanitizeSaveData(rawSave);
       }
     } catch {
     }
     const localSave = safeLocalGet(SAVE_KEY, {});
-    const localHigh = safeLocalGet(HIGH_SCORE_KEY, 0);
-    return sanitizeSaveData(localSave, localHigh);
+    return sanitizeSaveData(localSave);
   }
   function persistSaveData(data) {
     const storage = window.pillowfort?.storage;
     if (storage) {
       void storage.set(SAVE_KEY, data).catch(() => {
       });
-      void storage.set(HIGH_SCORE_KEY, data.highScore).catch(() => {
-      });
     } else {
       safeLocalSet(SAVE_KEY, data);
-      safeLocalSet(HIGH_SCORE_KEY, data.highScore);
     }
   }
   function registerAutoSave(getSnapshot) {
@@ -487,8 +660,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       () => {
         const { save } = getSnapshot();
         return {
-          [SAVE_KEY]: save,
-          [HIGH_SCORE_KEY]: save.highScore
+          [SAVE_KEY]: save
         };
       },
       { intervalMs: 1e4 }
@@ -505,8 +677,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.loadingElements = [];
     }
     preload() {
-      const vw = this.scale.width;
-      const vh = this.scale.height;
+      const { width: vw, height: vh } = syncUiCamera(this);
       const barW = Math.min(320, vw - 60);
       const box = this.add.graphics();
       box.fillStyle(2308139, 0.9);
@@ -516,7 +687,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const fill = this.add.graphics();
       const initialLang = getInitialLanguage();
       const label = this.add.text(vw * 0.5, vh * 0.5 - 44, getTranslations(initialLang).loadingForest, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
         fontSize: "20px",
         color: "#23382b",
         padding: { x: 6, y: 4 }
@@ -531,17 +703,23 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           label.setText(getTranslations(save.language).loadingForest);
         }
       });
-      void document.fonts?.ready.then(() => {
-        if (label.active) {
-          label.updateText();
-        }
-      });
+      if (document.fonts) {
+        void Promise.all([
+          document.fonts.load("700 20px 'Balsamiq Sans'"),
+          document.fonts.load("700 24px 'Balsamiq Sans'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F"),
+          document.fonts.ready
+        ]).then(() => {
+          if (label.active) {
+            label.updateText();
+          }
+        });
+      }
       this.load.on("progress", (val) => {
         fill.clear();
         fill.fillStyle(16767326, 1);
         fill.fillRoundedRect(vw * 0.5 - barW * 0.5, vh * 0.5 - 12, Math.max(8, barW * val), 24, 6);
       });
-      this.load.image("title_bg", "assets/backgrounds/title_bg.jpg");
+      this.load.image("title_bg_nologo", "assets/backgrounds/title_bg_nologo.png");
       this.load.image("selector_bg", "assets/backgrounds/selector_bg.jpg");
       this.load.image("forest_sky", "assets/backgrounds/forest_sky.png");
       this.load.image("forest_mid", "assets/backgrounds/forest_mid.png");
@@ -550,6 +728,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.load.image("bg_forest_autumn", "assets/backgrounds/bg_forest_autumn.jpg");
       this.load.image("bg_forest_twilight", "assets/backgrounds/bg_forest_twilight.jpg");
       this.load.image("bg_forest_storm", "assets/backgrounds/bg_forest_storm.jpg");
+      this.load.image("title_logo", "assets/ui/title_logo.png");
       this.load.image("btn_menu_settings", "assets/ui/btn_menu_settings.png");
       this.load.image("btn_menu_shop", "assets/ui/btn_menu_shop.png");
       this.load.image("btn_menu_map", "assets/ui/btn_menu_map.png");
@@ -560,14 +739,34 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.load.image("lvl_button_03", "assets/ui/lvl_button_03.png");
       this.load.image("lvl_button_lock", "assets/ui/lvl_button_lock.png");
       this.load.image("selector_guardian", "assets/ui/selector_guardian.png");
+      this.load.image("selector_guardian_defeated", "assets/ui/selector_guardian_defeated.png");
+      this.load.image("selector_pedestal", "assets/ui/selector_pedestal.png");
+      this.load.image("selector_arrow_left", "assets/ui/selector_arrow_left.png");
+      this.load.image("selector_arrow_right", "assets/ui/selector_arrow_right.png");
+      this.load.image("selector_dot_active", "assets/ui/selector_dot_active.png");
+      this.load.image("selector_dot_inactive", "assets/ui/selector_dot_inactive.png");
+      this.load.image("hud_pill_outer", "assets/ui/hud_pill_outer.png");
+      this.load.image("hud_pill_slot", "assets/ui/hud_pill_slot.png");
+      this.load.image("hud_heart", "assets/ui/hud_heart.png");
+      this.load.image("hud_star", "assets/ui/hud_star.png");
+      this.load.image("hud_coin", "assets/ui/hud_coin.png");
+      this.load.image("hud_key_gold", "assets/ui/hud_key_gold.png");
+      this.load.image("hud_key_empty", "assets/ui/hud_key_empty.png");
+      this.load.image("hud_btn_sound_off", "assets/ui/hud_btn_sound_off.png");
+      this.load.image("hud_btn_sound_on", "assets/ui/hud_btn_sound_on.png");
+      this.load.image("hud_btn_back", "assets/ui/hud_btn_back.png");
+      this.load.image("touch_dpad_base", "assets/ui/touch_dpad_base.png");
+      this.load.image("touch_dpad_knob", "assets/ui/touch_dpad_knob.png");
+      this.load.image("touch_btn_fire", "assets/ui/touch_btn_fire.png");
+      this.load.image("touch_btn_jump", "assets/ui/touch_btn_jump.png");
       this.load.image("dragon_boy_idle", "assets/sprites/dragon_boy_idle.png");
       this.load.image("dragon_boy_happy", "assets/sprites/dragon_boy_happy.png");
       this.load.image("dragon_boy_key_raise", "assets/sprites/dragon_boy_key_raise.png");
       this.load.image("hedgehog", "assets/sprites/hedgehog.png");
       this.load.image("bat", "assets/sprites/bat.png");
       this.load.image("boss_bull", "assets/sprites/boss_bull.png");
-      this.load.image("checkpoint_pole", "assets/sprites/checkpoint_pole.png");
-      this.load.image("checkpoint_flag", "assets/sprites/checkpoint_flag.png");
+      this.load.image("checkpoint_pole_v3", "assets/sprites/checkpoint_pole_v3.png");
+      this.load.image("checkpoint_flag_v3", "assets/sprites/checkpoint_flag_v3.png");
       this.load.image("earth_block", "assets/sprites/earth_block.png");
       this.load.image("moving_platform", "assets/sprites/moving_platform.png");
       this.load.image("mushroom_pad", "assets/sprites/mushroom_pad.png");
@@ -641,54 +840,24 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.load.audio("sfx_boss_hit", "assets/audio/sfx_boss_hit.wav");
     }
     async create() {
-      for (const key of [
-        "dragon_boy_idle",
-        "dragon_boy_happy",
-        "dragon_boy_key_raise",
-        "dragon_boy_run_sheet",
-        "dragon_boy_jump_sheet",
-        "dragon_boy_flame_sheet",
-        "earth_block",
-        "moving_platform",
-        "bat",
-        "bat_fly_anim",
-        "boss_bull",
-        "boss_bull_charge_anim",
-        "boss_bull_angry_anim",
-        "boss_bull_jump_ram_anim",
-        "bg_forest_green",
-        "bg_forest_waterfall",
-        "bg_forest_autumn",
-        "bg_forest_twilight",
-        "bg_forest_storm",
-        "title_bg",
-        "selector_bg",
-        "btn_menu_settings",
-        "btn_menu_shop",
-        "btn_menu_map",
-        "btn_menu_play",
-        "btn_exit2",
-        "lvl_button_01",
-        "lvl_button_02",
-        "lvl_button_03",
-        "lvl_button_lock",
-        "selector_guardian"
-      ]) {
-        if (this.textures.exists(key)) {
-          this.textures.get(key).setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
-        }
+      for (const key of this.textures.getTextureKeys()) {
+        if (key === "__DEFAULT" || key === "__MISSING" || key === "__WHITE") continue;
+        this.textures.get(key).setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
       }
       this.createParticleTextures();
       this.createAnimations();
       try {
-        await Promise.race([
-          Promise.all([
-            document.fonts.load("16px 'Tovari Sans'"),
-            document.fonts.load("24px 'Tovari Sans'"),
-            document.fonts.ready
-          ]),
-          new Promise((resolve) => setTimeout(resolve, 600))
-        ]);
+        if (document.fonts) {
+          await Promise.race([
+            Promise.all([
+              document.fonts.load("700 16px 'Balsamiq Sans'"),
+              document.fonts.load("700 24px 'Balsamiq Sans'"),
+              document.fonts.load("700 32px 'Balsamiq Sans'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0418\u0433\u0440\u0430\u0442\u044C"),
+              document.fonts.ready
+            ]),
+            new Promise((resolve) => setTimeout(resolve, 1e3))
+          ]);
+        }
       } catch {
       }
       const save = await (this.savePromise ?? Promise.race([
@@ -706,59 +875,96 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         this.scene.launch("HudScene");
       }
     }
+    enableHighQualitySmoothing(ctx) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+    }
     createParticleTextures() {
       if (!this.textures.exists("sparkle_px")) {
-        const tex = this.textures.createCanvas("sparkle_px", 16, 16);
+        const tex = this.textures.createCanvas("sparkle_px", 32, 32);
         if (tex) {
           const ctx = tex.getContext();
-          ctx.clearRect(0, 0, 16, 16);
-          ctx.fillStyle = "#fff9c4";
-          ctx.fillRect(6, 1, 4, 14);
-          ctx.fillRect(1, 6, 14, 4);
-          ctx.fillStyle = "#ffd54f";
-          ctx.fillRect(4, 4, 8, 8);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(6, 6, 4, 4);
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 32, 32);
+          const glow = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+          glow.addColorStop(0, "rgba(255, 255, 255, 1)");
+          glow.addColorStop(0.35, "rgba(255, 245, 180, 0.92)");
+          glow.addColorStop(0.7, "rgba(255, 213, 79, 0.35)");
+          glow.addColorStop(1, "rgba(255, 213, 79, 0)");
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, 32, 32);
+          ctx.fillStyle = "#fffdf0";
+          ctx.beginPath();
+          ctx.moveTo(16, 2);
+          ctx.quadraticCurveTo(18, 14, 30, 16);
+          ctx.quadraticCurveTo(18, 18, 16, 30);
+          ctx.quadraticCurveTo(14, 18, 2, 16);
+          ctx.quadraticCurveTo(14, 14, 16, 2);
+          ctx.closePath();
+          ctx.fill();
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
       if (!this.textures.exists("dust_px")) {
-        const tex = this.textures.createCanvas("dust_px", 12, 12);
+        const tex = this.textures.createCanvas("dust_px", 16, 16);
         if (tex) {
           const ctx = tex.getContext();
-          ctx.clearRect(0, 0, 12, 12);
-          ctx.fillStyle = "#f5f0dc";
-          ctx.fillRect(2, 2, 8, 8);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(4, 4, 4, 4);
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 16, 16);
+          const puff = ctx.createRadialGradient(8, 8, 1, 8, 8, 7.5);
+          puff.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+          puff.addColorStop(0.55, "rgba(245, 240, 220, 0.85)");
+          puff.addColorStop(1, "rgba(245, 240, 220, 0)");
+          ctx.fillStyle = puff;
+          ctx.beginPath();
+          ctx.arc(8, 8, 7.5, 0, Math.PI * 2);
+          ctx.fill();
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
       if (!this.textures.exists("warn_px")) {
-        const tex = this.textures.createCanvas("warn_px", 32, 32);
+        const tex = this.textures.createCanvas("warn_px", 128, 128);
         if (tex) {
           const ctx = tex.getContext();
-          ctx.clearRect(0, 0, 32, 32);
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 128, 128);
           ctx.fillStyle = "#5d241b";
-          ctx.fillRect(10, 2, 12, 28);
-          ctx.fillRect(6, 6, 20, 20);
-          ctx.fillRect(2, 10, 28, 12);
-          ctx.fillStyle = "#ff7058";
-          ctx.fillRect(11, 4, 10, 24);
-          ctx.fillRect(4, 11, 24, 10);
-          ctx.fillRect(7, 7, 18, 18);
+          ctx.beginPath();
+          ctx.arc(64, 64, 56, 0, Math.PI * 2);
+          ctx.fill();
+          const badgeGrad = ctx.createLinearGradient(0, 14, 0, 114);
+          badgeGrad.addColorStop(0, "#ff8a73");
+          badgeGrad.addColorStop(1, "#e84d35");
+          ctx.fillStyle = badgeGrad;
+          ctx.beginPath();
+          ctx.arc(64, 64, 48, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = "#fff8dc";
-          ctx.fillRect(14, 7, 4, 11);
-          ctx.fillRect(14, 21, 4, 4);
+          ctx.beginPath();
+          ctx.roundRect(56, 28, 16, 44, 8);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(64, 92, 9, 0, Math.PI * 2);
+          ctx.fill();
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
       if (!this.textures.exists("flame_proj")) {
-        const tex = this.textures.createCanvas("flame_proj", 40, 24);
+        const tex = this.textures.createCanvas("flame_proj", 160, 96);
         if (tex) {
           const ctx = tex.getContext();
-          ctx.clearRect(0, 0, 40, 24);
-          ctx.fillStyle = "#ff3d1f";
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 160, 96);
+          ctx.save();
+          ctx.scale(4, 4);
+          const outerGrad = ctx.createLinearGradient(0, 12, 39, 12);
+          outerGrad.addColorStop(0, "#d9230f");
+          outerGrad.addColorStop(0.55, "#ff4d1a");
+          outerGrad.addColorStop(1, "#ff8824");
+          ctx.fillStyle = outerGrad;
           ctx.beginPath();
           ctx.moveTo(39, 12);
           ctx.quadraticCurveTo(28, 1, 14, 3);
@@ -771,7 +977,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           ctx.quadraticCurveTo(28, 23, 39, 12);
           ctx.closePath();
           ctx.fill();
-          ctx.fillStyle = "#ff9224";
+          ctx.fillStyle = "#ffa62e";
           ctx.beginPath();
           ctx.moveTo(36, 12);
           ctx.quadraticCurveTo(27, 4, 16, 6);
@@ -790,63 +996,501 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           ctx.beginPath();
           ctx.ellipse(29, 12, 3.5, 2.2, 0, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("flame_stream_sheet")) {
+        const tex = this.textures.createCanvas("flame_stream_sheet", 1024, 256);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 1024, 256);
+          const fw = 256;
+          const fh = 128;
+          for (let i = 0; i < 8; i++) {
+            const col = i % 4;
+            const row = Math.floor(i / 4);
+            const ox = col * fw;
+            const oy = row * fh;
+            const phase = i / 8 * Math.PI * 2;
+            ctx.save();
+            ctx.translate(ox, oy);
+            ctx.beginPath();
+            ctx.rect(0, 0, fw, fh);
+            ctx.clip();
+            const cy = fh * 0.5;
+            const noseX = 228 + Math.sin(phase) * 3.5;
+            const w1 = Math.sin(phase) * 9;
+            const w2 = Math.sin(phase + 1.9) * 10;
+            const w3 = Math.cos(phase + 0.7) * 8;
+            const w4 = Math.sin(phase + 3.4) * 7;
+            const haloGrad = ctx.createRadialGradient(184, cy, 12, 166, cy, 88);
+            haloGrad.addColorStop(0, "rgba(255, 130, 32, 0.42)");
+            haloGrad.addColorStop(0.55, "rgba(232, 54, 16, 0.22)");
+            haloGrad.addColorStop(1, "rgba(196, 26, 8, 0)");
+            ctx.fillStyle = haloGrad;
+            ctx.beginPath();
+            ctx.ellipse(166, cy, 88, 52, 0, 0, Math.PI * 2);
+            ctx.fill();
+            const outerGrad = ctx.createLinearGradient(16, cy, noseX, cy);
+            outerGrad.addColorStop(0, "rgba(186, 22, 10, 0.08)");
+            outerGrad.addColorStop(0.18, "rgba(214, 34, 12, 0.82)");
+            outerGrad.addColorStop(0.55, "#f24312");
+            outerGrad.addColorStop(0.84, "#ff6e1a");
+            outerGrad.addColorStop(1, "#ff9d2e");
+            ctx.fillStyle = outerGrad;
+            ctx.beginPath();
+            ctx.moveTo(noseX, cy);
+            ctx.bezierCurveTo(noseX - 6, cy - 30, 186, cy - 42 + w1 * 0.4, 146, cy - 36 + w2 * 0.55);
+            ctx.quadraticCurveTo(126, cy - 48 + w1 * 0.8, 104, cy - 33 + w3 * 0.6);
+            ctx.quadraticCurveTo(86, cy - 42 + w2 * 0.85, 62, cy - 22 + w4 * 0.7);
+            ctx.quadraticCurveTo(42, cy - 26 + w1 * 0.75, 18 + Math.sin(phase) * 6, cy - 6 + w3 * 0.65);
+            ctx.quadraticCurveTo(44, cy - 2 + w2 * 0.4, 12 + Math.cos(phase + 1.2) * 7, cy + w1 * 0.55);
+            ctx.quadraticCurveTo(44, cy + 5 + w3 * 0.4, 22 + Math.cos(phase) * 6, cy + 12 + w4 * 0.6);
+            ctx.quadraticCurveTo(50, cy + 29 - w2 * 0.75, 74, cy + 23 - w1 * 0.7);
+            ctx.quadraticCurveTo(96, cy + 42 - w3 * 0.85, 122, cy + 33 - w4 * 0.6);
+            ctx.quadraticCurveTo(148, cy + 47 - w2 * 0.65, 168, cy + 37 - w1 * 0.45);
+            ctx.bezierCurveTo(194, cy + 38, noseX - 6, cy + 30, noseX, cy);
+            ctx.closePath();
+            ctx.fill();
+            const peelTopX = 96 - i * 11 % 58;
+            const peelTopY = cy - 36 - Math.sin(phase + 0.6) * 7;
+            ctx.fillStyle = "rgba(255, 92, 22, 0.84)";
+            ctx.beginPath();
+            ctx.ellipse(peelTopX, peelTopY, 13, 5.5, -0.32, 0, Math.PI * 2);
+            ctx.fill();
+            const peelBotX = 112 - (i + 4) * 11 % 58;
+            const peelBotY = cy + 35 + Math.cos(phase + 0.4) * 7;
+            ctx.fillStyle = "rgba(255, 84, 20, 0.82)";
+            ctx.beginPath();
+            ctx.ellipse(peelBotX, peelBotY, 12, 5, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            const midGrad = ctx.createLinearGradient(56, cy, noseX - 8, cy);
+            midGrad.addColorStop(0, "rgba(255, 96, 18, 0.25)");
+            midGrad.addColorStop(0.28, "#ff7d1c");
+            midGrad.addColorStop(0.68, "#ffb32b");
+            midGrad.addColorStop(1, "#ffe066");
+            ctx.fillStyle = midGrad;
+            ctx.beginPath();
+            ctx.moveTo(noseX - 6, cy);
+            ctx.bezierCurveTo(noseX - 10, cy - 22, 182, cy - 30 - w2 * 0.3, 146, cy - 23 + w3 * 0.45);
+            ctx.quadraticCurveTo(118, cy - 32 + w4 * 0.6, 92, cy - 16 + w1 * 0.55);
+            ctx.quadraticCurveTo(68, cy - 14 + w2 * 0.5, 48 + Math.cos(phase) * 6, cy + w3 * 0.45);
+            ctx.quadraticCurveTo(72, cy + 15 - w1 * 0.5, 98, cy + 17 - w4 * 0.55);
+            ctx.quadraticCurveTo(124, cy + 31 - w2 * 0.55, 152, cy + 23 - w3 * 0.4);
+            ctx.bezierCurveTo(186, cy + 28, noseX - 10, cy + 22, noseX - 6, cy);
+            ctx.closePath();
+            ctx.fill();
+            const innerGrad = ctx.createLinearGradient(108, cy, noseX - 14, cy);
+            innerGrad.addColorStop(0, "rgba(255, 210, 74, 0.25)");
+            innerGrad.addColorStop(0.35, "#ffe066");
+            innerGrad.addColorStop(0.75, "#fff5b0");
+            innerGrad.addColorStop(1, "#fffef0");
+            ctx.fillStyle = innerGrad;
+            ctx.beginPath();
+            ctx.moveTo(noseX - 13, cy);
+            ctx.bezierCurveTo(noseX - 16, cy - 15, 182, cy - 19 + w1 * 0.2, 154, cy - 12 - w2 * 0.3);
+            ctx.quadraticCurveTo(126, cy - 14 + w3 * 0.35, 102 + Math.sin(phase) * 5, cy + w4 * 0.3);
+            ctx.quadraticCurveTo(128, cy + 14 - w1 * 0.35, 156, cy + 12 + w2 * 0.3);
+            ctx.bezierCurveTo(184, cy + 18, noseX - 16, cy + 15, noseX - 13, cy);
+            ctx.closePath();
+            ctx.fill();
+            const coreR = 24 + Math.sin(phase * 2) * 2.5;
+            const coreGrad = ctx.createRadialGradient(192, cy, 2, 188, cy, coreR);
+            coreGrad.addColorStop(0, "rgba(255, 255, 255, 1)");
+            coreGrad.addColorStop(0.42, "rgba(255, 252, 214, 0.95)");
+            coreGrad.addColorStop(0.78, "rgba(255, 224, 110, 0.45)");
+            coreGrad.addColorStop(1, "rgba(255, 190, 60, 0)");
+            ctx.fillStyle = coreGrad;
+            ctx.beginPath();
+            ctx.ellipse(190, cy, coreR * 1.18, coreR * 0.72, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            tex.add(i, 0, ox, oy, fw, fh);
+          }
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("flame_aura_glow")) {
+        const tex = this.textures.createCanvas("flame_aura_glow", 128, 128);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 128, 128);
+          const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+          grad.addColorStop(0, "rgba(255, 228, 140, 0.85)");
+          grad.addColorStop(0.32, "rgba(255, 126, 32, 0.56)");
+          grad.addColorStop(0.68, "rgba(232, 46, 14, 0.22)");
+          grad.addColorStop(1, "rgba(200, 24, 8, 0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 128, 128);
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("flame_core_tex")) {
+        const tex = this.textures.createCanvas("flame_core_tex", 64, 64);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 64, 64);
+          const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+          grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+          grad.addColorStop(0.32, "rgba(255, 252, 206, 0.94)");
+          grad.addColorStop(0.64, "rgba(255, 188, 66, 0.42)");
+          grad.addColorStop(1, "rgba(255, 110, 20, 0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 64, 64);
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("flame_wisp_tex")) {
+        const tex = this.textures.createCanvas("flame_wisp_tex", 64, 64);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 64, 64);
+          const grad = ctx.createLinearGradient(4, 32, 60, 32);
+          grad.addColorStop(0, "rgba(255, 255, 255, 0)");
+          grad.addColorStop(0.32, "rgba(255, 255, 255, 0.72)");
+          grad.addColorStop(0.72, "rgba(255, 255, 255, 0.96)");
+          grad.addColorStop(1, "rgba(255, 255, 255, 0.98)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(60, 32);
+          ctx.bezierCurveTo(58, 16, 40, 12, 24, 18);
+          ctx.quadraticCurveTo(12, 22, 4, 32);
+          ctx.quadraticCurveTo(12, 42, 24, 46);
+          ctx.bezierCurveTo(40, 52, 58, 48, 60, 32);
+          ctx.closePath();
+          ctx.fill();
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("flame_ring_tex")) {
+        const tex = this.textures.createCanvas("flame_ring_tex", 128, 128);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 128, 128);
+          const outerRing = ctx.createRadialGradient(64, 64, 28, 64, 64, 60);
+          outerRing.addColorStop(0, "rgba(255, 160, 48, 0)");
+          outerRing.addColorStop(0.45, "rgba(255, 128, 28, 0.55)");
+          outerRing.addColorStop(0.68, "rgba(255, 232, 130, 0.92)");
+          outerRing.addColorStop(0.84, "rgba(255, 112, 24, 0.45)");
+          outerRing.addColorStop(1, "rgba(255, 72, 16, 0)");
+          ctx.fillStyle = outerRing;
+          ctx.beginPath();
+          ctx.arc(64, 64, 60, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 252, 224, 0.92)";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(64, 64, 46, 0, Math.PI * 2);
+          ctx.stroke();
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("flame_spark_tex")) {
+        const tex = this.textures.createCanvas("flame_spark_tex", 32, 16);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 32, 16);
+          const grad = ctx.createLinearGradient(2, 8, 30, 8);
+          grad.addColorStop(0, "rgba(255, 110, 24, 0)");
+          grad.addColorStop(0.45, "rgba(255, 198, 72, 0.9)");
+          grad.addColorStop(0.82, "rgba(255, 255, 236, 1)");
+          grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(30, 8);
+          ctx.quadraticCurveTo(22, 3, 2, 8);
+          ctx.quadraticCurveTo(22, 13, 30, 8);
+          ctx.closePath();
+          ctx.fill();
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("flame_smoke_tex")) {
+        const tex = this.textures.createCanvas("flame_smoke_tex", 64, 64);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 64, 64);
+          const lobes = [
+            [32, 32, 22, 0.52],
+            [23, 30, 15, 0.4],
+            [40, 34, 15, 0.38],
+            [32, 23, 14, 0.35]
+          ];
+          for (const [lx, ly, lr, la] of lobes) {
+            const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, lr);
+            g.addColorStop(0, `rgba(255, 246, 236, ${la})`);
+            g.addColorStop(0.6, `rgba(232, 218, 206, ${la * 0.45})`);
+            g.addColorStop(1, "rgba(210, 196, 188, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
       if (!this.textures.exists("ember_px")) {
-        const tex = this.textures.createCanvas("ember_px", 12, 12);
+        const tex = this.textures.createCanvas("ember_px", 16, 16);
         if (tex) {
           const ctx = tex.getContext();
-          ctx.clearRect(0, 0, 12, 12);
-          ctx.fillStyle = "#ff8c24";
-          ctx.fillRect(2, 2, 8, 8);
-          ctx.fillStyle = "#fff5a8";
-          ctx.fillRect(4, 4, 4, 4);
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 16, 16);
+          const ember = ctx.createRadialGradient(8, 8, 1, 8, 8, 7.5);
+          ember.addColorStop(0, "rgba(255, 250, 196, 1)");
+          ember.addColorStop(0.45, "rgba(255, 148, 36, 0.92)");
+          ember.addColorStop(1, "rgba(255, 84, 20, 0)");
+          ctx.fillStyle = ember;
+          ctx.beginPath();
+          ctx.arc(8, 8, 7.5, 0, Math.PI * 2);
+          ctx.fill();
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
-      const drawPixelHeart = (key, fill, hi, outline) => {
+      const drawRefHeart = (key, size, topColor, midColor, bottomColor, hiColor, rimColor, outlineColor) => {
         if (this.textures.exists(key)) return;
-        const tex = this.textures.createCanvas(key, 16, 16);
+        const tex = this.textures.createCanvas(key, size, size);
         if (!tex) return;
         const ctx = tex.getContext();
-        ctx.clearRect(0, 0, 16, 16);
-        const rows = [
-          "................",
-          "..oooo....oooo..",
-          ".oFFFFo..oFFFFo.",
-          "oFFhhFFooFFFFFFo",
-          "oFFhFFFFFFFFFFFo",
-          "oFFFFFFFFFFFFFFo",
-          "oFFFFFFFFFFFFFFo",
-          ".oFFFFFFFFFFFFo.",
-          "..oFFFFFFFFFFo..",
-          "...oFFFFFFFFo...",
-          "....oFFFFFFo....",
-          ".....oFFFFo.....",
-          "......oFFo......",
-          ".......oo.......",
-          "................",
-          "................"
-        ];
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const ch = rows[y][x];
-            if (ch === ".") continue;
-            ctx.fillStyle = ch === "o" ? outline : ch === "h" ? hi : fill;
-            ctx.fillRect(x, y, 1, 1);
-          }
-        }
+        this.enableHighQualitySmoothing(ctx);
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        const s = size / 256;
+        ctx.scale(s, s);
+        const heartPath = () => {
+          ctx.beginPath();
+          ctx.moveTo(128, 224);
+          ctx.bezierCurveTo(56, 174, 24, 128, 24, 84);
+          ctx.bezierCurveTo(24, 44, 54, 24, 86, 24);
+          ctx.bezierCurveTo(106, 24, 120, 36, 128, 52);
+          ctx.bezierCurveTo(136, 36, 150, 24, 170, 24);
+          ctx.bezierCurveTo(202, 24, 232, 44, 232, 84);
+          ctx.bezierCurveTo(232, 128, 200, 174, 128, 224);
+          ctx.closePath();
+        };
+        heartPath();
+        ctx.lineWidth = 30;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.strokeStyle = outlineColor;
+        ctx.stroke();
+        heartPath();
+        const grad = ctx.createLinearGradient(0, 24, 0, 224);
+        grad.addColorStop(0, topColor);
+        grad.addColorStop(0.55, midColor);
+        grad.addColorStop(1, bottomColor);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.save();
+        heartPath();
+        ctx.clip();
+        ctx.fillStyle = hiColor;
+        ctx.beginPath();
+        ctx.ellipse(78, 72, 28, 17, -0.58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rimColor;
+        ctx.beginPath();
+        ctx.ellipse(174, 68, 20, 11, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = rimColor;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(136, 208);
+        ctx.bezierCurveTo(190, 168, 218, 126, 218, 86);
+        ctx.stroke();
+        ctx.restore();
+        ctx.restore();
         tex.refresh();
+        tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
       };
-      drawPixelHeart("heart_full", "#ff4f70", "#ffd1dc", "#3a141d");
-      drawPixelHeart("heart_empty", "#3d2d2b", "#523e3b", "#221513");
+      drawRefHeart(
+        "heart_full",
+        64,
+        "#ff6e82",
+        "#ff4c68",
+        "#e3284b",
+        "rgba(255, 222, 230, 0.82)",
+        "rgba(255, 175, 190, 0.36)",
+        "#5c1322"
+      );
+      drawRefHeart(
+        "hud_heart",
+        256,
+        "#ff6e82",
+        "#ff4c68",
+        "#e3284b",
+        "rgba(255, 222, 230, 0.82)",
+        "rgba(255, 175, 190, 0.36)",
+        "#5c1322"
+      );
+      drawRefHeart(
+        "heart_empty",
+        64,
+        "#523e3b",
+        "#42312e",
+        "#322422",
+        "rgba(255, 255, 255, 0.16)",
+        "rgba(255, 255, 255, 0.08)",
+        "#221513"
+      );
+      const drawRefCoin = (key, size) => {
+        if (this.textures.exists(key)) return;
+        const tex = this.textures.createCanvas(key, size, size);
+        if (!tex) return;
+        const ctx = tex.getContext();
+        this.enableHighQualitySmoothing(ctx);
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        const s = size / 256;
+        ctx.scale(s, s);
+        ctx.beginPath();
+        ctx.arc(128, 128, 102, 0, Math.PI * 2);
+        ctx.lineWidth = 30;
+        ctx.strokeStyle = "#5e3d0a";
+        ctx.stroke();
+        const outerGrad = ctx.createLinearGradient(44, 34, 212, 222);
+        outerGrad.addColorStop(0, "#fff7ad");
+        outerGrad.addColorStop(0.45, "#ffe052");
+        outerGrad.addColorStop(1, "#e6a117");
+        ctx.fillStyle = outerGrad;
+        ctx.beginPath();
+        ctx.arc(128, 128, 102, 0, Math.PI * 2);
+        ctx.fill();
+        const innerGrad = ctx.createLinearGradient(64, 56, 192, 200);
+        innerGrad.addColorStop(0, "#ffe34f");
+        innerGrad.addColorStop(0.55, "#ffd026");
+        innerGrad.addColorStop(1, "#f2b114");
+        ctx.fillStyle = innerGrad;
+        ctx.beginPath();
+        ctx.arc(128, 128, 72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = "#c98612";
+        ctx.beginPath();
+        ctx.arc(128, 128, 72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255, 254, 225, 0.72)";
+        ctx.lineWidth = 9;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(128, 128, 88, Math.PI * 1.06, Math.PI * 1.48, false);
+        ctx.stroke();
+        ctx.restore();
+        tex.refresh();
+        tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+      };
+      drawRefCoin("coin_gold", 64);
+      drawRefCoin("hud_coin", 256);
+      const drawRefKey = (key, size, topColor, midColor, bottomColor, hiColor, outlineColor) => {
+        if (this.textures.exists(key)) return;
+        const tex = this.textures.createCanvas(key, size, size);
+        if (!tex) return;
+        const ctx = tex.getContext();
+        this.enableHighQualitySmoothing(ctx);
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        const s = size / 256;
+        ctx.scale(s, s);
+        ctx.translate(128, 128);
+        ctx.rotate(-Math.PI / 4);
+        const bowX = 46;
+        const bowR = 58;
+        const holeR = 22;
+        const drawBodyShapes = (mode) => {
+          ctx.beginPath();
+          ctx.roundRect(-98, -17, 122, 34, 11);
+          if (mode === "stroke") ctx.stroke();
+          else ctx.fill();
+          ctx.beginPath();
+          ctx.roundRect(-90, 6, 25, 40, 7);
+          if (mode === "stroke") ctx.stroke();
+          else ctx.fill();
+          ctx.beginPath();
+          ctx.roundRect(-53, 6, 22, 35, 7);
+          if (mode === "stroke") ctx.stroke();
+          else ctx.fill();
+          ctx.beginPath();
+          ctx.arc(bowX, 0, bowR, 0, Math.PI * 2);
+          if (mode === "stroke") ctx.stroke();
+          else ctx.fill();
+        };
+        ctx.lineWidth = 30;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.strokeStyle = outlineColor;
+        drawBodyShapes("stroke");
+        const fillGrad = ctx.createLinearGradient(-96, -54, 102, 54);
+        fillGrad.addColorStop(0, topColor);
+        fillGrad.addColorStop(0.5, midColor);
+        fillGrad.addColorStop(1, bottomColor);
+        ctx.fillStyle = fillGrad;
+        drawBodyShapes("fill");
+        ctx.strokeStyle = hiColor;
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-84, -7);
+        ctx.lineTo(-4, -7);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(bowX, 0, bowR - 11, Math.PI * 1.08, Math.PI * 1.72, false);
+        ctx.stroke();
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.fillStyle = "#000000";
+        ctx.beginPath();
+        ctx.arc(bowX, 0, holeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.lineWidth = 13;
+        ctx.strokeStyle = outlineColor;
+        ctx.beginPath();
+        ctx.arc(bowX, 0, holeR + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        tex.refresh();
+        tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+      };
+      drawRefKey(
+        "hud_key_empty",
+        256,
+        "#d5dfe4",
+        "#a6b1b7",
+        "#808b91",
+        "rgba(255, 255, 255, 0.55)",
+        "#1e282a"
+      );
+      drawRefKey(
+        "hud_key_gold",
+        256,
+        "#fff7a6",
+        "#ffd83d",
+        "#e39b12",
+        "rgba(255, 255, 232, 0.72)",
+        "#5e3d0a"
+      );
       const doorLeafSrc = this.textures.exists("door_leaf") ? this.textures.get("door_leaf").getSourceImage() : null;
       if (doorLeafSrc) {
         if (!this.textures.exists("door_leaf_left")) {
           const tex = this.textures.createCanvas("door_leaf_left", 256, 256);
           if (tex) {
             const ctx = tex.getContext();
+            this.enableHighQualitySmoothing(ctx);
             ctx.clearRect(0, 0, 256, 256);
             ctx.drawImage(doorLeafSrc, 0, 0, 128, 256, 0, 0, 128, 256);
             ctx.globalCompositeOperation = "source-atop";
@@ -854,12 +1498,14 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
             ctx.fillRect(126, 0, 2, 256);
             ctx.globalCompositeOperation = "source-over";
             tex.refresh();
+            tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
           }
         }
         if (!this.textures.exists("door_leaf_right")) {
           const tex = this.textures.createCanvas("door_leaf_right", 256, 256);
           if (tex) {
             const ctx = tex.getContext();
+            this.enableHighQualitySmoothing(ctx);
             ctx.clearRect(0, 0, 256, 256);
             ctx.drawImage(doorLeafSrc, 128, 0, 128, 256, 128, 0, 128, 256);
             ctx.globalCompositeOperation = "source-atop";
@@ -867,6 +1513,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
             ctx.fillRect(128, 0, 2, 256);
             ctx.globalCompositeOperation = "source-over";
             tex.refresh();
+            tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
           }
         }
       }
@@ -875,6 +1522,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         const tex = this.textures.createCanvas("door_portal_glow", 256, 256);
         if (tex) {
           const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
           ctx.clearRect(0, 0, 256, 256);
           ctx.drawImage(doorGlowSrc, 0, 0);
           ctx.globalCompositeOperation = "source-atop";
@@ -910,12 +1558,14 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           ctx.fillRect(0, 0, 256, 256);
           ctx.globalCompositeOperation = "source-over";
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
       if (!this.textures.exists("door_threshold_aura")) {
         const tex = this.textures.createCanvas("door_threshold_aura", 256, 256);
         if (tex) {
           const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
           ctx.clearRect(0, 0, 256, 256);
           const aura = ctx.createRadialGradient(128, 152, 12, 128, 152, 118);
           aura.addColorStop(0, "rgba(255, 244, 178, 0.62)");
@@ -924,67 +1574,266 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           ctx.fillStyle = aura;
           ctx.fillRect(0, 0, 256, 256);
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
       if (!this.textures.exists("unlock_ring_px")) {
-        const tex = this.textures.createCanvas("unlock_ring_px", 64, 64);
+        const tex = this.textures.createCanvas("unlock_ring_px", 128, 128);
         if (tex) {
           const ctx = tex.getContext();
-          ctx.clearRect(0, 0, 64, 64);
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 128, 128);
           ctx.strokeStyle = "rgba(255, 215, 64, 0.85)";
-          ctx.lineWidth = 5;
+          ctx.lineWidth = 10;
           ctx.beginPath();
-          ctx.arc(32, 32, 24, 0, Math.PI * 2);
+          ctx.arc(64, 64, 48, 0, Math.PI * 2);
           ctx.stroke();
           ctx.strokeStyle = "#fffce0";
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 4;
           ctx.beginPath();
-          ctx.arc(32, 32, 24, 0, Math.PI * 2);
+          ctx.arc(64, 64, 48, 0, Math.PI * 2);
           ctx.stroke();
           tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
         }
       }
-      const drawUiStar = (key, fillTop, fillBottom, strokeCol, glossAlpha) => {
+      if (!this.textures.exists("checkpoint_glow")) {
+        const tex = this.textures.createCanvas("checkpoint_glow", 128, 128);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 128, 128);
+          const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+          grad.addColorStop(0, "rgba(255, 252, 220, 0.95)");
+          grad.addColorStop(0.28, "rgba(255, 224, 112, 0.62)");
+          grad.addColorStop(0.62, "rgba(255, 186, 66, 0.22)");
+          grad.addColorStop(1, "rgba(255, 168, 48, 0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 128, 128);
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("confetti_px")) {
+        const tex = this.textures.createCanvas("confetti_px", 16, 16);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 16, 16);
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.roundRect(2, 4, 12, 8, 2.5);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+          ctx.fillRect(3, 5, 10, 2);
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      const drawUiStar = (key, fillTop, fillMid, fillBottom, strokeCol, glossAlpha) => {
         if (this.textures.exists(key)) return;
-        const size = 48;
+        const size = 256;
         const tex = this.textures.createCanvas(key, size, size);
         if (!tex) return;
         const ctx = tex.getContext();
+        this.enableHighQualitySmoothing(ctx);
         ctx.clearRect(0, 0, size, size);
         const cx = size * 0.5;
-        const cy = size * 0.52;
-        const outerR = 19;
-        const innerR = 8.8;
-        ctx.beginPath();
+        const cy = size * 0.53;
+        const outerR = 104;
+        const innerR = 52;
+        const pts = [];
         for (let i = 0; i < 10; i++) {
           const r = i % 2 === 0 ? outerR : innerR;
           const angle = -Math.PI / 2 + i * Math.PI / 5;
-          const x = cx + Math.cos(angle) * r;
-          const y = cy + Math.sin(angle) * r;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          pts.push({
+            x: cx + Math.cos(angle) * r,
+            y: cy + Math.sin(angle) * r
+          });
         }
-        ctx.closePath();
-        const grad = ctx.createLinearGradient(0, cy - outerR, 0, cy + outerR);
-        grad.addColorStop(0, fillTop);
-        grad.addColorStop(1, fillBottom);
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.lineWidth = 3.2;
+        const traceRoundedStar = () => {
+          ctx.beginPath();
+          const n = pts.length;
+          for (let i = 0; i < n; i++) {
+            const prev = pts[(i - 1 + n) % n];
+            const curr = pts[i];
+            const next = pts[(i + 1) % n];
+            const t = i % 2 === 0 ? 0.24 : 0.16;
+            const p1x = curr.x + (prev.x - curr.x) * t;
+            const p1y = curr.y + (prev.y - curr.y) * t;
+            const p2x = curr.x + (next.x - curr.x) * t;
+            const p2y = curr.y + (next.y - curr.y) * t;
+            if (i === 0) ctx.moveTo(p1x, p1y);
+            else ctx.lineTo(p1x, p1y);
+            ctx.quadraticCurveTo(curr.x, curr.y, p2x, p2y);
+          }
+          ctx.closePath();
+        };
+        traceRoundedStar();
+        ctx.lineWidth = 30;
         ctx.lineJoin = "round";
         ctx.strokeStyle = strokeCol;
         ctx.stroke();
+        traceRoundedStar();
+        const grad = ctx.createLinearGradient(0, cy - outerR, 0, cy + outerR);
+        grad.addColorStop(0, fillTop);
+        grad.addColorStop(0.5, fillMid);
+        grad.addColorStop(1, fillBottom);
+        ctx.fillStyle = grad;
+        ctx.fill();
         if (glossAlpha > 0) {
-          ctx.fillStyle = `rgba(255,255,255,${glossAlpha})`;
-          ctx.beginPath();
-          ctx.ellipse(cx - 3, cy - 6, 4.5, 2.5, -0.4, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.save();
+          traceRoundedStar();
+          ctx.clip();
+          const hiGrad = ctx.createRadialGradient(cx - 18, cy - 36, 8, cx - 10, cy - 22, 84);
+          hiGrad.addColorStop(0, `rgba(255, 255, 232, ${glossAlpha})`);
+          hiGrad.addColorStop(0.65, `rgba(255, 252, 200, ${glossAlpha * 0.35})`);
+          hiGrad.addColorStop(1, "rgba(255, 252, 200, 0)");
+          ctx.fillStyle = hiGrad;
+          ctx.fillRect(0, 0, size, size);
+          ctx.restore();
         }
         tex.refresh();
         tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
       };
-      drawUiStar("ui_star_filled", "#fff078", "#f5a60a", "#7c4700", 0.65);
-      drawUiStar("ui_star_empty", "#c8c4b4", "#9e9988", "#6b6554", 0.2);
+      drawUiStar("hud_star", "#fff9ad", "#ffde45", "#f2ad12", "#5e3d0a", 0.72);
+      drawUiStar("ui_star_filled", "#fff9ad", "#ffde45", "#f2ad12", "#5e3d0a", 0.72);
+      drawUiStar("ui_star_empty", "#cbc7b8", "#b0ab9a", "#8f8a79", "#5c5749", 0.2);
+      if (!this.textures.exists("title_mist_tex")) {
+        const tex = this.textures.createCanvas("title_mist_tex", 512, 256);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 512, 256);
+          const puffs = [
+            [70, 148, 128, 56, 0.28],
+            [190, 134, 152, 64, 0.24],
+            [322, 154, 140, 58, 0.27],
+            [448, 140, 136, 60, 0.25],
+            [125, 178, 118, 44, 0.2],
+            [268, 172, 132, 48, 0.22],
+            [402, 176, 122, 46, 0.2],
+            [24, 166, 108, 42, 0.18]
+          ];
+          for (const [px, py, rx, ry, a] of puffs) {
+            for (const wrapX of [-512, 0, 512]) {
+              ctx.save();
+              ctx.translate(px + wrapX, py);
+              ctx.scale(1, ry / rx);
+              const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+              grad.addColorStop(0, `rgba(215, 255, 248, ${a})`);
+              grad.addColorStop(0.5, `rgba(165, 240, 232, ${a * 0.52})`);
+              grad.addColorStop(1, "rgba(140, 230, 224, 0)");
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(0, 0, rx, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+          ctx.globalCompositeOperation = "destination-in";
+          const vFade = ctx.createLinearGradient(0, 0, 0, 256);
+          vFade.addColorStop(0, "rgba(255,255,255,0)");
+          vFade.addColorStop(0.28, "rgba(255,255,255,1)");
+          vFade.addColorStop(0.76, "rgba(255,255,255,1)");
+          vFade.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = vFade;
+          ctx.fillRect(0, 0, 512, 256);
+          ctx.globalCompositeOperation = "source-over";
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("title_firefly_tex")) {
+        const tex = this.textures.createCanvas("title_firefly_tex", 32, 32);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 32, 32);
+          const g = ctx.createRadialGradient(16, 16, 0.5, 16, 16, 15);
+          g.addColorStop(0, "rgba(255, 255, 255, 1)");
+          g.addColorStop(0.24, "rgba(255, 255, 240, 0.92)");
+          g.addColorStop(0.55, "rgba(255, 255, 255, 0.32)");
+          g.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 32, 32);
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("title_play_glow")) {
+        const tex = this.textures.createCanvas("title_play_glow", 256, 128);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 256, 128);
+          ctx.save();
+          ctx.translate(128, 64);
+          ctx.scale(1, 0.5);
+          const g = ctx.createRadialGradient(0, 0, 18, 0, 0, 122);
+          g.addColorStop(0, "rgba(154, 255, 140, 0.9)");
+          g.addColorStop(0.48, "rgba(92, 232, 118, 0.45)");
+          g.addColorStop(0.78, "rgba(255, 236, 128, 0.16)");
+          g.addColorStop(1, "rgba(92, 232, 118, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, 122, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("title_star_flash")) {
+        const tex = this.textures.createCanvas("title_star_flash", 128, 128);
+        if (tex) {
+          const ctx = tex.getContext();
+          this.enableHighQualitySmoothing(ctx);
+          ctx.clearRect(0, 0, 128, 128);
+          const bloom = ctx.createRadialGradient(64, 64, 2, 64, 64, 54);
+          bloom.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+          bloom.addColorStop(0.22, "rgba(255, 246, 198, 0.72)");
+          bloom.addColorStop(0.55, "rgba(255, 218, 108, 0.22)");
+          bloom.addColorStop(1, "rgba(255, 200, 72, 0)");
+          ctx.fillStyle = bloom;
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.save();
+          ctx.translate(64, 64);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = "rgba(255, 248, 212, 0.82)";
+          ctx.beginPath();
+          ctx.moveTo(0, -28);
+          ctx.quadraticCurveTo(3.5, -3.5, 28, 0);
+          ctx.quadraticCurveTo(3.5, 3.5, 0, 28);
+          ctx.quadraticCurveTo(-3.5, 3.5, -28, 0);
+          ctx.quadraticCurveTo(-3.5, -3.5, 0, -28);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          ctx.save();
+          ctx.translate(64, 64);
+          ctx.fillStyle = "rgba(255, 255, 250, 0.98)";
+          ctx.beginPath();
+          ctx.moveTo(0, -60);
+          ctx.quadraticCurveTo(5.5, -5.5, 60, 0);
+          ctx.quadraticCurveTo(5.5, 5.5, 0, 60);
+          ctx.quadraticCurveTo(-5.5, 5.5, -60, 0);
+          ctx.quadraticCurveTo(-5.5, -5.5, 0, -60);
+          ctx.closePath();
+          ctx.fill();
+          const core = ctx.createRadialGradient(0, 0, 0, 0, 0, 14);
+          core.addColorStop(0, "rgba(255, 255, 255, 1)");
+          core.addColorStop(0.55, "rgba(255, 255, 245, 0.85)");
+          core.addColorStop(1, "rgba(255, 255, 245, 0)");
+          ctx.fillStyle = core;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          tex.refresh();
+          tex.setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        }
+      }
     }
     createAnimations() {
       if (!this.anims.exists("dragon_boy_run_start")) {
@@ -1063,8 +1912,19 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           frames: this.anims.generateFrameNumbers("dragon_boy_flame_sheet", {
             frames: [0, 1, 1, 1, 0]
           }),
-          frameRate: 16,
+          frameRate: 15,
           repeat: 0
+        });
+      }
+      if (!this.anims.exists("flame_stream_loop")) {
+        this.anims.create({
+          key: "flame_stream_loop",
+          frames: Array.from({ length: 8 }, (_, frame) => ({
+            key: "flame_stream_sheet",
+            frame
+          })),
+          frameRate: 22,
+          repeat: -1
         });
       }
       if (!this.anims.exists("hedgehog_patrol")) {
@@ -1234,9 +2094,95 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     playSfx(key, volume = 0.65, rate = 1) {
       if (this.muted || !this.unlocked) return;
+      if (key === "sfx_step") {
+        this.playProceduralStep(volume, rate);
+        return;
+      }
+      if (key === "sfx_land") {
+        this.playProceduralLand(volume, rate);
+        return;
+      }
       if (this.scene.cache.audio.exists(key)) {
         this.scene.sound.play(key, { volume, rate });
       }
+    }
+    getWebAudioContext() {
+      const ctx = this.scene.sound.context;
+      if (!ctx || ctx.state !== "running") return null;
+      return ctx;
+    }
+    playProceduralStep(volume, rate) {
+      const ctx = this.getWebAudioContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const dur = 0.062;
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(185 * rate, now);
+      osc.frequency.exponentialRampToValueAtTime(78 * rate, now + dur);
+      oscGain.gain.setValueAtTime(1e-4, now);
+      oscGain.gain.linearRampToValueAtTime(volume * 0.42, now + 5e-3);
+      oscGain.gain.exponentialRampToValueAtTime(1e-4, now + dur);
+      osc.connect(oscGain);
+      oscGain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.01);
+      const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.045));
+      const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / bufLen);
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(920 * rate, now);
+      filter.Q.setValueAtTime(1.4, now);
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(volume * 0.22, now);
+      noiseGain.gain.exponentialRampToValueAtTime(1e-4, now + 0.045);
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      noise.start(now);
+    }
+    playProceduralLand(volume, rate) {
+      const ctx = this.getWebAudioContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const dur = 0.11;
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(145 * rate, now);
+      osc.frequency.exponentialRampToValueAtTime(48 * rate, now + dur);
+      oscGain.gain.setValueAtTime(1e-4, now);
+      oscGain.gain.linearRampToValueAtTime(volume * 0.58, now + 6e-3);
+      oscGain.gain.exponentialRampToValueAtTime(1e-4, now + dur);
+      osc.connect(oscGain);
+      oscGain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.01);
+      const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.075));
+      const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.5);
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(640 * rate, now);
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(volume * 0.28, now);
+      noiseGain.gain.exponentialRampToValueAtTime(1e-4, now + 0.075);
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      noise.start(now);
     }
     isMuted() {
       return this.muted;
@@ -1324,7 +2270,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const s1Step = { x: 1035, y: 625, blocks: 1 };
     const s1Perch = { x: 1170, y: 540, blocks: 1 };
     const s2Perch = { x: 2460, y: 285, blocks: 1 };
-    const s3Step = { x: 3860, y: 445, blocks: 1 };
+    const s3Step = { x: 3840, y: 445, blocks: 1 };
     const s3Perch = { x: 3990, y: 355, blocks: 1 };
     return {
       id: 1,
@@ -1432,7 +2378,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       ],
       movingPlatforms: [
         { x: 680, y: 2220, endX: 680, endY: 1980, speed: 84 },
-        { x: 575, y: 1430, endX: 840, endY: 1210, speed: 88 }
+        { x: 600, y: 1430, endX: 810, endY: 1210, speed: 88 }
       ],
       mushrooms: [
         { x: 220, y: p2.y, bounceVy: -845 },
@@ -1485,7 +2431,6 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const s1Step = { x: 4040, y: 750, blocks: 1 };
     const s1Perch = { x: 4180, y: 665, blocks: 1 };
     const s2Perch = { x: 2830, y: 595, blocks: 1 };
-    const s3Step = { x: 450, y: 445, blocks: 1 };
     const s3Perch = { x: 595, y: 360, blocks: 1 };
     return {
       id: 3,
@@ -1516,7 +2461,6 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         s1Step,
         s1Perch,
         s2Perch,
-        s3Step,
         s3Perch
       ],
       movingPlatforms: [
@@ -1547,7 +2491,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         rockAbove(3860, p2.y, 3.05, 1.2, 325, 340),
         rockAbove(1865, p7.y, 2.95, 1.6, 330, 340),
         rockAbove(950, p9.y, 2.9, 1.9, 335, 340),
-        rockAbove(450, s3Step.y, 2.95, 1.5, 330, 260)
+        rockAbove(460, p11.y, 2.95, 1.5, 330, 260)
       ],
       stars: [
         { x: s1Perch.x, y: s1Perch.y - 52 },
@@ -1576,6 +2520,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const p14 = { x: 840, y: 3120, blocks: 4 };
     const ret1 = { x: 520, y: 2945, blocks: 2 };
     const ret2 = { x: 580, y: 2765, blocks: 1 };
+    const ret3 = { x: 640, y: 2415, blocks: 1 };
     const s1Perch = { x: 250, y: 355, blocks: 1 };
     const s2Perch = { x: 1460, y: 1385, blocks: 1 };
     const s3Perch = { x: 230, y: 2740, blocks: 1 };
@@ -1613,28 +2558,38 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         p14,
         ret1,
         ret2,
+        ret3,
         s1Perch,
         s2Perch,
         s3Perch,
         s3Return
       ],
       movingPlatforms: [
-        { x: 1080, y: 940, endX: 680, endY: 940, speed: 98 },
-        { x: 680, y: 1990, endX: 1080, endY: 1990, speed: 104 }
+        { x: 1060, y: 880, endX: 680, endY: 1005, speed: 102 },
+        { x: 680, y: 1930, endX: 1080, endY: 2050, speed: 106 }
       ],
       mushrooms: [
+        { x: 585, y: p1.y, bounceVy: -865 },
+        { x: 875, y: p2.y, bounceVy: -865 },
+        { x: 1215, y: p3.y, bounceVy: -865 },
+        { x: 775, y: p5.y, bounceVy: -865 },
+        { x: 1155, y: p6.y, bounceVy: -865 },
+        { x: 925, y: p7.y, bounceVy: -865 },
+        { x: 555, y: p8.y, bounceVy: -865 },
+        { x: 945, y: p10.y, bounceVy: -865 },
+        { x: 490, y: p11.y, bounceVy: -865 },
         { x: 575, y: p12.y, bounceVy: -855 },
         { x: 645, y: p14.y, bounceVy: -860 },
         { x: 455, y: ret1.y, bounceVy: -860 },
         { x: 230, y: s3Perch.y, bounceVy: -855 }
       ],
       hedgehogs: [
-        hogOn(p1, 82),
-        hogOn(p3, 86),
-        hogOn(p5, 88),
-        hogOn(p7, 90),
-        hogOn(p10, 92),
-        hogOn(p11, 84, 52, 28)
+        hogOn(p1, 82, 28, 92),
+        hogOn(p3, 86, 92, 28),
+        hogOn(p5, 88, 92, 28),
+        hogOn(p7, 90, 28, 92),
+        hogOn(p10, 92, 28, 92),
+        hogOn(p11, 84, 28, 96)
       ],
       bats: [
         batAt(740, 480, 190, 112, worldWidth, 24, 3.2),
@@ -1685,7 +2640,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const p21 = { x: 1850, y: 650, blocks: 2 };
     const p22 = { x: 1165, y: 590, blocks: 2 };
     const p23 = { x: 890, y: 545, blocks: 1 };
-    const p24 = { x: 615, y: 515, blocks: 2 };
+    const p24 = { x: 615, y: 500, blocks: 2 };
     const p25 = { x: 260, y: 500, blocks: 3 };
     const s1Step = { x: 1415, y: 2025, blocks: 1 };
     const s1Perch = { x: 1560, y: 1940, blocks: 1 };
@@ -1744,7 +2699,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         { x: 775, y: 2165, endX: 1030, endY: 2165, speed: 108 },
         { x: 2340, y: 1915, endX: 2340, endY: 1735, speed: 104 },
         { x: 1095, y: 1715, endX: 835, endY: 1665, speed: 112 },
-        { x: 250, y: 1390, endX: 250, endY: 1215, speed: 108 },
+        { x: 240, y: 1390, endX: 240, endY: 1215, speed: 108 },
         { x: 1640, y: 645, endX: 1370, endY: 595, speed: 118 }
       ],
       mushrooms: [
@@ -1801,7 +2756,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const p2 = { x: 950, y: 1245, blocks: 2 };
     const p3 = { x: 1310, y: 1360, blocks: 2 };
     const p4 = { x: 2010, y: 1525, blocks: 2 };
-    const p5 = { x: 2370, y: 1610, blocks: 2 };
+    const p5 = { x: 2370, y: 1620, blocks: 2 };
     const p6 = { x: 2780, y: 1620, blocks: 3 };
     const p7 = { x: 2740, y: 1435, blocks: 2 };
     const p8 = { x: 2720, y: 1180, blocks: 2 };
@@ -1809,12 +2764,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const p10 = { x: 2620, y: 910, blocks: 2 };
     const p11 = { x: 2920, y: 825, blocks: 2 };
     const p12 = { x: 2780, y: 635, blocks: 2 };
-    const pKey = { x: 2950, y: 550, blocks: 2 };
+    const pKey = { x: 2950, y: 545, blocks: 2 };
     const p14 = { x: 2560, y: 545, blocks: 3 };
     const p15 = { x: 1810, y: 515, blocks: 2 };
     const p16 = { x: 1530, y: 470, blocks: 1 };
     const p17 = { x: 1235, y: 535, blocks: 2 };
-    const p18 = { x: 540, y: 505, blocks: 2 };
+    const p18 = { x: 560, y: 500, blocks: 2 };
     const p19 = { x: 240, y: 500, blocks: 3 };
     const s1Perch = { x: 1740, y: 1785, blocks: 1 };
     const s1Return = { x: 1920, y: 1605, blocks: 1 };
@@ -1869,7 +2824,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         { x: 1525, y: 1410, endX: 1795, endY: 1490, speed: 116 },
         { x: 2955, y: 1415, endX: 2955, endY: 1185, speed: 114 },
         { x: 2280, y: 545, endX: 2015, endY: 515, speed: 122 },
-        { x: 1015, y: 535, endX: 745, endY: 505, speed: 124 }
+        { x: 1015, y: 535, endX: 775, endY: 500, speed: 124 }
       ],
       mushrooms: [
         { x: 2905, y: p6.y, bounceVy: -860 },
@@ -1905,11 +2860,11 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         rockAbove(2720, p8.y, 2.5, 1.2, 370, 300),
         rockAbove(2780, p12.y, 2.45, 1.6, 370, 300),
         rockAbove(1530, p16.y, 2.45, 1.1, 375, 310),
-        rockAbove(540, p18.y, 2.45, 1.5, 375, 310),
+        rockAbove(560, p18.y, 2.45, 1.5, 375, 310),
         rockAbove(1390, s3Step.y, 2.5, 1.5, 370, 240)
       ],
       stars: [
-        { x: s1Perch.x, y: s1Perch.y - 52 },
+        { x: s1Perch.x, y: s1Perch.y - 125 },
         { x: s2Perch.x, y: s2Perch.y - 52 },
         { x: s3Perch.x, y: s3Perch.y - 52 }
       ]
@@ -1931,8 +2886,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const p10 = { x: 1300, y: 1745, blocks: 2 };
     const p11 = { x: 520, y: 1575, blocks: 2 };
     const p12 = { x: 280, y: 1490, blocks: 1 };
-    const p13 = { x: 500, y: 1300, blocks: 3 };
-    const p14 = { x: 955, y: 1015, blocks: 2 };
+    const p13 = { x: 485, y: 1300, blocks: 3 };
+    const p14 = { x: 970, y: 1015, blocks: 2 };
     const p15 = { x: 1210, y: 935, blocks: 1 };
     const p16 = { x: 1e3, y: 750, blocks: 2 };
     const pKey = { x: 1560, y: 685, blocks: 2 };
@@ -1988,12 +2943,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         s3Perch
       ],
       movingPlatforms: [
-        { x: 820, y: 3220, endX: 1120, endY: 3e3, speed: 116 },
+        { x: 830, y: 3220, endX: 1110, endY: 3e3, speed: 116 },
         { x: 1090, y: 2690, endX: 740, endY: 2550, speed: 120 },
-        { x: 715, y: 2245, endX: 1035, endY: 2030, speed: 124 },
+        { x: 730, y: 2245, endX: 1035, endY: 2030, speed: 124 },
         { x: 1085, y: 1720, endX: 735, endY: 1580, speed: 126 },
-        { x: 745, y: 1280, endX: 745, endY: 1020, speed: 122 },
-        { x: 1195, y: 745, endX: 1415, endY: 690, speed: 128 }
+        { x: 757, y: 1280, endX: 757, endY: 1020, speed: 122 },
+        { x: 1210, y: 745, endX: 1350, endY: 690, speed: 128 }
       ],
       mushrooms: [
         { x: 1520, y: p3.y, bounceVy: -865 },
@@ -2069,7 +3024,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     const p24 = { x: 420, y: 1255, blocks: 2 };
     const p25 = { x: 740, y: 1455, blocks: 3 };
     const p26 = { x: 1455, y: 1415, blocks: 1 };
-    const p27 = { x: 1700, y: 1465, blocks: 2 };
+    const p27 = { x: 1700, y: 1455, blocks: 2 };
     const p28 = { x: 2050, y: 1455, blocks: 3 };
     const s1Step = { x: 1715, y: 2175, blocks: 1 };
     const s1Perch = { x: 1865, y: 2085, blocks: 1 };
@@ -2131,11 +3086,11 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       movingPlatforms: [
         { x: 775, y: 2310, endX: 1055, endY: 2270, speed: 132 },
         { x: 2075, y: 2265, endX: 2365, endY: 2215, speed: 134 },
-        { x: 3300, y: 1880, endX: 3300, endY: 1625, speed: 128 },
+        { x: 3410, y: 1880, endX: 3410, endY: 1625, speed: 128 },
         { x: 2735, y: 1320, endX: 2735, endY: 1080, speed: 130 },
-        { x: 2545, y: 725, endX: 2260, endY: 685, speed: 136 },
+        { x: 2545, y: 725, endX: 2310, endY: 685, speed: 136 },
         { x: 1210, y: 560, endX: 945, endY: 520, speed: 138 },
-        { x: 965, y: 1455, endX: 1245, endY: 1415, speed: 138 }
+        { x: 1010, y: 1455, endX: 1260, endY: 1415, speed: 138 }
       ],
       mushrooms: [
         { x: 3320, y: p7.y, bounceVy: -870 },
@@ -2198,7 +3153,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
   }
   var LEVEL_9_BOSS = {
     id: 9,
-    name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 9: \u0413\u0440\u043E\u0437\u043D\u044B\u0439 \u0421\u0442\u0440\u0430\u0436",
+    name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 9: \u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
     subtitle: "\u041F\u0435\u0440\u0435\u043F\u0440\u044B\u0433\u043D\u0438 \u043D\u0430 \u0430\u0440\u0435\u043D\u0443, \u0443\u043A\u043B\u043E\u043D\u044F\u0439\u0441\u044F \u043E\u0442 \u0430\u0442\u0430\u043A \u0438 \u043E\u043F\u0430\u043B\u0438 \u0421\u0442\u0440\u0430\u0436\u0430 \u043F\u043B\u0430\u043C\u0435\u043D\u0435\u043C!",
     worldWidth: 1680,
     worldHeight: 900,
@@ -2236,7 +3191,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       { x: 1450, y: 470 }
     ],
     boss: {
-      name: "\u0413\u0440\u043E\u0437\u043D\u044B\u0439 \u0421\u0442\u0440\u0430\u0436",
+      name: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
       x: 1180,
       y: 740,
       minX: 495,
@@ -2288,6 +3243,13 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
   var DOOR_LEFT_HINGE_OFFSET = (58 - 128) * DOOR_SCALE;
   var DOOR_RIGHT_HINGE_OFFSET = (198 - 128) * DOOR_SCALE;
   var DOOR_LOCK_Y_OFFSET = (256 - 159.5) * DOOR_SCALE;
+  var CHECKPOINT_POLE_SCALE = 0.62;
+  var CHECKPOINT_GROUND_SINK = 5;
+  var CHECKPOINT_FLAG_SCALE = 0.165;
+  var CHECKPOINT_FLAG_STRIPS = 20;
+  var CHECKPOINT_FLAG_ATTACH_X = 1.2;
+  var CHECKPOINT_FLAG_TOP_OFFSET = 68.5;
+  var CHECKPOINT_FLAG_LOW_OFFSET = 30.5;
   var BAT_SCALE = 0.145;
   var BAT_ANIM_SCALE = BAT_SCALE * 1.146;
   var BOSS_SCALE = 0.245;
@@ -2306,14 +3268,16 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     // 50% of previous 290 px/s speed
     damage: 1
   };
-  var FLAME_BONUS_POINTS = 150;
   var HEDGEHOG_MAX_HP = 1;
   var BAT_MAX_HP = 2;
   var ENEMY_HP_BAR_W = 34;
   var ENEMY_HP_BAR_H = 4;
   var HEART_DROP_CHANCE = 0.25;
-  var HEART_DROP_LIFETIME = 10;
-  var HEART_DROP_BLINK_START = 8;
+  var COIN_DROP_CHANCE = 0.25;
+  var HEDGEHOG_COIN_VALUE = 1;
+  var BAT_COIN_VALUE = 3;
+  var DROP_LIFETIME = 10;
+  var DROP_BLINK_START = 8;
   var GameScene = class extends import_phaser2.default.Scene {
     constructor() {
       super({ key: "GameScene" });
@@ -2321,14 +3285,15 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         ...DEFAULT_SAVE,
         completedLevels: [],
         levelStars: {},
-        levelStarMasks: {}
+        levelStarMasks: {},
+        currentEpisode: 0,
+        episodes: createDefaultEpisodes()
       };
       // State
       this.screen = "title";
+      this.episodeIndex = 0;
       this.levelIndex = 0;
       this.levelBuildId = 0;
-      this.score = 0;
-      this.levelStartScore = 0;
       this.lives = DEFAULT_MAX_LIVES;
       this.maxLives = DEFAULT_MAX_LIVES;
       this.flameStats = { ...DEFAULT_FLAME_STATS };
@@ -2340,7 +3305,6 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.celebrating = false;
       this.invulnTimer = 0;
       this.respawnTimer = 0;
-      this.levelBonus = 0;
       this.baseZoom = 1.65;
       this.zoomPulseActive = false;
       this.activeCheckpoint = null;
@@ -2359,7 +3323,9 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.lastFlamePressed = false;
       this.lastPausePressed = false;
       this.flameCooldown = 0;
+      this.flameInputSuppressTimer = 0;
       this.flameAnimTimer = 0;
+      this.flameAnimDuration = 0.34;
       this.pendingFlameShot = false;
       this.pendingFlameDelay = 0;
       this.flameMouthEmberTimer = 0;
@@ -2368,6 +3334,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.idleBlinkTimer = 2.6;
       this.idleBlinkActive = 0;
       this.runStepDustTimer = 0;
+      this.runStepSoundTimer = 0;
+      this.runStepAlt = false;
       this.landAnimTimer = 0;
       this.runStopping = false;
       this.bgAvailX = 0;
@@ -2380,7 +3348,9 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.bats = [];
       this.checkpoints = [];
       this.rockDroppers = [];
+      this.activeFlames = [];
       this.heartDrops = [];
+      this.coinDrops = [];
       this.onUiStart = () => {
         this.audio.unlockAndStartBgm();
         this.audio.playSfx("sfx_click", 0.55);
@@ -2396,6 +3366,11 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         this.audio.playSfx("sfx_click", 0.55);
         this.openSettings();
       };
+      this.onUiOpenStories = () => {
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.55);
+        this.openStories();
+      };
       this.onUiResetProgress = () => {
         this.audio.unlockAndStartBgm();
         this.audio.playSfx("sfx_click", 0.55);
@@ -2405,6 +3380,16 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         this.audio.unlockAndStartBgm();
         this.audio.playSfx("sfx_click", 0.55);
         this.unlockAllLevels();
+      };
+      this.onUiCompleteAllLevels = () => {
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.55);
+        this.completeAllLevels();
+      };
+      this.onUiUnlockAllOrbs = () => {
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.55);
+        this.unlockAllOrbs();
       };
       this.onUiToggleLanguage = () => {
         this.audio.unlockAndStartBgm();
@@ -2422,12 +3407,32 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         this.exitToSelector();
       };
       this.onUiSelectLevel = (levelIndex) => {
-        if (levelIndex + 1 > this.saveData.unlockedLevel) {
+        const epProg = this.getEpisodeProgress();
+        if (levelIndex + 1 > epProg.unlockedLevel) {
           return;
         }
         this.audio.unlockAndStartBgm();
         this.audio.playSfx("sfx_click", 0.55);
         this.selectLevel(levelIndex);
+      };
+      this.onUiSelectEpisode = (episodeIndex) => {
+        const next = import_phaser2.default.Math.Clamp(Math.floor(episodeIndex), 0, EPISODE_COUNT - 1);
+        if (next === this.episodeIndex) return;
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.5);
+        this.episodeIndex = next;
+        this.saveData.currentEpisode = next;
+        persistSaveData(this.saveData);
+        this.emitHudState();
+      };
+      this.onUiChangeEpisode = (delta) => {
+        const next = ((this.episodeIndex + delta) % EPISODE_COUNT + EPISODE_COUNT) % EPISODE_COUNT;
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.5);
+        this.episodeIndex = next;
+        this.saveData.currentEpisode = next;
+        persistSaveData(this.saveData);
+        this.emitHudState();
       };
       this.onUiNextLevel = () => {
         this.audio.unlockAndStartBgm();
@@ -2461,14 +3466,83 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         this.audio?.unlockAndStartBgm();
       };
       this.onUiFireFlame = () => {
-        if (this.screen === "playing" && !this.celebrating && this.respawnTimer <= 0 && this.flameCooldown <= 0) {
+        if (this.screen === "playing" && !this.celebrating && this.respawnTimer <= 0 && this.flameCooldown <= 0 && this.flameInputSuppressTimer <= 0) {
           this.audio?.unlockAndStartBgm();
           this.fireFlame();
+        }
+      };
+      this.onUiCheatDelta = (kind, delta) => {
+        if (this.screen !== "playing" || this.celebrating) return;
+        this.audio?.unlockAndStartBgm();
+        let changed = false;
+        if (kind === "heart") {
+          const next = import_phaser2.default.Math.Clamp(this.lives + delta, 0, 99);
+          if (next !== this.lives) {
+            this.lives = next;
+            changed = true;
+          }
+        } else if (kind === "star") {
+          const maxStars = Math.max(3, this.starsTotal || 3);
+          const next = import_phaser2.default.Math.Clamp(this.starsCollected + delta, 0, maxStars);
+          if (next !== this.starsCollected) {
+            this.starsCollected = next;
+            const mask = next > 0 ? (1 << Math.min(next, 3)) - 1 : 0;
+            this.runStarMask = mask;
+            const levelNum = this.levelIndex + 1;
+            const key = String(levelNum);
+            const epProg = this.getEpisodeProgress();
+            epProg.levelStars = {
+              ...epProg.levelStars,
+              [key]: next
+            };
+            epProg.levelStarMasks = {
+              ...epProg.levelStarMasks,
+              [key]: mask
+            };
+            this.syncLegacySaveFields();
+            persistSaveData(this.saveData);
+            changed = true;
+          }
+        } else if (kind === "coin") {
+          const next = Math.max(0, this.saveData.coins + delta);
+          if (next !== this.saveData.coins) {
+            this.saveData.coins = next;
+            persistSaveData(this.saveData);
+            changed = true;
+          }
+        }
+        if (changed) {
+          if (delta > 0) {
+            this.audio?.playSfx("sfx_gem", 0.42, 1.22);
+          } else {
+            this.audio?.playSfx("sfx_click", 0.36, 0.85);
+          }
+          this.emitHudState();
         }
       };
     }
     get t() {
       return getTranslations(this.saveData.language);
+    }
+    getEpisodeProgress(epIdx = this.episodeIndex) {
+      const clamped = import_phaser2.default.Math.Clamp(epIdx, 0, EPISODE_COUNT - 1);
+      const key = String(clamped + 1);
+      if (!this.saveData.episodes) {
+        this.saveData.episodes = createDefaultEpisodes();
+      }
+      if (!this.saveData.episodes[key]) {
+        this.saveData.episodes[key] = createDefaultEpisodeProgress(clamped === 0 ? 1 : 0);
+      }
+      return this.saveData.episodes[key];
+    }
+    syncLegacySaveFields() {
+      const ep1 = this.getEpisodeProgress(0);
+      this.saveData.unlockedLevel = ep1.unlockedLevel;
+      this.saveData.bestLevel = Math.max(this.saveData.bestLevel, ep1.unlockedLevel);
+      this.saveData.completedLevels = [...ep1.completedLevels];
+      this.saveData.levelStars = { ...ep1.levelStars };
+      this.saveData.levelStarMasks = { ...ep1.levelStarMasks };
+      this.saveData.currentEpisode = this.episodeIndex;
     }
     syncDocumentLanguage() {
       if (typeof document !== "undefined") {
@@ -2478,20 +3552,43 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     init(data) {
       if (data?.save) {
+        const episodes = createDefaultEpisodes();
+        if (data.save.episodes && typeof data.save.episodes === "object") {
+          for (let ep = 1; ep <= EPISODE_COUNT; ep++) {
+            const k = String(ep);
+            const rawEp = data.save.episodes[k];
+            if (rawEp) {
+              episodes[k] = {
+                unlockedLevel: rawEp.unlockedLevel ?? (ep === 1 ? 1 : 0),
+                completedLevels: [...rawEp.completedLevels ?? []],
+                levelStars: { ...rawEp.levelStars ?? {} },
+                levelStarMasks: { ...rawEp.levelStarMasks ?? {} }
+              };
+            }
+          }
+        } else {
+          episodes["1"] = {
+            unlockedLevel: data.save.unlockedLevel ?? 1,
+            completedLevels: [...data.save.completedLevels ?? []],
+            levelStars: { ...data.save.levelStars ?? {} },
+            levelStarMasks: { ...data.save.levelStarMasks ?? {} }
+          };
+        }
         this.saveData = {
           ...DEFAULT_SAVE,
           ...data.save,
-          completedLevels: [...data.save.completedLevels ?? []],
-          levelStars: { ...data.save.levelStars ?? {} },
-          levelStarMasks: { ...data.save.levelStarMasks ?? {} },
+          completedLevels: [...episodes["1"].completedLevels],
+          levelStars: { ...episodes["1"].levelStars },
+          levelStarMasks: { ...episodes["1"].levelStarMasks },
+          currentEpisode: import_phaser2.default.Math.Clamp(data.save.currentEpisode ?? 0, 0, EPISODE_COUNT - 1),
+          episodes,
           language: data.save.language === "ru" ? "ru" : "en"
         };
       }
       this.syncDocumentLanguage();
       this.screen = "title";
+      this.episodeIndex = import_phaser2.default.Math.Clamp(this.saveData.currentEpisode ?? 0, 0, EPISODE_COUNT - 1);
       this.levelIndex = 0;
-      this.score = 0;
-      this.levelStartScore = 0;
       this.maxLives = DEFAULT_MAX_LIVES;
       this.lives = this.maxLives;
       this.flameStats = { ...DEFAULT_FLAME_STATS };
@@ -2520,14 +3617,18 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.lastPausePressed = false;
       this.flameCooldown = 0;
       this.flameAnimTimer = 0;
+      this.flameAnimDuration = 0.34;
       this.pendingFlameShot = false;
       this.pendingFlameDelay = 0;
       this.flameMouthEmberTimer = 0;
+      this.flameMouthGlow = void 0;
       this.airborneAnimGrace = 0;
       this.animTime = 0;
       this.idleBlinkTimer = 2.6;
       this.idleBlinkActive = 0;
       this.runStepDustTimer = 0;
+      this.runStepSoundTimer = 0;
+      this.runStepAlt = false;
       this.landAnimTimer = 0;
       this.runStopping = false;
       this.bgImage = void 0;
@@ -2545,8 +3646,11 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.rockGroup = void 0;
       this.starGroup = void 0;
       this.flameGroup = void 0;
+      this.activeFlames = [];
       this.heartDropGroup = void 0;
       this.heartDrops = [];
+      this.coinDropGroup = void 0;
+      this.coinDrops = [];
       this.keySprite = void 0;
       this.doorSprite = void 0;
       this.doorGlow = void 0;
@@ -2582,7 +3686,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         lifespan: 4200,
         speedY: { min: -18, max: -6 },
         speedX: { min: -12, max: 12 },
-        scale: { start: 0.45, end: 0.05 },
+        scale: { start: 0.24, end: 0.03 },
         alpha: { start: 0.45, end: 0 },
         frequency: 160,
         quantity: 1
@@ -2632,8 +3736,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.rockGroup = void 0;
       this.starGroup = void 0;
       this.flameGroup = void 0;
+      this.activeFlames = [];
+      this.flameMouthGlow = void 0;
       this.heartDropGroup = void 0;
       this.heartDrops = [];
+      this.coinDropGroup = void 0;
+      this.coinDrops = [];
       this.keySprite = void 0;
       this.doorSprite = void 0;
       this.doorGlow = void 0;
@@ -2704,9 +3812,10 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     layoutParallax() {
       const cam = this.cameras.main;
+      const { width: vw, height: vh } = getLogicalSize(this);
       const zoom = Math.max(0.5, this.baseZoom);
-      const visW = this.scale.width / zoom;
-      const visH = this.scale.height / zoom;
+      const visW = vw / zoom;
+      const visH = vh / zoom;
       if (this.bgOverlay) {
         this.bgOverlay.setPosition(cam.width * 0.5, cam.height * 0.5);
         this.bgOverlay.setSize(visW + 60, visH + 60);
@@ -2763,14 +3872,27 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           this.handleMenuConfirm();
         }
       });
+      kb.on("keydown-LEFT", () => {
+        if (this.screen === "selector") {
+          this.onUiChangeEpisode(-1);
+        }
+      });
+      kb.on("keydown-RIGHT", () => {
+        if (this.screen === "selector") {
+          this.onUiChangeEpisode(1);
+        }
+      });
     }
     bindUiEvents() {
       gameBus.on("ui:start", this.onUiStart);
       gameBus.on("ui:open-selector", this.onUiOpenSelector);
       gameBus.on("ui:open-settings", this.onUiOpenSettings);
+      gameBus.on("ui:open-stories", this.onUiOpenStories);
       gameBus.on("ui:back-to-title", this.onUiBackToTitle);
       gameBus.on("ui:exit-to-selector", this.onUiExitToSelector);
       gameBus.on("ui:select-level", this.onUiSelectLevel);
+      gameBus.on("ui:select-episode", this.onUiSelectEpisode);
+      gameBus.on("ui:change-episode", this.onUiChangeEpisode);
       gameBus.on("ui:next-level", this.onUiNextLevel);
       gameBus.on("ui:restart-game", this.onUiRestartGame);
       gameBus.on("ui:resume", this.onUiResume);
@@ -2778,17 +3900,23 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       gameBus.on("ui:toggle-mute", this.onUiToggleMute);
       gameBus.on("ui:reset-progress", this.onUiResetProgress);
       gameBus.on("ui:unlock-all-levels", this.onUiUnlockAllLevels);
+      gameBus.on("ui:complete-all-levels", this.onUiCompleteAllLevels);
+      gameBus.on("ui:unlock-all-orbs", this.onUiUnlockAllOrbs);
       gameBus.on("ui:toggle-language", this.onUiToggleLanguage);
       gameBus.on("ui:unlock-audio", this.onUiUnlockAudio);
       gameBus.on("ui:fire-flame", this.onUiFireFlame);
+      gameBus.on("ui:cheat-delta", this.onUiCheatDelta);
     }
     unbindUiEvents() {
       gameBus.off("ui:start", this.onUiStart);
       gameBus.off("ui:open-selector", this.onUiOpenSelector);
       gameBus.off("ui:open-settings", this.onUiOpenSettings);
+      gameBus.off("ui:open-stories", this.onUiOpenStories);
       gameBus.off("ui:back-to-title", this.onUiBackToTitle);
       gameBus.off("ui:exit-to-selector", this.onUiExitToSelector);
       gameBus.off("ui:select-level", this.onUiSelectLevel);
+      gameBus.off("ui:select-episode", this.onUiSelectEpisode);
+      gameBus.off("ui:change-episode", this.onUiChangeEpisode);
       gameBus.off("ui:next-level", this.onUiNextLevel);
       gameBus.off("ui:restart-game", this.onUiRestartGame);
       gameBus.off("ui:resume", this.onUiResume);
@@ -2796,16 +3924,25 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       gameBus.off("ui:toggle-mute", this.onUiToggleMute);
       gameBus.off("ui:reset-progress", this.onUiResetProgress);
       gameBus.off("ui:unlock-all-levels", this.onUiUnlockAllLevels);
+      gameBus.off("ui:complete-all-levels", this.onUiCompleteAllLevels);
+      gameBus.off("ui:unlock-all-orbs", this.onUiUnlockAllOrbs);
       gameBus.off("ui:toggle-language", this.onUiToggleLanguage);
       gameBus.off("ui:unlock-audio", this.onUiUnlockAudio);
       gameBus.off("ui:fire-flame", this.onUiFireFlame);
+      gameBus.off("ui:cheat-delta", this.onUiCheatDelta);
     }
     handleMenuConfirm() {
       if (this.screen === "title") {
         this.onUiOpenSelector();
       } else if (this.screen === "level_clear") {
         this.onUiNextLevel();
-      } else if (this.screen === "gameover" || this.screen === "victory") {
+      } else if (this.screen === "victory") {
+        if (this.episodeIndex + 1 < EPISODE_COUNT) {
+          this.onUiNextLevel();
+        } else {
+          this.onUiRestartGame();
+        }
+      } else if (this.screen === "gameover") {
         this.onUiRestartGame();
       } else if (this.screen === "paused") {
         this.onUiResume();
@@ -2813,7 +3950,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     syncBgmForScreen() {
       if (!this.audio) return;
-      if (this.screen === "title" || this.screen === "selector" || this.screen === "settings") {
+      if (this.screen === "title" || this.screen === "selector" || this.screen === "settings" || this.screen === "stories") {
         this.audio.setBgmTrack("bgm_menu", 0.34);
         return;
       }
@@ -2825,11 +3962,18 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
     }
     setScreen(next) {
+      const prev = this.screen;
       this.screen = next;
       if (this.startHintText?.active) {
         this.startHintText.setVisible(next === "playing");
       }
       if (next === "playing") {
+        if (prev !== "playing") {
+          resetTouchInput();
+          this.lastFlamePressed = true;
+          this.lastJumpPressed = true;
+          this.flameInputSuppressTimer = Math.max(this.flameInputSuppressTimer, 0.26);
+        }
         this.physics.world.resume();
         setTouchControls("playing");
       } else {
@@ -2861,17 +4005,35 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     openSettings() {
       this.setScreen("settings");
     }
+    openStories() {
+      this.setScreen("stories");
+    }
+    getTotalCollectedStars() {
+      let total = 0;
+      const episodes = this.saveData.episodes ?? {};
+      for (const epProg of Object.values(episodes)) {
+        if (!epProg || !epProg.levelStars) continue;
+        for (const count of Object.values(epProg.levelStars)) {
+          if (typeof count === "number" && Number.isFinite(count) && count > 0) {
+            total += Math.min(3, Math.floor(count));
+          }
+        }
+      }
+      return total;
+    }
     resetProgress() {
+      this.episodeIndex = 0;
       this.saveData = {
         ...DEFAULT_SAVE,
         completedLevels: [],
         levelStars: {},
         levelStarMasks: {},
+        currentEpisode: 0,
+        episodes: createDefaultEpisodes(),
+        orbsUnlockedCheat: false,
         muted: this.saveData.muted,
         language: this.saveData.language
       };
-      this.score = 0;
-      this.levelStartScore = 0;
       this.starsCollected = 0;
       this.runStarMask = 0;
       persistSaveData(this.saveData);
@@ -2879,11 +4041,39 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       gameBus.emit("hud:toast", this.t.toastProgressReset, "#ffb4a2");
     }
     unlockAllLevels() {
-      this.saveData.unlockedLevel = LEVELS.length;
+      for (let ep = 0; ep < EPISODE_COUNT; ep++) {
+        const epProg = this.getEpisodeProgress(ep);
+        epProg.unlockedLevel = LEVELS.length;
+      }
+      this.syncLegacySaveFields();
       this.saveData.bestLevel = LEVELS.length;
       persistSaveData(this.saveData);
       this.emitHudState();
       gameBus.emit("hud:toast", this.t.toastAllUnlocked, "#a8ffbe");
+    }
+    completeAllLevels() {
+      const allLevelIds = LEVELS.map((lvl) => lvl.id);
+      for (let ep = 0; ep < EPISODE_COUNT; ep++) {
+        const epProg = this.getEpisodeProgress(ep);
+        epProg.unlockedLevel = LEVELS.length;
+        epProg.completedLevels = [...allLevelIds];
+        for (const lvlId of allLevelIds) {
+          const key = String(lvlId);
+          epProg.levelStars[key] = 3;
+          epProg.levelStarMasks[key] = 7;
+        }
+      }
+      this.syncLegacySaveFields();
+      this.saveData.bestLevel = LEVELS.length;
+      persistSaveData(this.saveData);
+      this.emitHudState();
+      gameBus.emit("hud:toast", this.t.toastAllCompleted, "#ffe885");
+    }
+    unlockAllOrbs() {
+      this.saveData.orbsUnlockedCheat = true;
+      persistSaveData(this.saveData);
+      this.emitHudState();
+      gameBus.emit("hud:toast", this.t.toastAllOrbsUnlocked, "#ffe885");
     }
     toggleLanguage() {
       this.saveData.language = this.saveData.language === "en" ? "ru" : "en";
@@ -2897,8 +4087,6 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       gameBus.emit("hud:toast", this.t.toastLanguageChanged, "#ffe885");
     }
     exitToSelector() {
-      this.score = 0;
-      this.levelStartScore = 0;
       this.lives = this.maxLives;
       this.hasKey = false;
       this.starsCollected = 0;
@@ -2914,58 +4102,73 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     selectLevel(idx) {
       const clamped = import_phaser2.default.Math.Clamp(idx, 0, LEVELS.length - 1);
-      this.score = 0;
-      this.levelStartScore = 0;
       this.lives = this.maxLives;
       this.enemiesDefeated = 0;
       this.levelIndex = clamped;
       this.buildLevel(clamped);
       this.setScreen("playing");
+      gameBus.emit("hud:level-intro", LEVELS[this.levelIndex].id, this.episodeIndex + 1);
     }
     restartCurrentLevel() {
-      this.score = this.levelStartScore;
       this.lives = this.maxLives;
       this.buildLevel(this.levelIndex);
       this.setScreen("playing");
+      gameBus.emit("hud:level-intro", LEVELS[this.levelIndex].id, this.episodeIndex + 1);
     }
     completeCurrentLevel() {
       const levelNum = this.levelIndex + 1;
-      if (!this.saveData.completedLevels.includes(levelNum)) {
-        this.saveData.completedLevels = [...this.saveData.completedLevels, levelNum].sort((a, b) => a - b);
+      const epProg = this.getEpisodeProgress();
+      if (!epProg.completedLevels.includes(levelNum)) {
+        epProg.completedLevels = [...epProg.completedLevels, levelNum].sort((a, b) => a - b);
       }
       const key = String(levelNum);
-      const prevMask = this.saveData.levelStarMasks[key] ?? 0;
+      const prevMask = epProg.levelStarMasks[key] ?? 0;
       const mergedMask = (prevMask | this.runStarMask) & 7;
       this.runStarMask = mergedMask;
       this.starsCollected = countStarMaskBits(mergedMask);
-      this.saveData.levelStarMasks = {
-        ...this.saveData.levelStarMasks,
+      epProg.levelStarMasks = {
+        ...epProg.levelStarMasks,
         [key]: mergedMask
       };
-      this.saveData.levelStars = {
-        ...this.saveData.levelStars,
+      epProg.levelStars = {
+        ...epProg.levelStars,
         [key]: this.starsCollected
       };
       if (levelNum < LEVELS.length) {
-        this.saveData.unlockedLevel = Math.max(this.saveData.unlockedLevel, levelNum + 1);
-        this.saveData.bestLevel = Math.max(this.saveData.bestLevel, levelNum + 1);
+        epProg.unlockedLevel = Math.max(epProg.unlockedLevel, levelNum + 1);
       }
+      if ((isEpisodeCompleted(epProg) || levelNum >= LEVELS.length) && this.episodeIndex + 1 < EPISODE_COUNT) {
+        const nextEpProg = this.getEpisodeProgress(this.episodeIndex + 1);
+        nextEpProg.unlockedLevel = Math.max(nextEpProg.unlockedLevel, 1);
+      }
+      this.syncLegacySaveFields();
       persistSaveData(this.saveData);
     }
     advanceToNextLevel() {
       const nextIdx = this.levelIndex + 1;
       if (nextIdx >= LEVELS.length) {
+        if (this.episodeIndex + 1 < EPISODE_COUNT) {
+          this.episodeIndex += 1;
+          this.saveData.currentEpisode = this.episodeIndex;
+          const nextEpProg = this.getEpisodeProgress(this.episodeIndex);
+          nextEpProg.unlockedLevel = Math.max(nextEpProg.unlockedLevel, 1);
+          this.syncLegacySaveFields();
+          persistSaveData(this.saveData);
+          this.selectLevel(0);
+          return;
+        }
         this.setScreen("victory");
         return;
       }
       this.levelIndex = nextIdx;
-      this.levelStartScore = this.score;
       this.lives = this.maxLives;
-      this.saveData.unlockedLevel = Math.max(this.saveData.unlockedLevel, this.levelIndex + 1);
-      this.saveData.bestLevel = Math.max(this.saveData.bestLevel, this.levelIndex + 1);
+      const epProg = this.getEpisodeProgress();
+      epProg.unlockedLevel = Math.max(epProg.unlockedLevel, this.levelIndex + 1);
+      this.syncLegacySaveFields();
       persistSaveData(this.saveData);
       this.buildLevel(this.levelIndex);
       this.setScreen("playing");
+      gameBus.emit("hud:level-intro", LEVELS[this.levelIndex].id, this.episodeIndex + 1);
     }
     clearLevelObjects() {
       this.movingPlatforms = [];
@@ -2975,6 +4178,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.checkpoints = [];
       this.rockDroppers = [];
       this.heartDrops = [];
+      this.coinDrops = [];
       this.startPlatformImgs = [];
       this.startPlatformCollider = void 0;
       this.startPlatformBounds = void 0;
@@ -2996,8 +4200,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       if (this.platformGroup?.children) this.platformGroup.clear(true, true);
       if (this.rockGroup?.children) this.rockGroup.clear(true, true);
       if (this.starGroup?.children) this.starGroup.clear(true, true);
+      this.clearAllActiveFlames();
+      if (this.flameMouthGlow?.active) this.flameMouthGlow.destroy();
+      this.flameMouthGlow = void 0;
       if (this.flameGroup?.children) this.flameGroup.clear(true, true);
       if (this.heartDropGroup?.children) this.heartDropGroup.clear(true, true);
+      if (this.coinDropGroup?.children) this.coinDropGroup.clear(true, true);
       if (this.levelGroup?.children) this.levelGroup.clear(true, true);
     }
     buildLevel(idx) {
@@ -3005,7 +4213,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.clearLevelObjects();
       const level = LEVELS[idx] ?? LEVELS[0];
       this.hasKey = false;
-      const savedStarMask = (this.saveData.levelStarMasks[String(level.id)] ?? 0) & 7;
+      const epProg = this.getEpisodeProgress();
+      const savedStarMask = (epProg.levelStarMasks[String(level.id)] ?? 0) & 7;
       this.runStarMask = savedStarMask;
       this.starsCollected = countStarMaskBits(savedStarMask);
       this.starsTotal = level.stars.length;
@@ -3017,6 +4226,10 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.jumpBufferTimer = 0;
       this.zoomPulseActive = false;
       this.flameCooldown = 0;
+      this.flameInputSuppressTimer = 0.26;
+      this.lastFlamePressed = true;
+      this.lastJumpPressed = true;
+      resetTouchInput();
       this.flameAnimTimer = 0;
       this.pendingFlameShot = false;
       this.pendingFlameDelay = 0;
@@ -3025,6 +4238,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.idleBlinkTimer = 2.6;
       this.idleBlinkActive = 0;
       this.runStepDustTimer = 0;
+      this.runStepSoundTimer = 0.08;
+      this.runStepAlt = false;
       this.landAnimTimer = 0;
       this.runStopping = false;
       this.playerPlatformId = null;
@@ -3046,11 +4261,13 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const starGroup = this.physics.add.group({ allowGravity: false, immovable: true });
       const flameGroup = this.physics.add.group({ allowGravity: false, immovable: false });
       const heartDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
+      const coinDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
       this.platformGroup = platformGroup;
       this.rockGroup = rockGroup;
       this.starGroup = starGroup;
       this.flameGroup = flameGroup;
       this.heartDropGroup = heartDropGroup;
+      this.coinDropGroup = coinDropGroup;
       for (const plat of level.platforms) {
         const blockSpan = 118;
         const totalWidth = plat.blocks * blockSpan + 6;
@@ -3127,22 +4344,48 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           cooldown: 0
         });
       }
-      for (const cp of level.checkpoints) {
-        const pole = this.add.image(cp.x, cp.y, "checkpoint_pole").setOrigin(0.5, 1).setScale(0.32).setDepth(6);
-        const flag = this.add.image(cp.x + 2, cp.y - 22, "checkpoint_flag").setOrigin(0.05, 0.5).setScale(0.085, 0.12).setAlpha(0.78).setTint(12105912).setDepth(7);
-        const zone = this.add.zone(cp.x, cp.y - 40, 44, 84);
-        this.physics.add.existing(zone, true);
+      for (let cpIdx = 0; cpIdx < level.checkpoints.length; cpIdx++) {
+        const cp = level.checkpoints[cpIdx];
+        const baseY = cp.y + CHECKPOINT_GROUND_SINK;
+        const flagLowY = baseY - CHECKPOINT_FLAG_LOW_OFFSET;
+        const flagTopY = baseY - CHECKPOINT_FLAG_TOP_OFFSET;
+        const glow = this.add.image(cp.x + 6, flagTopY - 4, "checkpoint_glow").setOrigin(0.5, 0.5).setScale(0.25).setAlpha(0).setBlendMode(import_phaser2.default.BlendModes.ADD).setDepth(6.2);
+        levelGroup.add(glow);
+        const pole = this.add.image(cp.x, baseY, "checkpoint_pole_v3").setOrigin(0.5, 1).setScale(CHECKPOINT_POLE_SCALE).setDepth(6.4);
         levelGroup.add(pole);
-        levelGroup.add(flag);
+        const flagStrips = [];
+        const texW = 256;
+        const texH = 256;
+        for (let i = 0; i < CHECKPOINT_FLAG_STRIPS; i++) {
+          const sx = Math.floor(i * texW / CHECKPOINT_FLAG_STRIPS);
+          const nextSx = Math.floor((i + 1) * texW / CHECKPOINT_FLAG_STRIPS);
+          const cropW = i < CHECKPOINT_FLAG_STRIPS - 1 ? nextSx - sx + 1.5 : texW - sx;
+          const strip = this.add.image(cp.x + CHECKPOINT_FLAG_ATTACH_X, flagLowY, "checkpoint_flag_v3").setOrigin(0, 0.5).setScale(CHECKPOINT_FLAG_SCALE).setCrop(sx, 0, cropW, texH).setDepth(6.7);
+          levelGroup.add(strip);
+          flagStrips.push(strip);
+        }
+        const zone = this.add.zone(cp.x, cp.y - 46, 52, 96);
+        this.physics.add.existing(zone, true);
         levelGroup.add(zone);
-        this.checkpoints.push({
+        const cpRuntime = {
           x: cp.x,
           y: cp.y,
+          baseY,
+          flagLowY,
+          flagTopY,
           pole,
-          flag,
+          glow,
+          flagStrips,
           zone,
-          activated: false
-        });
+          activated: false,
+          raiseProgress: 0,
+          unfurlProgress: 0,
+          wavePhase: cpIdx * 1.7,
+          gustBoost: 0,
+          hoistSparkleTimer: 0
+        };
+        this.renderCheckpointFlag(cpRuntime);
+        this.checkpoints.push(cpRuntime);
       }
       const doorVisualY = level.doorPos.y + DOOR_GROUND_SINK;
       this.doorGlow = this.add.image(level.doorPos.x, doorVisualY, "door_portal_glow").setOrigin(0.5, 1).setScale(DOOR_SCALE).setDepth(5.5).setVisible(false);
@@ -3166,24 +4409,32 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       level.stars.forEach((s, starIdx) => {
         const alreadyCollected = Boolean(savedStarMask & 1 << starIdx);
         if (alreadyCollected) {
-          const ghost = this.add.image(s.x, s.y, "berry_gem").setOrigin(0.5, 0.5).setScale(0.14).setAlpha(0.28).setTint(12110008).setDepth(7.5);
+          const ghost = this.add.image(s.x, s.y, "hud_star").setOrigin(0.5, 0.5).setScale(0.62).setAlpha(0.32).setTint(12110008).setDepth(7.5);
           levelGroup.add(ghost);
           return;
         }
-        const star = this.physics.add.sprite(s.x, s.y, "berry_gem_anim", 0).setOrigin(0.5, 0.5).setScale(0.15).setDepth(8);
+        const star = this.physics.add.image(s.x, s.y, "hud_star").setOrigin(0.5, 0.5).setScale(0.66).setDepth(8);
         starGroup.add(star);
         star.setData("starIndex", starIdx);
         const sBody = star.body;
         sBody.setAllowGravity(false);
         sBody.setImmovable(true);
-        sBody.setSize(220, 220);
-        sBody.setOffset(146, 146);
+        sBody.setSize(52, 52);
+        sBody.setOffset(5, 4);
         sBody.updateFromGameObject();
-        star.play("star_float");
         this.tweens.add({
           targets: star,
           y: s.y - 6,
           duration: 850 + Math.random() * 250,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut"
+        });
+        this.tweens.add({
+          targets: star,
+          scaleX: 0.72,
+          scaleY: 0.72,
+          duration: 1050 + Math.random() * 200,
           yoyo: true,
           repeat: -1,
           ease: "Sine.easeInOut"
@@ -3304,7 +4555,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
       for (const rd of level.rockDroppers) {
         const warnLine = this.add.rectangle(rd.x, rd.warnY + 140, 6, 280, 16740440, 0).setDepth(4);
-        const warnIcon = this.add.image(rd.x, rd.warnY, "warn_px").setScale(1.1).setAlpha(0).setDepth(15);
+        const warnIcon = this.add.image(rd.x, rd.warnY, "warn_px").setScale(0.275).setAlpha(0).setDepth(15);
         levelGroup.add(warnLine);
         levelGroup.add(warnIcon);
         this.rockDroppers.push({
@@ -3321,7 +4572,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
       if (idx === 0) {
         this.startHintText = this.add.text(level.spawn.x + 50, level.spawn.y + 62, this.t.hintLevel1, {
-          fontFamily: "'Tovari Sans', sans-serif",
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
           fontSize: "15px",
           color: "#fff9e6",
           backgroundColor: "#3a271c",
@@ -3332,7 +4584,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         levelGroup.add(this.startHintText);
       } else if (level.boss) {
         this.startHintText = this.add.text(level.spawn.x + 25, level.spawn.y + 62, this.t.hintBoss, {
-          fontFamily: "'Tovari Sans', sans-serif",
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
           fontSize: "15px",
           color: "#fff9e6",
           backgroundColor: "#3a271c",
@@ -3387,11 +4640,16 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
       this.physics.add.collider(this.player, platformGroup);
       this.physics.add.collider(heartDropGroup, platformGroup);
+      this.physics.add.collider(coinDropGroup, platformGroup);
       for (const mp of this.movingPlatforms) {
         this.physics.add.collider(heartDropGroup, mp.sprite);
+        this.physics.add.collider(coinDropGroup, mp.sprite);
       }
       this.physics.add.overlap(this.player, heartDropGroup, (_p, heartObj) => {
         this.handleHeartDropPickup(heartObj);
+      });
+      this.physics.add.overlap(this.player, coinDropGroup, (_p, coinObj) => {
+        this.handleCoinDropPickup(coinObj);
       });
       for (const m of this.mushrooms) {
         this.physics.add.overlap(this.player, m.sprite, () => this.handleMushroomBounce(m));
@@ -3449,33 +4707,30 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     spawnGoldenKey(x, y, stationary = false) {
       const levelGroup = this.levelGroup ?? (this.levelGroup = this.add.group());
-      if (stationary) {
-        this.keySprite = this.physics.add.sprite(x, y, "golden_key").setOrigin(0.5, 0.5).setScale(0.21).setDepth(8);
-        const keyBody = this.keySprite.body;
-        keyBody.setAllowGravity(false);
-        keyBody.setImmovable(true);
-        keyBody.moves = false;
-        keyBody.setSize(90, 210);
-        keyBody.setOffset(19, 23);
-        keyBody.updateFromGameObject();
-        keyBody.prev.copy(keyBody.position);
-        keyBody.prevFrame.copy(keyBody.position);
-      } else {
-        this.keySprite = this.physics.add.sprite(x, y, "golden_key_anim", 0).setOrigin(0.5, 0.5).setScale(0.21).setDepth(8);
-        const keyBody = this.keySprite.body;
-        keyBody.setAllowGravity(false);
-        keyBody.setImmovable(true);
-        keyBody.moves = false;
-        keyBody.setSize(150, 250);
-        keyBody.setOffset(181, 131);
-        keyBody.updateFromGameObject();
-        keyBody.prev.copy(keyBody.position);
-        keyBody.prevFrame.copy(keyBody.position);
-        this.keySprite.play("key_float");
+      this.keySprite = this.physics.add.sprite(x, y, "hud_key_gold").setOrigin(0.5, 0.5).setScale(0.76).setDepth(8);
+      const keyBody = this.keySprite.body;
+      keyBody.setAllowGravity(false);
+      keyBody.setImmovable(true);
+      keyBody.moves = false;
+      keyBody.setSize(52, 56);
+      keyBody.setOffset(4, 4);
+      keyBody.updateFromGameObject();
+      keyBody.prev.copy(keyBody.position);
+      keyBody.prevFrame.copy(keyBody.position);
+      if (!stationary) {
         this.tweens.add({
           targets: this.keySprite,
           y: y - 8,
           duration: 950,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut"
+        });
+        this.tweens.add({
+          targets: this.keySprite,
+          scaleX: 0.82,
+          scaleY: 0.82,
+          duration: 1100,
           yoyo: true,
           repeat: -1,
           ease: "Sine.easeInOut"
@@ -3487,36 +4742,147 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     activateCheckpoint(cp) {
       if (cp.activated || this.celebrating) return;
       cp.activated = true;
+      cp.gustBoost = 1;
+      cp.hoistSparkleTimer = 0.04;
       this.activeCheckpoint = { x: cp.x, y: cp.y };
-      cp.flag.clearTint();
-      cp.flag.setAlpha(1);
-      this.tweens.killTweensOf(cp.flag);
+      this.tweens.killTweensOf(cp.pole);
+      cp.pole.setScale(CHECKPOINT_POLE_SCALE);
       this.tweens.add({
-        targets: cp.flag,
-        y: cp.y - 65,
-        scaleX: 0.17,
-        scaleY: 0.16,
-        duration: 420,
-        ease: "Back.easeOut",
+        targets: cp.pole,
+        scaleX: CHECKPOINT_POLE_SCALE * 1.13,
+        scaleY: CHECKPOINT_POLE_SCALE * 0.93,
+        duration: 95,
+        ease: "Quad.easeOut",
         onComplete: () => {
-          if (cp.flag.active) {
-            this.tweens.add({
-              targets: cp.flag,
-              angle: { from: -4, to: 5 },
-              scaleX: { from: 0.17, to: 0.148 },
-              duration: 620,
-              yoyo: true,
-              repeat: -1,
-              ease: "Sine.easeInOut"
-            });
-          }
+          if (!cp.pole.active) return;
+          this.tweens.add({
+            targets: cp.pole,
+            scaleX: CHECKPOINT_POLE_SCALE,
+            scaleY: CHECKPOINT_POLE_SCALE,
+            duration: 340,
+            ease: "Back.easeOut"
+          });
         }
       });
-      this.audio.playSfx("sfx_checkpoint", 0.72);
-      this.spawnSparkleBurst(cp.x + 8, cp.y - 64, 18, [16766784, 11075518, 16777215]);
-      this.spawnFloatingPopup(cp.x, cp.y - 90, this.t.popupSaved, "#a8ffbe");
+      this.tweens.killTweensOf(cp);
+      this.tweens.add({
+        targets: cp,
+        raiseProgress: 1,
+        duration: 560,
+        ease: "Back.easeOut"
+      });
+      this.tweens.add({
+        targets: cp,
+        unfurlProgress: 1,
+        duration: 460,
+        ease: "Cubic.easeOut"
+      });
+      if (cp.glow.active) {
+        this.tweens.killTweensOf(cp.glow);
+        cp.glow.setPosition(cp.x + 12, cp.flagTopY - 2);
+        cp.glow.setScale(0.28).setAlpha(0);
+        this.tweens.add({
+          targets: cp.glow,
+          scale: 1.18,
+          alpha: 0.9,
+          duration: 240,
+          ease: "Quad.easeOut",
+          onComplete: () => {
+            if (!cp.glow.active) return;
+            this.tweens.add({
+              targets: cp.glow,
+              scale: 0.72,
+              alpha: 0.36,
+              duration: 420,
+              ease: "Sine.easeInOut",
+              onComplete: () => {
+                if (!cp.glow.active) return;
+                this.tweens.add({
+                  targets: cp.glow,
+                  scale: { from: 0.68, to: 0.8 },
+                  alpha: { from: 0.28, to: 0.46 },
+                  duration: 1350,
+                  yoyo: true,
+                  repeat: -1,
+                  ease: "Sine.easeInOut"
+                });
+              }
+            });
+          }
+        });
+      }
+      const ring = this.add.image(cp.x, cp.flagTopY - 12, "unlock_ring_px").setOrigin(0.5).setScale(0.14).setAlpha(0.95).setBlendMode(import_phaser2.default.BlendModes.ADD).setDepth(19);
+      this.tweens.add({
+        targets: ring,
+        scale: 0.86,
+        alpha: 0,
+        duration: 460,
+        ease: "Cubic.easeOut",
+        onComplete: () => ring.destroy()
+      });
+      this.audio.playSfx("sfx_checkpoint", 0.78);
+      this.spawnSparkleBurst(cp.x + 10, cp.flagTopY - 4, 24, [16766784, 16775364, 16757575, 16777215]);
+      this.spawnConfettiBurst(cp.x + 10, cp.flagTopY - 6, 22);
       gameBus.emit("hud:toast", this.t.toastCheckpoint, "#a8ffbe");
       this.emitHudState();
+    }
+    updateCheckpoints(dt) {
+      for (const cp of this.checkpoints) {
+        if (!cp.pole.active) continue;
+        if (cp.gustBoost > 0) {
+          cp.gustBoost = Math.max(0, cp.gustBoost - dt * 0.85);
+        }
+        if (cp.activated && cp.raiseProgress < 0.96) {
+          cp.hoistSparkleTimer -= dt;
+          if (cp.hoistSparkleTimer <= 0) {
+            cp.hoistSparkleTimer = 0.065;
+            const curY = import_phaser2.default.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
+            this.spawnSparkleBurst(cp.x + 8, curY, 4, [16766784, 16775364, 16777215]);
+          }
+        }
+        const waveSpeed = cp.activated ? 5.6 + cp.gustBoost * 4.4 : 2.1;
+        cp.wavePhase += dt * waveSpeed;
+        this.renderCheckpointFlag(cp);
+      }
+    }
+    renderCheckpointFlag(cp) {
+      const strips = cp.flagStrips;
+      const count = strips.length;
+      if (count === 0) return;
+      const uProgress = import_phaser2.default.Math.Clamp(cp.unfurlProgress, 0, 1);
+      const flagY = import_phaser2.default.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
+      const attachX = cp.x + CHECKPOINT_FLAG_ATTACH_X;
+      const gustStretch = cp.gustBoost * 0.09;
+      const scaleX = CHECKPOINT_FLAG_SCALE * (0.58 + 0.42 * uProgress + gustStretch);
+      const scaleY = CHECKPOINT_FLAG_SCALE * (0.86 + 0.14 * uProgress);
+      const alpha = 0.92 + 0.08 * uProgress;
+      const ampY = cp.activated ? 3.2 + cp.gustBoost * 2.9 : 0.85;
+      const horizAmp = cp.activated ? 1.35 + cp.gustBoost * 1.15 : 0.35;
+      const droopAmp = (1 - uProgress) * 6.5;
+      for (let i = 0; i < count; i++) {
+        const strip = strips[i];
+        if (!strip.active) continue;
+        const u = count > 1 ? i / (count - 1) : 0;
+        const pin = Math.pow(u, 1.35);
+        const primaryWave = Math.sin(cp.wavePhase - u * 4.4);
+        const secondaryFlutter = Math.sin(cp.wavePhase * 1.9 - u * 7.6 + 1.1) * 0.28;
+        const wave = primaryWave + secondaryFlutter;
+        const dy = pin * wave * ampY + Math.pow(u, 1.45) * droopAmp;
+        const dx = -Math.pow(u, 1.55) * (0.65 + 0.55 * Math.cos(cp.wavePhase * 1.1 - u * 3.8)) * horizAmp;
+        const crestShade = Math.cos(cp.wavePhase - u * 4.4) * pin;
+        if (uProgress > 0.02) {
+          const shade = import_phaser2.default.Math.Clamp(0.93 + crestShade * 0.07, 0.85, 1);
+          const r = Math.round(import_phaser2.default.Math.Linear(198, 255, uProgress) * shade);
+          const g = Math.round(import_phaser2.default.Math.Linear(204, 251, uProgress) * shade);
+          const b = Math.round(import_phaser2.default.Math.Linear(210, 246, uProgress) * shade);
+          strip.setTint(r << 16 | g << 8 | b);
+        } else {
+          strip.setTint(13028562);
+        }
+        strip.setPosition(attachX + dx, flagY + dy);
+        strip.setScale(scaleX, scaleY);
+        strip.setAlpha(alpha);
+      }
     }
     getDragonScaleMult(textureKey) {
       if (textureKey === "dragon_boy_run_sheet") return DRAGON_RUN_SCALE_MULT;
@@ -3568,8 +4934,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
     }
     updateCameraLayout() {
-      const vw = this.scale.width;
-      const vh = this.scale.height;
+      const { width: vw, height: vh, dpr } = getLogicalSize(this);
       const level = LEVELS[this.levelIndex] ?? LEVELS[0];
       const isBossLevel = Boolean(level.boss);
       const refW = isBossLevel ? 871 : 765;
@@ -3580,13 +4945,13 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const targetZoom = import_phaser2.default.Math.Clamp(Math.min(vw / refW, vh / refH), minZoom, maxZoom);
       this.baseZoom = Math.max(targetZoom, fitWorldZoom);
       if (!this.zoomPulseActive) {
-        this.cameras.main.setZoom(this.baseZoom);
+        this.cameras.main.setZoom(this.baseZoom * dpr);
       }
       this.layoutParallax();
     }
     update(_time, delta) {
       const dt = Math.min(delta, 50) / 1e3;
-      if (this.screen === "title" || this.screen === "selector" || this.screen === "settings") {
+      if (this.screen === "title" || this.screen === "selector" || this.screen === "settings" || this.screen === "stories") {
         this.animTime += dt;
         if (this.player?.active) {
           this.updateIdlePose(dt);
@@ -3656,6 +5021,9 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         return;
       }
       this.animTime += dt;
+      if (this.flameInputSuppressTimer > 0) {
+        this.flameInputSuppressTimer = Math.max(0, this.flameInputSuppressTimer - dt);
+      }
       if (this.flameCooldown > 0) {
         this.flameCooldown = Math.max(0, this.flameCooldown - dt);
         gameBus.emit("hud:cooldown", this.flameCooldown, this.flameStats.cooldown);
@@ -3731,6 +5099,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.updateRockDroppers(dt);
       this.updateFlames(dt, level.worldWidth);
       this.updateHeartDrops(dt, level.worldHeight);
+      this.updateCoinDrops(dt, level.worldHeight);
+      this.updateCheckpoints(dt);
       for (const obj of this.rockGroup?.getChildren() ?? []) {
         const rock = obj;
         if (rock.active && rock.y > level.worldHeight + 120) {
@@ -3770,10 +5140,15 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
       const onGround = body.blocked.down || body.touching.down || ridingMovingPlatform;
       if (onGround) {
-        const landedFromFall = !this.wasOnGround && (this.airborneAnimGrace > 0.08 || body.velocity.y > 140);
+        const fallDuration = this.airborneAnimGrace;
+        const landedFromFall = !this.wasOnGround && (fallDuration > 0.08 || body.velocity.y > 140);
         this.airborneAnimGrace = 0;
         if (landedFromFall) {
           this.spawnDustBurst(this.player.x, this.player.y, 5);
+          const landVol = import_phaser2.default.Math.Clamp(0.4 + fallDuration * 0.25, 0.4, 0.62);
+          const landRate = 0.94 + Math.random() * 0.12;
+          this.audio.playSfx("sfx_land", landVol, landRate);
+          this.runStepSoundTimer = 0.14;
           this.landAnimTimer = 0.24;
           const isLandingAnim = this.player.anims.isPlaying && this.player.anims.currentAnim?.key === "dragon_boy_jump_land";
           if (!isLandingAnim && this.flameAnimTimer <= 0 && input.moveX === 0) {
@@ -3843,7 +5218,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       if (onGround) {
         this.jumpHeld = false;
       }
-      if (input.flameJustPressed && this.flameCooldown <= 0) {
+      if (input.flameJustPressed && this.flameCooldown <= 0 && this.flameInputSuppressTimer <= 0) {
         this.fireFlame();
       }
       if (this.pendingFlameShot) {
@@ -3858,10 +5233,24 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         if (!this.pendingFlameShot) {
           this.flameMouthEmberTimer -= dt;
           if (this.flameMouthEmberTimer <= 0) {
-            this.flameMouthEmberTimer = 0.055;
-            this.spawnFlameBurst(this.player.x + this.facingDir * 24, this.player.y - 34, 3);
+            this.flameMouthEmberTimer = 0.052;
+            const dir = this.facingDir;
+            this.spawnDirectionalEmbers(
+              this.player.x + dir * 26,
+              this.player.y - 34,
+              dir,
+              2,
+              0.55
+            );
           }
         }
+        if (this.flameAnimTimer <= 0 && this.flameMouthGlow?.active) {
+          this.flameMouthGlow.destroy();
+          this.flameMouthGlow = void 0;
+        }
+      } else if (this.flameMouthGlow?.active) {
+        this.flameMouthGlow.destroy();
+        this.flameMouthGlow = void 0;
       }
       this.updateDragonAnimation(dt, onGround, body.velocity.x, body.velocity.y, input.moveX);
       if (this.player.y > level.worldHeight + 90) {
@@ -4263,19 +5652,25 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     handleFlameHitBoss(flame) {
       const boss = this.boss;
       if (!flame.active || !boss || !boss.sprite.active || boss.hp <= 0 || this.celebrating) return;
+      const af = this.findActiveFlame(flame);
+      if (af?.dissipating) return;
       if (!boss.engaged) {
-        flame.destroy();
+        if (af) this.destroyActiveFlame(af);
+        else flame.destroy();
         return;
       }
       const fx = flame.x;
       const fy = flame.y;
-      flame.destroy();
-      const dmg = this.flameStats.damage;
+      const dmg = af?.damage ?? this.flameStats.damage;
+      const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+      const dir = af?.dir ?? this.facingDir;
+      if (af) this.destroyActiveFlame(af);
+      else flame.destroy();
       boss.hp = Math.max(0, boss.hp - dmg);
       boss.hitFlashTimer = 0.14;
       boss.sprite.setTint(16765056).setTintMode(import_phaser2.default.TintModes.FILL);
       this.audio.playSfx("sfx_boss_hit", 0.72);
-      this.spawnFlameBurst(fx, fy, 14);
+      this.spawnFlameImpact(fx, fy, powerScale, boss.hp <= 0, dir);
       this.spawnFloatingPopup(boss.sprite.x, boss.sprite.y - 108, `-${dmg}`, "#ffdf78");
       this.emitHudState();
       if (boss.hp <= 0) {
@@ -4291,13 +5686,10 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       boss.sprite.destroy();
       this.boss = void 0;
       this.enemiesDefeated += 1;
-      this.score += 1e3;
-      this.updateHighScore();
       this.audio.playSfx("sfx_enemy_poof", 0.85);
       this.cameras.main.shake(220, 0.01);
       this.spawnFlameBurst(bx, by, 28);
       this.spawnSparkleBurst(bx, by, 30, [16766784, 16775620, 16751164, 16777215]);
-      this.spawnFloatingPopup(bx, by - 26, "+1000", "#ffe675");
       this.spawnGoldenKey(bx, keyY, true);
       this.spawnSparkleBurst(bx, keyY, 24, [16766784, 16775620, 16777215]);
       gameBus.emit("hud:toast", this.t.toastBossDefeated, "#ffe875");
@@ -4335,13 +5727,49 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         this.idleBlinkActive = 0;
         this.landAnimTimer = 0;
         this.runStopping = false;
-        this.player.anims.timeScale = 1;
+        const animDur = Math.max(0.14, this.flameAnimDuration);
+        const progress = import_phaser2.default.Math.Clamp(1 - this.flameAnimTimer / animDur, 0, 1);
+        this.player.anims.timeScale = import_phaser2.default.Math.Clamp(0.33 / animDur, 0.9, 2.2);
         if (this.player.texture.key !== "dragon_boy_flame_sheet") {
           this.player.play("dragon_boy_breath", true);
         }
+        const dir = this.facingDir;
+        let recoilOffset = 0;
+        if (progress < 0.18) {
+          const u = progress / 0.18;
+          recoilOffset = -dir * 0.025 * Math.sin(u * Math.PI * 0.5);
+        } else if (progress < 0.42) {
+          const u = (progress - 0.18) / 0.24;
+          const ease = 1 - Math.pow(1 - u, 2);
+          recoilOffset = dir * (-0.025 + 0.07 * ease);
+        } else {
+          const u = (progress - 0.42) / 0.58;
+          const ease = 1 - Math.pow(1 - u, 2);
+          recoilOffset = dir * (0.045 * (1 - ease));
+        }
         this.player.setAngle(0);
+        this.player.setOrigin(0.5 + recoilOffset, 1);
         this.applyDragonScale();
+        if (this.flameMouthGlow?.active) {
+          const mouthX = this.player.x + dir * 25;
+          const mouthY = this.player.y - 34;
+          this.flameMouthGlow.setPosition(mouthX, mouthY);
+          const powerScale = this.getFlamePowerScale(this.flameStats.damage);
+          if (this.pendingFlameShot) {
+            const chargeU = import_phaser2.default.Math.Clamp(progress / 0.18, 0, 1);
+            this.flameMouthGlow.setScale((0.18 + chargeU * 0.28) * powerScale);
+            this.flameMouthGlow.setAlpha(0.35 + chargeU * 0.5);
+          } else {
+            const fadeU = import_phaser2.default.Math.Clamp((progress - 0.18) / 0.82, 0, 1);
+            const flicker = 0.88 + 0.12 * Math.sin(this.animTime * 55);
+            this.flameMouthGlow.setScale(0.52 * (1 - fadeU * 0.65) * powerScale * flicker);
+            this.flameMouthGlow.setAlpha((1 - fadeU) * 0.72 * flicker);
+          }
+        }
         return;
+      }
+      if (this.player.originX !== 0.5 || this.player.originY !== 1) {
+        this.player.setOrigin(0.5, 1);
       }
       const showAirborne = !onGround && (vy < -25 || vy > 70 || this.airborneAnimGrace > 0.045);
       if (showAirborne) {
@@ -4388,11 +5816,23 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           this.runStepDustTimer = 0.24;
           this.spawnDustBurst(this.player.x - (this.facingDir > 0 ? 8 : -8), this.player.y, 2);
         }
+        if (absVx > 28) {
+          this.runStepSoundTimer -= dt * rate;
+          if (this.runStepSoundTimer <= 0) {
+            this.runStepSoundTimer = 0.23;
+            this.runStepAlt = !this.runStepAlt;
+            const basePitch = this.runStepAlt ? 0.94 : 1.08;
+            const jitter = (Math.random() - 0.5) * 0.06;
+            this.audio.playSfx("sfx_step", 0.34, basePitch + jitter);
+          }
+        }
       } else if (this.landAnimTimer > 0) {
+        this.runStepSoundTimer = 0.09;
         this.landAnimTimer = Math.max(0, this.landAnimTimer - dt);
         this.player.anims.timeScale = 1;
         this.applyDragonScale();
       } else {
+        this.runStepSoundTimer = 0.07;
         const curAnim = this.player.anims.isPlaying ? this.player.anims.currentAnim?.key : void 0;
         if (curAnim === "dragon_boy_run_loop" || curAnim === "dragon_boy_run_start") {
           this.runStopping = true;
@@ -4409,74 +5849,454 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         }
       }
     }
+    getFlamePowerScale(damage) {
+      return import_phaser2.default.Math.Clamp(1 + (Math.max(1, damage) - 1) * 0.12, 0.92, 1.48);
+    }
+    findActiveFlame(sprite) {
+      return this.activeFlames.find((af) => af.sprite === sprite);
+    }
+    destroyActiveFlame(af) {
+      if (af.aura?.active) af.aura.destroy();
+      if (af.core?.active) af.core.destroy();
+      for (const node of af.trail) {
+        if (node.sprite?.active) node.sprite.destroy();
+      }
+      if (af.sprite?.active) af.sprite.destroy();
+      this.activeFlames = this.activeFlames.filter((item) => item !== af);
+    }
+    clearAllActiveFlames() {
+      for (const af of [...this.activeFlames]) {
+        this.destroyActiveFlame(af);
+      }
+      this.activeFlames = [];
+    }
     fireFlame() {
       if (!this.flameGroup || !this.player?.active) return;
-      this.flameCooldown = this.flameStats.cooldown;
-      gameBus.emit("hud:cooldown", this.flameCooldown, this.flameStats.cooldown);
-      this.flameAnimTimer = 0.3;
+      const cooldown = Math.max(0.12, this.flameStats.cooldown);
+      this.flameCooldown = cooldown;
+      gameBus.emit("hud:cooldown", this.flameCooldown, cooldown);
+      const animDur = import_phaser2.default.Math.Clamp(cooldown * 0.65, 0.16, 0.34);
+      this.flameAnimDuration = animDur;
+      this.flameAnimTimer = animDur;
       this.pendingFlameShot = true;
-      this.pendingFlameDelay = 0.055;
+      this.pendingFlameDelay = Math.min(0.06, animDur * 0.2);
       this.flameMouthEmberTimer = 0;
       this.idleBlinkActive = 0;
       this.landAnimTimer = 0;
       this.runStopping = false;
-      this.player.anims.timeScale = 1;
+      this.player.anims.timeScale = import_phaser2.default.Math.Clamp(0.33 / animDur, 0.9, 2.2);
       this.player.play("dragon_boy_breath", true);
       this.applyDragonScale();
       this.syncDragonBody();
+      if (this.flameMouthGlow?.active) {
+        this.flameMouthGlow.destroy();
+      }
+      const dir = this.facingDir;
+      const powerScale = this.getFlamePowerScale(this.flameStats.damage);
+      this.flameMouthGlow = this.add.image(this.player.x + dir * 25, this.player.y - 34, "flame_aura_glow").setDepth(14).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.2 * powerScale).setAlpha(0.42);
     }
     spawnFlameProjectile() {
       if (!this.flameGroup || !this.player?.active || this.celebrating) return;
-      this.audio.playSfx("sfx_flame", 0.68);
-      const dir = this.facingDir;
-      const spawnX = this.player.x + dir * 28;
-      const spawnY = this.player.y - 34;
-      const flame = this.physics.add.sprite(spawnX, spawnY, "flame_proj").setOrigin(0.5, 0.5).setScale(1.18).setFlipX(this.facingDir < 0).setDepth(12);
+      const stats = this.flameStats;
+      const powerScale = this.getFlamePowerScale(stats.damage);
+      const speed = Math.max(40, stats.speed);
+      const maxRange = Math.max(36, stats.range);
+      const speedFactor = import_phaser2.default.Math.Clamp(speed / DEFAULT_FLAME_STATS.speed, 0.72, 2.1);
+      this.audio.playSfx("sfx_flame", Math.min(0.88, 0.68 + (powerScale - 1) * 0.3));
+      const dir = this.facingDir >= 0 ? 1 : -1;
+      const mouthX = this.player.x + dir * 27;
+      const mouthY = this.player.y - 34;
+      const spawnX = mouthX + dir * 8;
+      const spawnY = mouthY;
+      this.spawnMuzzleBurst(mouthX, mouthY, dir, powerScale, speedFactor);
+      const baseScaleX = 0.255 * powerScale * (0.94 + Math.min(0.32, (speedFactor - 1) * 0.22));
+      const baseScaleY = 0.26 * powerScale;
+      const flame = this.physics.add.sprite(spawnX, spawnY, "flame_stream_sheet", 0).setOrigin(0.5, 0.5).setScale(baseScaleX * 0.72, baseScaleY * 0.72).setFlipX(dir < 0).setDepth(12);
+      flame.play("flame_stream_loop");
+      flame.anims.timeScale = import_phaser2.default.Math.Clamp(0.85 + speedFactor * 0.25, 0.85, 1.55);
       this.flameGroup.add(flame);
       const fBody = flame.body;
-      fBody.setAllowGravity(false);
-      fBody.setVelocityX(dir * this.flameStats.speed);
-      fBody.setSize(30, 20);
+      fBody.setSize(148, 76, false);
+      fBody.setOffset(dir > 0 ? 84 : 24, 26);
       fBody.updateFromGameObject();
-      flame.setData("spawnX", spawnX);
-      flame.setData("maxRange", this.flameStats.range);
-      flame.setData("emberTimer", 0);
-      this.spawnFlameBurst(spawnX + dir * 4, spawnY, 9);
+      fBody.prev.copy(fBody.position);
+      fBody.prevFrame.copy(fBody.position);
+      fBody.setAllowGravity(false);
+      fBody.setVelocityX(dir * speed);
+      const aura = this.add.image(spawnX, spawnY, "flame_aura_glow").setDepth(11).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.62 * powerScale, 0.44 * powerScale).setAlpha(0.74);
+      const core = this.add.image(spawnX + dir * 10 * powerScale, spawnY, "flame_core_tex").setDepth(13).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.42 * powerScale, 0.34 * powerScale).setAlpha(0.95);
+      const trailTints = [16767083, 16749604, 16733460, 14035724, 10360840];
+      const trail = trailTints.map((tint, i) => {
+        const wisp = this.add.image(spawnX - dir * (i + 1) * 5, spawnY, "flame_wisp_tex").setOrigin(0.65, 0.5).setFlipX(dir < 0).setDepth(11.5 - i * 0.05).setBlendMode(import_phaser2.default.BlendModes.ADD).setTint(tint).setScale((0.5 - i * 0.072) * powerScale, (0.36 - i * 0.05) * powerScale).setAlpha(0.58 - i * 0.09);
+        return {
+          sprite: wisp,
+          x: spawnX - dir * (i + 1) * 5,
+          y: spawnY,
+          phase: i * 1.15
+        };
+      });
+      this.activeFlames.push({
+        sprite: flame,
+        aura,
+        core,
+        trail,
+        dir,
+        spawnX,
+        spawnY,
+        maxRange,
+        speed,
+        damage: stats.damage,
+        powerScale,
+        speedFactor,
+        baseScaleX,
+        baseScaleY,
+        age: 0,
+        seed: Math.random() * Math.PI * 2,
+        emberTimer: 0.01,
+        smokeTimer: 0.04,
+        dissipating: false,
+        dissipateTimer: 0,
+        dissipateDuration: 0.24,
+        vx: dir * speed
+      });
+    }
+    spawnMuzzleBurst(x, y, dir, powerScale, speedFactor) {
+      const flash = this.add.image(x + dir * 4, y, "flame_core_tex").setDepth(16).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.32 * powerScale).setAlpha(0.98);
+      this.tweens.add({
+        targets: flash,
+        x: x + dir * 14,
+        scaleX: 0.82 * powerScale,
+        scaleY: 0.62 * powerScale,
+        alpha: 0,
+        duration: 135,
+        ease: "Cubic.easeOut",
+        onComplete: () => {
+          if (flash.active) flash.destroy();
+        }
+      });
+      const ring = this.add.image(x + dir * 6, y, "flame_ring_tex").setDepth(15).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.14 * powerScale, 0.28 * powerScale).setAlpha(0.92);
+      this.tweens.add({
+        targets: ring,
+        x: x + dir * (22 + speedFactor * 8),
+        scaleX: 0.42 * powerScale,
+        scaleY: 0.78 * powerScale,
+        alpha: 0,
+        duration: 195,
+        ease: "Quad.easeOut",
+        onComplete: () => {
+          if (ring.active) ring.destroy();
+        }
+      });
+      const tongues = [
+        { deg: -24, dist: 32, sx: 0.54, sy: 0.26, tint: 16739866, dur: 175 },
+        { deg: -7, dist: 44, sx: 0.68, sy: 0.34, tint: 16762949, dur: 195 },
+        { deg: 7, dist: 42, sx: 0.64, sy: 0.32, tint: 16752676, dur: 185 },
+        { deg: 24, dist: 30, sx: 0.5, sy: 0.25, tint: 15219474, dur: 170 }
+      ];
+      for (const t of tongues) {
+        const rad = import_phaser2.default.Math.DegToRad(t.deg);
+        const tongue = this.add.image(x + dir * 3, y, "flame_wisp_tex").setOrigin(0.15, 0.5).setFlipX(dir < 0).setAngle(dir > 0 ? t.deg : -t.deg).setDepth(15).setBlendMode(import_phaser2.default.BlendModes.ADD).setTint(t.tint).setScale(t.sx * 0.35 * powerScale, t.sy * 0.55 * powerScale).setAlpha(0.95);
+        const travel = t.dist * powerScale * (0.85 + speedFactor * 0.2);
+        this.tweens.add({
+          targets: tongue,
+          x: x + dir * (6 + Math.cos(rad) * travel),
+          y: y + Math.sin(rad) * travel,
+          scaleX: t.sx * 1.18 * powerScale,
+          scaleY: t.sy * 0.28 * powerScale,
+          alpha: 0,
+          duration: t.dur,
+          ease: "Cubic.easeOut",
+          onComplete: () => {
+            if (tongue.active) tongue.destroy();
+          }
+        });
+      }
+      const sparkCount = Math.round(7 * powerScale);
+      this.spawnDirectionalSparks(x + dir * 6, y, dir, sparkCount, powerScale, speedFactor);
+      this.spawnDirectionalEmbers(x + dir * 5, y, dir, Math.round(8 * powerScale), powerScale);
+    }
+    spawnDirectionalSparks(x, y, dir, count, powerScale, speedFactor) {
+      const baseAngle = dir > 0 ? 0 : 180;
+      const minSpeed = (95 + speedFactor * 55) * powerScale;
+      const maxSpeed = (210 + speedFactor * 95) * powerScale;
+      const emitter = this.add.particles(x, y, "flame_spark_tex", {
+        speed: { min: minSpeed, max: maxSpeed },
+        angle: { min: baseAngle - 28, max: baseAngle + 28 },
+        gravityY: -35,
+        scaleX: { start: 0.65 * powerScale, end: 0.1 },
+        scaleY: { start: 0.45 * powerScale, end: 0.08 },
+        alpha: { start: 1, end: 0 },
+        lifespan: { min: 150, max: 310 },
+        blendMode: import_phaser2.default.BlendModes.ADD,
+        rotate: {
+          onEmit: (p) => {
+            const vx = p?.velocityX ?? dir;
+            const vy = p?.velocityY ?? 0;
+            return import_phaser2.default.Math.RadToDeg(Math.atan2(vy, vx));
+          }
+        },
+        emitting: false
+      });
+      emitter.setDepth(17);
+      emitter.explode(count);
+      this.time.delayedCall(360, () => emitter.destroy());
+    }
+    spawnDirectionalEmbers(x, y, dir, count, scaleMult = 1) {
+      const baseAngle = dir > 0 ? 0 : 180;
+      const emitter = this.add.particles(x, y, "ember_px", {
+        speed: { min: 45, max: 160 },
+        angle: { min: baseAngle - 36, max: baseAngle + 36 },
+        gravityY: -75,
+        scale: { start: 0.95 * scaleMult, end: 0 },
+        alpha: { start: 0.96, end: 0 },
+        lifespan: { min: 200, max: 420 },
+        tint: [16774832, 16755243, 16732699],
+        blendMode: import_phaser2.default.BlendModes.ADD,
+        emitting: false
+      });
+      emitter.setDepth(17);
+      emitter.explode(count);
+      this.time.delayedCall(470, () => emitter.destroy());
+    }
+    spawnFlameSmoke(x, y, dir, count, scaleMult = 1) {
+      const backAngle = dir > 0 ? 180 : 0;
+      const emitter = this.add.particles(x, y, "flame_smoke_tex", {
+        speed: { min: 14, max: 42 },
+        angle: { min: backAngle - 45, max: backAngle + 45 },
+        gravityY: -48,
+        scale: { start: 0.24 * scaleMult, end: 0.62 * scaleMult },
+        alpha: { start: 0.24, end: 0 },
+        lifespan: { min: 280, max: 480 },
+        tint: [7227962, 9069650, 5389106],
+        rotate: { min: 0, max: 360 },
+        emitting: false
+      });
+      emitter.setDepth(10.5);
+      emitter.explode(count);
+      this.time.delayedCall(540, () => emitter.destroy());
+    }
+    beginFlameDissipation(af) {
+      if (af.dissipating) return;
+      af.dissipating = true;
+      af.dissipateTimer = 0;
+      const fBody = af.sprite.body;
+      if (fBody) {
+        fBody.enable = false;
+        fBody.setVelocity(0, 0);
+      }
+      const emberCount = Math.round(5 * af.powerScale);
+      const emitter = this.add.particles(af.sprite.x, af.sprite.y, "ember_px", {
+        speed: { min: 18, max: 68 },
+        angle: { min: 0, max: 360 },
+        gravityY: -85,
+        scale: { start: 0.85 * af.powerScale, end: 0 },
+        alpha: { start: 0.9, end: 0 },
+        lifespan: { min: 260, max: 520 },
+        tint: [16773798, 16751398, 15221268],
+        blendMode: import_phaser2.default.BlendModes.ADD,
+        emitting: false
+      });
+      emitter.setDepth(16);
+      emitter.explode(emberCount);
+      this.time.delayedCall(560, () => emitter.destroy());
+      this.spawnFlameSmoke(af.sprite.x, af.sprite.y, af.dir, 2, af.powerScale * 0.95);
+    }
+    spawnFlameImpact(x, y, powerScale, isKill, dir) {
+      const burstScale = powerScale * (isKill ? 1.24 : 1);
+      const core = this.add.image(x, y, "flame_core_tex").setDepth(19).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.42 * burstScale).setAlpha(1);
+      this.tweens.add({
+        targets: core,
+        scale: 1.35 * burstScale,
+        alpha: 0,
+        duration: 145,
+        ease: "Cubic.easeOut",
+        onComplete: () => {
+          if (core.active) core.destroy();
+        }
+      });
+      const ring = this.add.image(x, y, "flame_ring_tex").setDepth(18).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.18 * burstScale).setAlpha(0.95);
+      this.tweens.add({
+        targets: ring,
+        scale: 0.96 * burstScale,
+        alpha: 0,
+        duration: 215,
+        ease: "Quad.easeOut",
+        onComplete: () => {
+          if (ring.active) ring.destroy();
+        }
+      });
+      const petalCount = isKill ? 6 : 4;
+      for (let i = 0; i < petalCount; i++) {
+        const angleDeg = 360 / petalCount * i + import_phaser2.default.Math.Between(-14, 14);
+        const rad = import_phaser2.default.Math.DegToRad(angleDeg);
+        const petal = this.add.image(x, y, "flame_wisp_tex").setDepth(17).setBlendMode(import_phaser2.default.BlendModes.ADD).setAngle(angleDeg).setTint(i % 2 === 0 ? 16757558 : 16734744).setScale(0.32 * burstScale, 0.24 * burstScale).setAlpha(0.92);
+        const dist = import_phaser2.default.Math.FloatBetween(20, 38) * burstScale;
+        this.tweens.add({
+          targets: petal,
+          x: x + Math.cos(rad) * dist,
+          y: y + Math.sin(rad) * dist,
+          scaleX: 0.56 * burstScale,
+          scaleY: 0.1 * burstScale,
+          alpha: 0,
+          duration: 210,
+          ease: "Cubic.easeOut",
+          onComplete: () => {
+            if (petal.active) petal.destroy();
+          }
+        });
+      }
+      const sparkCount = Math.round((isKill ? 14 : 9) * powerScale);
+      const sparkEmitter = this.add.particles(x, y, "flame_spark_tex", {
+        speed: { min: 90 * burstScale, max: 260 * burstScale },
+        angle: { min: 0, max: 360 },
+        gravityY: 120,
+        scaleX: { start: 0.72 * burstScale, end: 0.08 },
+        scaleY: { start: 0.5 * burstScale, end: 0.08 },
+        alpha: { start: 1, end: 0 },
+        lifespan: { min: 170, max: 340 },
+        blendMode: import_phaser2.default.BlendModes.ADD,
+        rotate: {
+          onEmit: (p) => {
+            const vx = p?.velocityX ?? 1;
+            const vy = p?.velocityY ?? 0;
+            return import_phaser2.default.Math.RadToDeg(Math.atan2(vy, vx));
+          }
+        },
+        emitting: false
+      });
+      sparkEmitter.setDepth(19);
+      sparkEmitter.explode(sparkCount);
+      this.time.delayedCall(390, () => sparkEmitter.destroy());
+      this.spawnFlameBurst(x, y, Math.round((isKill ? 18 : 11) * powerScale));
+      this.spawnFlameSmoke(x, y, dir, isKill ? 4 : 2, burstScale);
+      if (isKill || powerScale >= 1.2) {
+        this.cameras.main.shake(95, 35e-4 * Math.min(1.5, powerScale));
+      }
     }
     updateFlames(dt, worldWidth) {
-      if (!this.flameGroup) return;
-      for (const obj of [...this.flameGroup.getChildren()]) {
-        const flame = obj;
-        if (!flame.active) continue;
-        const spawnX = flame.getData("spawnX") ?? flame.x;
-        const maxRange = flame.getData("maxRange") ?? this.flameStats.range;
-        const traveled = Math.abs(flame.x - spawnX);
-        const pulse = 1.12 + 0.16 * Math.sin(this.animTime * 42);
-        flame.setScale(pulse);
-        let emberTimer = (flame.getData("emberTimer") ?? 0) - dt;
-        if (emberTimer <= 0) {
-          emberTimer = 0.045;
-          this.spawnFlameBurst(flame.x, flame.y, 2);
+      if (this.activeFlames.length === 0) return;
+      for (const af of [...this.activeFlames]) {
+        if (!af.sprite.active) {
+          this.destroyActiveFlame(af);
+          continue;
         }
-        flame.setData("emberTimer", emberTimer);
-        if (traveled >= maxRange || flame.x < -60 || flame.x > worldWidth + 60) {
-          flame.destroy();
+        af.age += dt;
+        const dir = af.dir;
+        if (af.dissipating) {
+          af.dissipateTimer += dt;
+          const u = import_phaser2.default.Math.Clamp(af.dissipateTimer / af.dissipateDuration, 0, 1);
+          const fade = 1 - u;
+          af.vx *= Math.pow(0.05, dt);
+          af.sprite.x += af.vx * dt;
+          af.sprite.y -= 18 * dt;
+          const bodyScale = Math.max(0.02, 1 - u * 0.88);
+          af.sprite.setScale(af.baseScaleX * bodyScale, af.baseScaleY * (1 - u * 0.78));
+          af.sprite.setAlpha(Math.pow(fade, 1.2));
+          const coreFade = Math.max(0, 1 - u * 1.85);
+          af.core.setPosition(af.sprite.x + dir * 6 * af.powerScale * fade, af.sprite.y);
+          af.core.setScale(0.4 * af.powerScale * coreFade);
+          af.core.setAlpha(coreFade * 0.9);
+          af.aura.setPosition(af.sprite.x, af.sprite.y);
+          af.aura.setScale(0.62 * af.powerScale * (1 - u * 0.55), 0.44 * af.powerScale * (1 - u * 0.55));
+          af.aura.setAlpha(0.65 * Math.pow(fade, 1.3));
+          for (let i = 0; i < af.trail.length; i++) {
+            const node = af.trail[i];
+            node.x += af.vx * 0.45 * dt;
+            node.y -= (24 + i * 6) * dt;
+            node.sprite.setPosition(node.x, node.y);
+            const tFade = Math.max(0, fade * (0.68 - i * 0.1));
+            node.sprite.setAlpha(tFade);
+            node.sprite.setScale(
+              (0.45 - i * 0.06) * af.powerScale * (0.4 + fade * 0.6),
+              (0.32 - i * 0.04) * af.powerScale * (0.4 + fade * 0.6)
+            );
+          }
+          if (u >= 1) {
+            this.destroyActiveFlame(af);
+          }
+          continue;
+        }
+        const traveled = Math.abs(af.sprite.x - af.spawnX);
+        const rangeRatio = import_phaser2.default.Math.Clamp(traveled / af.maxRange, 0, 1);
+        const launchEase = import_phaser2.default.Math.Clamp(af.age / 0.075, 0, 1);
+        const spawnGrow = 0.72 + 0.28 * (1 - Math.pow(1 - launchEase, 2));
+        const tailTaper = rangeRatio > 0.84 ? 1 - (rangeRatio - 0.84) / 0.16 * 0.2 : 1;
+        const wave1 = Math.sin(af.age * 34 + af.seed);
+        const wave2 = Math.cos(af.age * 48 + af.seed * 1.7);
+        const sx = af.baseScaleX * spawnGrow * tailTaper * (1 + 0.075 * wave1);
+        const sy = af.baseScaleY * spawnGrow * tailTaper * (1 + 0.095 * wave2);
+        af.sprite.setScale(sx, sy);
+        const auraStretch = 0.64 * af.powerScale * spawnGrow * tailTaper * (0.95 + Math.min(0.28, (af.speedFactor - 1) * 0.2));
+        af.aura.setPosition(af.sprite.x - dir * 4 * af.powerScale, af.sprite.y);
+        af.aura.setScale(
+          auraStretch * (1 + 0.08 * wave1),
+          0.46 * af.powerScale * spawnGrow * tailTaper * (1 + 0.08 * wave2)
+        );
+        af.aura.setAlpha((0.68 + 0.14 * wave1) * tailTaper);
+        const coreX = af.sprite.x + dir * (13 * af.powerScale * spawnGrow);
+        const coreY = af.sprite.y + Math.sin(af.age * 52 + af.seed) * 1.2;
+        af.core.setPosition(coreX, coreY);
+        af.core.setScale(
+          0.46 * af.powerScale * spawnGrow * tailTaper * (0.92 + 0.14 * wave2),
+          0.35 * af.powerScale * spawnGrow * tailTaper * (0.92 + 0.14 * wave1)
+        );
+        af.core.setAlpha((0.88 + 0.12 * wave2) * tailTaper);
+        const trailSpacing = (7.5 + Math.min(9, af.speedFactor * 4.2)) * af.powerScale;
+        const followRate = Math.min(1, dt * (18 + af.speedFactor * 7));
+        for (let i = 0; i < af.trail.length; i++) {
+          const node = af.trail[i];
+          const targetX = af.sprite.x - dir * (6 + (i + 1) * trailSpacing);
+          const flutterY = Math.sin(af.age * 26 - node.phase + af.seed) * (2.6 + i * 1.15) * af.powerScale;
+          const targetY = af.sprite.y + flutterY;
+          node.x = import_phaser2.default.Math.Linear(node.x, targetX, followRate);
+          node.y = import_phaser2.default.Math.Linear(node.y, targetY, followRate);
+          node.sprite.setPosition(node.x, node.y);
+          const nodePulse = 0.9 + 0.14 * Math.sin(af.age * 38 - i * 1.3 + af.seed);
+          node.sprite.setScale(
+            (0.5 - i * 0.072) * af.powerScale * spawnGrow * tailTaper * nodePulse,
+            (0.35 - i * 0.048) * af.powerScale * spawnGrow * tailTaper * nodePulse
+          );
+          node.sprite.setAlpha((0.58 - i * 0.09) * tailTaper);
+        }
+        af.emberTimer -= dt;
+        if (af.emberTimer <= 0) {
+          af.emberTimer = import_phaser2.default.Math.Clamp(0.042 / Math.sqrt(af.speedFactor), 0.022, 0.05);
+          const emitX = af.sprite.x - dir * (10 * af.powerScale);
+          const emitY = af.sprite.y + import_phaser2.default.Math.FloatBetween(-6, 6) * af.powerScale;
+          this.spawnDirectionalEmbers(emitX, emitY, dir > 0 ? -1 : 1, af.powerScale > 1.2 ? 3 : 2, 0.72 * af.powerScale);
+        }
+        af.smokeTimer -= dt;
+        if (af.smokeTimer <= 0) {
+          af.smokeTimer = import_phaser2.default.Math.Clamp(0.085 / Math.sqrt(af.speedFactor), 0.045, 0.1);
+          const smokeX = af.sprite.x - dir * (18 * af.powerScale);
+          const smokeY = af.sprite.y + import_phaser2.default.Math.FloatBetween(-4, 4);
+          this.spawnFlameSmoke(smokeX, smokeY, dir, 1, 0.75 * af.powerScale);
+        }
+        if (af.sprite.x < -80 || af.sprite.x > worldWidth + 80) {
+          this.destroyActiveFlame(af);
+        } else if (traveled >= af.maxRange) {
+          this.beginFlameDissipation(af);
         }
       }
     }
     handleFlameHitHedgehog(flame, h) {
       if (!flame.active || !h.sprite.active || this.celebrating) return;
+      const af = this.findActiveFlame(flame);
+      if (af?.dissipating) return;
       const hx = h.sprite.x;
       const hy = h.sprite.y - 18;
-      const dmg = this.flameStats.damage;
-      flame.destroy();
+      const dmg = af?.damage ?? this.flameStats.damage;
+      const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+      const dir = af?.dir ?? this.facingDir;
+      if (af) this.destroyActiveFlame(af);
+      else flame.destroy();
       h.hp = Math.max(0, h.hp - dmg);
       h.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (h.hp / h.maxHp));
       if (h.hp > 0) {
         h.hitFlashTimer = 0.12;
         h.sprite.setTint(16765056).setTintMode(import_phaser2.default.TintModes.FILL);
         this.audio.playSfx("sfx_boss_hit", 0.52, 1.25);
-        this.spawnFlameBurst(hx, hy, 10);
+        this.spawnFlameImpact(hx, hy, powerScale, false, dir);
         this.spawnFloatingPopup(hx, hy - 18, `-${dmg}`, "#ffdf78");
         return;
       }
@@ -4485,28 +6305,30 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       h.hpBarFill.destroy();
       this.hedgehogs = this.hedgehogs.filter((item) => item !== h);
       this.enemiesDefeated += 1;
-      this.score += FLAME_BONUS_POINTS;
-      this.updateHighScore();
       this.audio.playSfx("sfx_enemy_poof", 0.72);
-      this.spawnFlameBurst(hx, hy, 18);
+      this.spawnFlameImpact(hx, hy, powerScale, true, dir);
       this.spawnSparkleBurst(hx, hy, 10, [16769126, 16751164, 16777215]);
-      this.spawnFloatingPopup(hx, hy - 14, `+${FLAME_BONUS_POINTS}`, "#ffb347");
-      this.maybeSpawnHeartDrop(hx, hy);
+      this.maybeSpawnEnemyDrop(hx, hy, HEDGEHOG_COIN_VALUE);
       this.emitHudState();
     }
     handleFlameHitBat(flame, b) {
       if (!flame.active || !b.sprite.active || this.celebrating) return;
+      const af = this.findActiveFlame(flame);
+      if (af?.dissipating) return;
       const bx = b.sprite.x;
       const by = b.sprite.y;
-      const dmg = this.flameStats.damage;
-      flame.destroy();
+      const dmg = af?.damage ?? this.flameStats.damage;
+      const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+      const dir = af?.dir ?? this.facingDir;
+      if (af) this.destroyActiveFlame(af);
+      else flame.destroy();
       b.hp = Math.max(0, b.hp - dmg);
       b.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (b.hp / b.maxHp));
       if (b.hp > 0) {
         b.hitFlashTimer = 0.12;
         b.sprite.setTint(16765056).setTintMode(import_phaser2.default.TintModes.FILL);
         this.audio.playSfx("sfx_boss_hit", 0.52, 1.25);
-        this.spawnFlameBurst(bx, by, 10);
+        this.spawnFlameImpact(bx, by, powerScale, false, dir);
         this.spawnFloatingPopup(bx, by - 18, `-${dmg}`, "#ffdf78");
         return;
       }
@@ -4515,22 +6337,23 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       b.hpBarFill.destroy();
       this.bats = this.bats.filter((item) => item !== b);
       this.enemiesDefeated += 1;
-      this.score += FLAME_BONUS_POINTS;
-      this.updateHighScore();
       this.audio.playSfx("sfx_enemy_poof", 0.72);
-      this.spawnFlameBurst(bx, by, 18);
+      this.spawnFlameImpact(bx, by, powerScale, true, dir);
       this.spawnSparkleBurst(bx, by, 12, [16769126, 16751164, 16777215]);
-      this.spawnFloatingPopup(bx, by - 14, `+${FLAME_BONUS_POINTS}`, "#ffb347");
-      this.maybeSpawnHeartDrop(bx, by);
+      this.maybeSpawnEnemyDrop(bx, by, BAT_COIN_VALUE);
       this.emitHudState();
     }
-    maybeSpawnHeartDrop(x, y) {
-      if (Math.random() >= HEART_DROP_CHANCE) return;
-      this.spawnHeartDrop(x, y);
+    maybeSpawnEnemyDrop(x, y, coinValue) {
+      const roll = Math.random();
+      if (roll < HEART_DROP_CHANCE) {
+        this.spawnHeartDrop(x, y);
+      } else if (roll < HEART_DROP_CHANCE + COIN_DROP_CHANCE) {
+        this.spawnCoinDrop(x, y, coinValue);
+      }
     }
     spawnHeartDrop(x, y) {
       if (!this.heartDropGroup) return;
-      const heart = this.physics.add.image(x, y - 6, "heart_full").setOrigin(0.5, 0.5).setScale(1.35).setDepth(11);
+      const heart = this.physics.add.image(x, y - 6, "hud_heart").setOrigin(0.5, 0.5).setScale(0.46).setDepth(11);
       this.heartDropGroup.add(heart);
       const body = heart.body;
       body.setAllowGravity(true);
@@ -4538,13 +6361,38 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       body.setDragX(160);
       body.setVelocity(import_phaser2.default.Math.Between(-55, 55), -230);
       body.setCollideWorldBounds(false);
-      body.setSize(14, 14);
-      body.setOffset(1, 1);
+      body.setSize(52, 46);
+      body.setOffset(6, 5);
       body.updateFromGameObject();
+      body.prev.copy(body.position);
+      body.prevFrame.copy(body.position);
       this.heartDrops.push({
         sprite: heart,
         age: 0,
-        maxAge: HEART_DROP_LIFETIME
+        maxAge: DROP_LIFETIME
+      });
+    }
+    spawnCoinDrop(x, y, value) {
+      if (!this.coinDropGroup) return;
+      const coin = this.physics.add.image(x, y - 6, "hud_coin").setOrigin(0.5, 0.5).setScale(0.46).setDepth(11);
+      coin.setData("coinValue", value);
+      this.coinDropGroup.add(coin);
+      const body = coin.body;
+      body.setAllowGravity(true);
+      body.setBounce(0.25, 0.35);
+      body.setDragX(160);
+      body.setVelocity(import_phaser2.default.Math.Between(-55, 55), -230);
+      body.setCollideWorldBounds(false);
+      body.setSize(52, 52);
+      body.setOffset(5, 5);
+      body.updateFromGameObject();
+      body.prev.copy(body.position);
+      body.prevFrame.copy(body.position);
+      this.coinDrops.push({
+        sprite: coin,
+        value,
+        age: 0,
+        maxAge: DROP_LIFETIME
       });
     }
     updateHeartDrops(dt, worldHeight) {
@@ -4560,10 +6408,30 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           this.heartDrops.splice(i, 1);
           continue;
         }
-        if (hd.age >= HEART_DROP_BLINK_START) {
+        if (hd.age >= DROP_BLINK_START) {
           hd.sprite.setAlpha(Math.sin(hd.age * 26) > 0 ? 1 : 0.22);
         } else {
           hd.sprite.setAlpha(1);
+        }
+      }
+    }
+    updateCoinDrops(dt, worldHeight) {
+      for (let i = this.coinDrops.length - 1; i >= 0; i--) {
+        const cd = this.coinDrops[i];
+        if (!cd.sprite.active) {
+          this.coinDrops.splice(i, 1);
+          continue;
+        }
+        cd.age += dt;
+        if (cd.sprite.y > worldHeight + 120 || cd.age >= cd.maxAge) {
+          cd.sprite.destroy();
+          this.coinDrops.splice(i, 1);
+          continue;
+        }
+        if (cd.age >= DROP_BLINK_START) {
+          cd.sprite.setAlpha(Math.sin(cd.age * 26) > 0 ? 1 : 0.22);
+        } else {
+          cd.sprite.setAlpha(1);
         }
       }
     }
@@ -4578,6 +6446,25 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.audio.playSfx("sfx_gem", 0.68, 1.15);
       this.spawnSparkleBurst(hx, hy, 14, [16732016, 16765404, 16777215]);
       this.spawnFloatingPopup(hx, hy - 16, "+1 \u2665", "#ff8fa3");
+      this.emitHudState();
+    }
+    handleCoinDropPickup(coin) {
+      if (!coin.active || this.celebrating || this.respawnTimer > 0) return;
+      const cx = coin.x;
+      const cy = coin.y;
+      const value = Math.max(1, Number(coin.getData("coinValue")) || 1);
+      coin.destroy();
+      this.coinDrops = this.coinDrops.filter((item) => item.sprite !== coin);
+      const cam = this.cameras.main;
+      const { width: vw, height: vh, dpr } = getLogicalSize(this);
+      const screenX = import_phaser2.default.Math.Clamp(((cx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
+      const screenY = import_phaser2.default.Math.Clamp(((cy - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
+      this.saveData.coins += value;
+      persistSaveData(this.saveData);
+      this.audio.playSfx("sfx_gem", 0.68, 1.28);
+      this.spawnSparkleBurst(cx, cy, 14, [16769126, 16775388, 16757575]);
+      this.spawnFloatingPopup(cx, cy - 16, `+${value}`, "#ffe675");
+      gameBus.emit("hud:coin-fly", screenX, screenY, value);
       this.emitHudState();
     }
     spawnFlameBurst(x, y, count) {
@@ -4696,7 +6583,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           }
           const blink = 0.5 + 0.5 * Math.sin(rd.timerSec * 24);
           rd.warnIcon.setAlpha(0.55 + 0.45 * blink);
-          rd.warnIcon.setScale(1 + 0.16 * blink);
+          rd.warnIcon.setScale((1 + 0.16 * blink) * 0.25);
           rd.warnLine.setAlpha(0.18 + 0.18 * blink);
         } else if (rd.timerSec <= 0) {
           rd.timerSec = rd.intervalSec;
@@ -4717,8 +6604,10 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       body.setAllowGravity(false);
       body.setVelocityY(fallSpeed);
       body.setAngularVelocity(import_phaser2.default.Math.Between(-90, 90));
-      body.setCircle(95, 33, 30);
+      body.setCircle(95, 33, 33);
       body.updateFromGameObject();
+      body.prev.copy(body.position);
+      body.prevFrame.copy(body.position);
     }
     shatterRock(rock) {
       if (!rock.active) return;
@@ -4760,15 +6649,13 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const starIdx = star.getData("starIndex") ?? 0;
       star.destroy();
       const levelNum = this.levelIndex + 1;
-      const prevMask = this.saveData.levelStarMasks[String(levelNum)] ?? 0;
+      const epProg = this.getEpisodeProgress();
+      const prevMask = epProg.levelStarMasks[String(levelNum)] ?? 0;
       const mergedMask = (prevMask | this.runStarMask | 1 << starIdx) & 7;
       this.runStarMask = mergedMask;
       this.starsCollected = countStarMaskBits(mergedMask);
-      this.score += 100;
-      this.updateHighScore();
       this.audio.playSfx("sfx_gem", 0.65);
       this.spawnSparkleBurst(sx, sy, 14, [16769126, 16775388, 11071686]);
-      this.spawnFloatingPopup(sx, sy - 16, "+100", "#ffe675");
       this.emitHudState();
     }
     handleKeyPickup() {
@@ -4778,14 +6665,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.keySprite.destroy();
       this.keySprite = void 0;
       const cam = this.cameras.main;
-      const screenX = import_phaser2.default.Math.Clamp((kx - cam.worldView.x) * cam.zoom + cam.x, 20, this.scale.width - 20);
-      const screenY = import_phaser2.default.Math.Clamp((ky - cam.worldView.y) * cam.zoom + cam.y, 20, this.scale.height - 20);
+      const { width: vw, height: vh, dpr } = getLogicalSize(this);
+      const screenX = import_phaser2.default.Math.Clamp(((kx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
+      const screenY = import_phaser2.default.Math.Clamp(((ky - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
       this.hasKey = true;
-      this.score += 250;
-      this.updateHighScore();
       this.audio.playSfx("sfx_gem", 0.7);
       this.spawnSparkleBurst(kx, ky, 16, [16766784, 16775388, 16777215]);
-      this.spawnFloatingPopup(kx, ky - 16, this.t.popupKeyFound, "#ffe875");
       gameBus.emit("hud:toast", this.t.toastKeyFound, "#ffe875");
       gameBus.emit("hud:key-fly", screenX, screenY);
       this.emitHudState();
@@ -4808,6 +6693,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         return;
       }
       this.celebrating = true;
+      this.hasKey = false;
+      this.emitHudState();
       const buildId = this.levelBuildId;
       const stillValid = () => this.scene.isActive("GameScene") && this.levelBuildId === buildId;
       const level = LEVELS[this.levelIndex] ?? LEVELS[0];
@@ -4822,14 +6709,11 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const pBody = this.player.body;
       pBody.setVelocity(0, 0);
       pBody.setAllowGravity(false);
-      this.levelBonus = 500 + this.lives * 100;
-      this.score += this.levelBonus;
-      this.updateHighScore();
       const spawnUnlockRing = (rx, ry, startScale, endScale) => {
-        const ring = this.add.image(rx, ry, "unlock_ring_px").setOrigin(0.5, 0.5).setScale(startScale).setAlpha(0.95).setDepth(13);
+        const ring = this.add.image(rx, ry, "unlock_ring_px").setOrigin(0.5, 0.5).setScale(startScale * 0.5).setAlpha(0.95).setDepth(13);
         this.tweens.add({
           targets: ring,
-          scale: endScale,
+          scale: endScale * 0.5,
           alpha: 0,
           duration: 340,
           ease: "Cubic.easeOut",
@@ -4874,7 +6758,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           this.doorExitHalo?.destroy();
           this.doorExitHalo = this.add.image(keyStartX, keyStartY, "door_threshold_aura").setOrigin(0.5, 0.5).setScale(0.22).setAlpha(0.75).setBlendMode(import_phaser2.default.BlendModes.ADD).setDepth(11.8);
           this.doorExitProp?.destroy();
-          this.doorExitProp = this.add.image(keyStartX, keyStartY, "golden_key").setOrigin(0.5, 0.5).setScale(0.13).setAngle(approachDir * -32).setDepth(12);
+          this.doorExitProp = this.add.image(keyStartX, keyStartY, "hud_key_gold").setOrigin(0.5, 0.5).setScale(0.56).setAngle(approachDir * -32).setDepth(12);
           this.tweens.add({
             targets: this.doorExitHalo,
             x: doorX,
@@ -4977,7 +6861,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
                         y: { min: -44, max: 0 },
                         speedY: { min: -48, max: -22 },
                         speedX: { min: -8, max: 8 },
-                        scale: { start: 0.75, end: 0.05 },
+                        scale: { start: 0.38, end: 0.03 },
                         alpha: { start: 0.9, end: 0 },
                         tint: [16775620, 16766784, 16777215],
                         lifespan: 520,
@@ -5135,7 +7019,6 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.emitHudState();
       if (this.lives <= 0) {
         this.lives = 0;
-        this.updateHighScore();
         this.setScreen("gameover");
         return;
       }
@@ -5169,7 +7052,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         speed: { min: 55, max: 210 },
         angle: { min: 0, max: 360 },
         gravityY: 220,
-        scale: { start: 1.15, end: 0 },
+        scale: { start: 0.58, end: 0 },
         alpha: { start: 1, end: 0 },
         lifespan: { min: 450, max: 850 },
         tint: tints,
@@ -5178,6 +7061,22 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       emitter.setDepth(20);
       emitter.explode(count);
       this.time.delayedCall(950, () => emitter.destroy());
+    }
+    spawnConfettiBurst(x, y, count) {
+      const emitter = this.add.particles(x, y, "confetti_px", {
+        speed: { min: 65, max: 195 },
+        angle: { min: 205, max: 335 },
+        gravityY: 260,
+        scale: { start: 0.52, end: 0.16 },
+        rotate: { min: -260, max: 260 },
+        alpha: { start: 1, end: 0 },
+        lifespan: { min: 650, max: 1150 },
+        tint: [16766784, 15686215, 16774084, 9368248, 16754491],
+        emitting: false
+      });
+      emitter.setDepth(21);
+      emitter.explode(count);
+      this.time.delayedCall(1250, () => emitter.destroy());
     }
     spawnDustBurst(x, y, count) {
       const emitter = this.add.particles(x, y, "dust_px", {
@@ -5195,11 +7094,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     spawnFloatingPopup(x, y, text, color) {
       const label = this.add.text(x, y, text, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
         fontSize: "16px",
         color,
-        stroke: "#2b1b12",
-        strokeThickness: 4,
+        stroke: "#2c1e14",
+        strokeThickness: 3,
         padding: { x: 4, y: 4 }
       }).setOrigin(0.5).setDepth(25);
       this.tweens.add({
@@ -5215,9 +7115,10 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const cam = this.cameras.main;
       if (this.bgImage && this.bgImage.visible) {
         const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+        const { width: vw, height: vh } = getLogicalSize(this);
         const zoom = Math.max(0.5, this.baseZoom);
-        const visW = cam.width / zoom;
-        const visH = cam.height / zoom;
+        const visW = vw / zoom;
+        const visH = vh / zoom;
         const maxScrollX = Math.max(1, level.worldWidth - visW);
         const maxScrollY = Math.max(1, level.worldHeight - visH);
         const progX = import_phaser2.default.Math.Clamp(cam.worldView.x / maxScrollX, 0, 1);
@@ -5233,36 +7134,33 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         this.bgMid.tilePositionX = cam.worldView.x * 0.32;
       }
     }
-    updateHighScore() {
-      if (this.score > this.saveData.highScore) {
-        this.saveData.highScore = this.score;
-        persistSaveData(this.saveData);
-      }
-    }
     emitHudState() {
       const level = LEVELS[this.levelIndex] ?? LEVELS[0];
       const lang = this.saveData.language;
+      const epProg = this.getEpisodeProgress();
       const payload = {
         screen: this.screen,
         language: lang,
-        score: this.score,
-        highScore: this.saveData.highScore,
+        coins: this.saveData.coins,
         lives: this.lives,
         maxLives: this.maxLives,
+        episodeIndex: this.episodeIndex,
+        episodeCount: EPISODE_COUNT,
         levelIndex: this.levelIndex,
         levelCount: LEVELS.length,
-        levelName: getLevelName(level.id, lang),
+        levelName: getLevelName(level.id, lang, this.episodeIndex + 1),
         hasKey: this.hasKey,
         starsCollected: this.starsCollected,
         starsTotal: this.starsTotal,
+        totalCollectedStars: this.getTotalCollectedStars(),
+        orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
         muted: this.audio?.isMuted() ?? false,
-        unlockedLevel: this.saveData.unlockedLevel,
-        completedLevels: [...this.saveData.completedLevels],
-        levelStars: { ...this.saveData.levelStars },
-        levelStarMasks: { ...this.saveData.levelStarMasks },
+        unlockedLevel: epProg.unlockedLevel,
+        completedLevels: [...epProg.completedLevels],
+        levelStars: { ...epProg.levelStars },
+        levelStarMasks: { ...epProg.levelStarMasks },
         flameCooldown: this.flameCooldown,
         flameCooldownMax: this.flameStats.cooldown,
-        levelBonus: this.levelBonus,
         bossName: level.boss ? this.t.bossName : void 0,
         bossHp: this.boss ? this.boss.hp : 0,
         bossMaxHp: level.boss?.maxHp ?? 0,
@@ -5277,24 +7175,30 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         get state() {
           const body = scene.player?.body;
           const bossRemaining = scene.boss && scene.boss.hp > 0 ? 1 : 0;
+          const epProg = scene.getEpisodeProgress();
           return {
             screen: scene.screen === "level_clear" ? "playing" : scene.screen,
             rawScreen: scene.screen,
             language: scene.saveData.language,
-            score: scene.score,
-            highScore: scene.saveData.highScore,
+            coins: scene.saveData.coins,
             lives: scene.lives,
             maxLives: scene.maxLives,
+            episode: scene.episodeIndex + 1,
+            episodeCount: EPISODE_COUNT,
             level: scene.levelIndex + 1,
-            unlockedLevel: scene.saveData.unlockedLevel,
+            unlockedLevel: epProg.unlockedLevel,
             hasKey: scene.hasKey,
             starsCollected: scene.starsCollected,
             starsTotal: scene.starsTotal,
-            levelStars: { ...scene.saveData.levelStars },
-            levelStarMasks: { ...scene.saveData.levelStarMasks },
+            totalCollectedStars: scene.getTotalCollectedStars(),
+            orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
+            levelStars: { ...epProg.levelStars },
+            levelStarMasks: { ...epProg.levelStarMasks },
             flameStats: { ...scene.flameStats },
             flameCooldown: Number(scene.flameCooldown.toFixed(2)),
+            activeFlamesCount: scene.activeFlames.length,
             heartDropsActive: scene.heartDrops.filter((h) => h.sprite.active).length,
+            coinDropsActive: scene.coinDrops.filter((c) => c.sprite.active).length,
             enemiesDefeated: scene.enemiesDefeated,
             enemiesRemaining: scene.hedgehogs.filter((h) => h.sprite.active).length + scene.bats.filter((b) => b.sprite.active).length + bossRemaining,
             bossHp: scene.boss?.hp ?? 0,
@@ -5308,7 +7212,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
             keyX: scene.keySprite?.active ? Math.round(scene.keySprite.x) : null,
             keyY: scene.keySprite?.active ? Math.round(scene.keySprite.y) : null,
             ridingMovingPlatform: Boolean(scene.activeMovingPlatform),
-            cameraZoom: Number(scene.cameras.main.zoom.toFixed(3)),
+            renderDpr: getRenderDpr(),
+            cameraZoom: Number((scene.cameras.main.zoom / getRenderDpr()).toFixed(3)),
             playerSamePlatformTimer: Number(scene.playerSamePlatformTimer.toFixed(2)),
             checkpointsActivated: scene.checkpoints.filter((c) => c.activated).length,
             player: {
@@ -5356,39 +7261,1389 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         loadLevel(idx) {
           const clamped = import_phaser2.default.Math.Clamp(idx, 0, LEVELS.length - 1);
           scene.levelIndex = clamped;
-          scene.levelStartScore = scene.score;
           scene.lives = scene.maxLives;
           scene.buildLevel(clamped);
           scene.setScreen("playing");
+          gameBus.emit("hud:level-intro", LEVELS[scene.levelIndex].id, scene.episodeIndex + 1);
+        },
+        selectEpisode(epIdx) {
+          const next = import_phaser2.default.Math.Clamp(Math.floor(epIdx), 0, EPISODE_COUNT - 1);
+          scene.episodeIndex = next;
+          scene.saveData.currentEpisode = next;
+          persistSaveData(scene.saveData);
+          scene.emitHudState();
         },
         openSelector() {
           scene.openSelector();
         },
         openSettings() {
           scene.openSettings();
+        },
+        openStories() {
+          scene.openStories();
+        },
+        unlockAllOrbs() {
+          scene.unlockAllOrbs();
+        },
+        setFlameStats(partial) {
+          if (typeof partial.speed === "number" && Number.isFinite(partial.speed)) {
+            scene.flameStats.speed = Math.max(40, partial.speed);
+          }
+          if (typeof partial.range === "number" && Number.isFinite(partial.range)) {
+            scene.flameStats.range = Math.max(36, partial.range);
+          }
+          if (typeof partial.cooldown === "number" && Number.isFinite(partial.cooldown)) {
+            scene.flameStats.cooldown = Math.max(0.12, partial.cooldown);
+          }
+          if (typeof partial.damage === "number" && Number.isFinite(partial.damage)) {
+            scene.flameStats.damage = Math.max(1, partial.damage);
+          }
+          scene.emitHudState();
+          return { ...scene.flameStats };
         }
       };
     }
   };
 
   // src/scenes/HudScene.ts
+  var import_phaser4 = __toESM(require_phaser_global());
+
+  // src/scenes/StoriesController.ts
   var import_phaser3 = __toESM(require_phaser_global());
-  var HudScene = class extends import_phaser3.default.Scene {
+  var STORY_ORB_THRESHOLDS = [10, 25, 50, 75, 100];
+  var StoriesController = class {
+    constructor(scene, parent, callbacks) {
+      this.orbs = [];
+      this.candleGlows = [];
+      this.vw = 1280;
+      this.vh = 720;
+      this.animElapsed = 0;
+      this.phase = "idle";
+      this.phaseElapsed = 0;
+      this.activeOrbIndex = -1;
+      this.activeOrbX = 640;
+      this.activeOrbY = 360;
+      this.cutsceneElapsed = 0;
+      this.cutsceneDuration = 10;
+      this.currentLanguage = "en";
+      this.scene = scene;
+      this.parent = parent;
+      this.callbacks = callbacks;
+    }
+    isPlayingCutscene() {
+      return this.phase !== "idle";
+    }
+    getPhase() {
+      return this.phase;
+    }
+    getCutsceneElapsed() {
+      return Number(this.cutsceneElapsed.toFixed(2));
+    }
+    destroy() {
+      if (this.escKeyHandler && this.scene.input.keyboard) {
+        this.scene.input.keyboard.off("keydown-ESC", this.escKeyHandler);
+        this.escKeyHandler = void 0;
+      }
+      this.orbs = [];
+      this.candleGlows = [];
+      this.cutsceneRefs = void 0;
+      this.storiesWorld = void 0;
+      this.backBtn = void 0;
+      this.fadeCurtain = void 0;
+      if (this.root?.active) {
+        this.root.destroy(true);
+      }
+      this.root = void 0;
+      this.phase = "idle";
+      this.phaseElapsed = 0;
+      this.cutsceneElapsed = 0;
+      this.activeOrbIndex = -1;
+    }
+    render(hudState, vw, vh) {
+      const prevPhase = this.phase;
+      const prevCutsceneElapsed = this.cutsceneElapsed;
+      const prevOrbIdx = this.activeOrbIndex;
+      this.destroy();
+      this.vw = vw;
+      this.vh = vh;
+      this.animElapsed = 0;
+      const cx = vw * 0.5;
+      const cy = vh * 0.5;
+      const compact = vw < 640 || vh < 480;
+      const portrait = vw < vh * 0.92;
+      const t = getTranslations(hudState.language);
+      const totalStars = hudState.totalCollectedStars ?? 0;
+      const allUnlockedCheat = Boolean(hudState.orbsUnlockedCheat);
+      this.root = this.scene.add.container(0, 0);
+      this.parent.add(this.root);
+      const baseBackdrop = this.scene.add.rectangle(cx, cy, vw, vh, 722962, 1);
+      this.root.add(baseBackdrop);
+      const world = this.scene.add.container(0, 0);
+      this.storiesWorld = world;
+      this.root.add(world);
+      if (this.scene.textures.exists("stories_bg")) {
+        const bgImg = this.scene.add.image(cx, cy * 0.9, "stories_bg");
+        const imgW = bgImg.width || 1024;
+        const imgH = bgImg.height || 1024;
+        const bgScale = Math.max(vw / imgW, vh / imgH) * 1.04;
+        bgImg.setScale(bgScale);
+        world.add(bgImg);
+        if (this.scene.textures.exists("checkpoint_glow")) {
+          const dispW = imgW * bgScale;
+          const dispH = imgH * bgScale;
+          const bgCenterY = cy * 0.9;
+          const candleSpots = [
+            { nx: 0.22, ny: 0.26, r: 95, alpha: 0.42 },
+            { nx: 0.48, ny: 0.44, r: 85, alpha: 0.36 },
+            { nx: 0.77, ny: 0.21, r: 78, alpha: 0.38 },
+            { nx: 0.73, ny: 0.38, r: 92, alpha: 0.42 }
+          ];
+          candleSpots.forEach((spot, i) => {
+            const gx = cx + (spot.nx - 0.5) * dispW;
+            const gy = bgCenterY + (spot.ny - 0.5) * dispH;
+            const baseScale = spot.r * bgScale / 140;
+            const glow = this.scene.add.image(gx, gy, "checkpoint_glow").setTint(16764782).setAlpha(spot.alpha).setScale(baseScale).setBlendMode(import_phaser3.default.BlendModes.ADD);
+            world.add(glow);
+            this.candleGlows.push({
+              img: glow,
+              baseAlpha: spot.alpha,
+              baseScale,
+              phase: i * 1.6,
+              speed: 2.8 + i * 0.55
+            });
+          });
+        }
+      }
+      if (this.scene.textures.exists("stories_table")) {
+        const tableImg = this.scene.add.image(cx, vh + Math.round(vh * 0.04), "stories_table").setOrigin(0.5, 1);
+        const tW = tableImg.width || 2048;
+        const tH = tableImg.height || 1024;
+        const targetTableH = portrait ? vh * 0.62 : vh * 0.56;
+        const scaleW = vw * 1.08 / tW;
+        const scaleH = targetTableH / tH;
+        const tableScale = Math.max(scaleW, scaleH);
+        tableImg.setScale(tableScale);
+        world.add(tableImg);
+      } else {
+        const fallbackTable = this.scene.add.graphics();
+        fallbackTable.fillStyle(6043166, 1);
+        fallbackTable.fillRect(0, vh * 0.54, vw, vh * 0.46);
+        world.add(fallbackTable);
+      }
+      const bannerY = compact ? 38 : Math.max(46, Math.round(vh * 0.082));
+      const bannerW = compact ? Math.min(vw - 130, 220) : Math.min(320, Math.round(vw * 0.28));
+      const bannerH = compact ? 42 : 54;
+      const bannerContainer = this.buildTitleBanner(cx, bannerY, bannerW, bannerH, t.storiesTitle);
+      world.add(bannerContainer);
+      const starRowY = bannerY + bannerH * 0.5 + (compact ? 22 : 28);
+      const starCounter = this.buildTotalStarCounter(cx, starRowY, totalStars, compact);
+      world.add(starCounter);
+      const orbSpecs = portrait ? [
+        { nx: 0.2, ny: 0.47, depthScale: 0.92 },
+        { nx: 0.5, ny: 0.45, depthScale: 0.9 },
+        { nx: 0.8, ny: 0.47, depthScale: 0.92 },
+        { nx: 0.33, ny: 0.72, depthScale: 1.02 },
+        { nx: 0.67, ny: 0.72, depthScale: 1.02 }
+      ] : [
+        { nx: 0.145, ny: 0.47, depthScale: 1 },
+        { nx: 0.325, ny: 0.54, depthScale: 1.06 },
+        { nx: 0.505, ny: 0.43, depthScale: 0.92 },
+        { nx: 0.685, ny: 0.52, depthScale: 1 },
+        { nx: 0.855, ny: 0.44, depthScale: 0.93 }
+      ];
+      const baseOrbH = portrait ? Math.min(vh * 0.21, vw * 0.32, 168) : Math.min(vh * 0.33, vw * 0.165, 224);
+      const indexedSpecs = orbSpecs.map((spec, idx) => ({ spec, idx }));
+      indexedSpecs.sort((a, b) => a.spec.ny - b.spec.ny);
+      for (const { spec, idx } of indexedSpecs) {
+        const threshold = STORY_ORB_THRESHOLDS[idx];
+        const unlocked = allUnlockedCheat || totalStars >= threshold;
+        const orbX = Math.round(vw * spec.nx);
+        const orbY = Math.round(vh * spec.ny);
+        const orbH = Math.round(baseOrbH * spec.depthScale);
+        const node = this.createOrbNode(
+          idx,
+          threshold,
+          unlocked,
+          totalStars,
+          allUnlockedCheat,
+          orbX,
+          orbY,
+          orbH,
+          compact
+        );
+        world.add(node.container);
+        this.orbs.push(node);
+      }
+      this.backBtn = this.callbacks.makeBackButton(vw, vh, compact, () => {
+        if (this.phase !== "idle") return;
+        this.callbacks.onBackToTitle();
+      });
+      this.root.add(this.backBtn);
+      const cutsceneRoot = this.scene.add.container(0, 0).setVisible(false);
+      this.root.add(cutsceneRoot);
+      this.cutsceneRefs = this.buildCutsceneStage(cutsceneRoot, vw, vh);
+      this.fadeCurtain = this.scene.add.rectangle(cx, cy, vw + 4, vh + 4, 0, 0).setOrigin(0.5);
+      this.root.add(this.fadeCurtain);
+      if (this.scene.input.keyboard) {
+        this.escKeyHandler = () => {
+          if (this.phase === "cutscene") {
+            this.phase = "cutscene_fade_out";
+            this.phaseElapsed = 0;
+          }
+        };
+        this.scene.input.keyboard.on("keydown-ESC", this.escKeyHandler);
+      }
+      if (prevPhase !== "idle") {
+        this.phase = prevPhase;
+        this.cutsceneElapsed = prevCutsceneElapsed;
+        this.activeOrbIndex = prevOrbIdx;
+        const matched = this.orbs.find((o) => o.index === prevOrbIdx);
+        if (matched) {
+          this.activeOrbX = matched.x;
+          this.activeOrbY = matched.glassCenterY;
+        }
+        if (this.backBtn) this.backBtn.setVisible(false);
+        if (prevPhase === "cutscene" || prevPhase === "cutscene_fade_in" || prevPhase === "cutscene_fade_out") {
+          this.cutsceneRefs.root.setVisible(true);
+          this.applyCutsceneFrame(this.cutsceneElapsed);
+        }
+      }
+    }
+    buildTitleBanner(cx, cy, w, h, title) {
+      const c = this.scene.add.container(cx, cy);
+      const gfx = this.scene.add.graphics();
+      const halfW = w * 0.5;
+      const halfH = h * 0.5;
+      const tailW = Math.round(h * 0.62);
+      gfx.fillStyle(1313285, 0.45);
+      gfx.fillRoundedRect(-halfW - 4, -halfH + 5, w + 8, h, 14);
+      const leftTail = [
+        new import_phaser3.default.Math.Vector2(-halfW + 6, -halfH + 6),
+        new import_phaser3.default.Math.Vector2(-halfW - tailW, -halfH + 2),
+        new import_phaser3.default.Math.Vector2(-halfW - tailW * 0.62, 2),
+        new import_phaser3.default.Math.Vector2(-halfW - tailW, halfH + 8),
+        new import_phaser3.default.Math.Vector2(-halfW + 6, halfH + 4)
+      ];
+      gfx.fillStyle(9324304, 1);
+      gfx.fillPoints(leftTail, true);
+      gfx.lineStyle(2.5, 4923654, 1);
+      gfx.strokePoints(leftTail, true);
+      const rightTail = [
+        new import_phaser3.default.Math.Vector2(halfW - 6, -halfH + 6),
+        new import_phaser3.default.Math.Vector2(halfW + tailW, -halfH + 2),
+        new import_phaser3.default.Math.Vector2(halfW + tailW * 0.62, 2),
+        new import_phaser3.default.Math.Vector2(halfW + tailW, halfH + 8),
+        new import_phaser3.default.Math.Vector2(halfW - 6, halfH + 4)
+      ];
+      gfx.fillStyle(9324304, 1);
+      gfx.fillPoints(rightTail, true);
+      gfx.lineStyle(2.5, 4923654, 1);
+      gfx.strokePoints(rightTail, true);
+      gfx.fillStyle(13200916, 1);
+      gfx.fillRoundedRect(-halfW, -halfH, w, h, 14);
+      gfx.fillStyle(15573035, 1);
+      gfx.fillRoundedRect(-halfW + 4, -halfH + 4, w - 8, h * 0.56, 10);
+      gfx.fillStyle(16765545, 0.55);
+      gfx.fillRoundedRect(-halfW + 10, -halfH + 6, w - 20, h * 0.24, 6);
+      gfx.lineStyle(3, 6039815, 1);
+      gfx.strokeRoundedRect(-halfW, -halfH, w, h, 14);
+      gfx.lineStyle(1.5, 16770206, 0.72);
+      gfx.strokeRoundedRect(-halfW + 3, -halfH + 3, w - 6, h - 6, 11);
+      const fontPx = Math.max(20, Math.round(h * 0.58));
+      const txt = this.scene.add.text(0, -1, title, {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: `${fontPx}px`,
+        color: "#fff9e6",
+        stroke: "#592908",
+        strokeThickness: 6,
+        padding: { x: 8, y: 4 }
+      }).setOrigin(0.5);
+      const maxTxtW = w - 28;
+      if (txt.width > maxTxtW && txt.width > 0) {
+        txt.setScale(maxTxtW / txt.width);
+      }
+      c.add([gfx, txt]);
+      return c;
+    }
+    buildTotalStarCounter(cx, cy, totalStars, compact) {
+      const c = this.scene.add.container(cx, cy);
+      const starSize = compact ? 28 : 36;
+      const fontPx = compact ? 22 : 28;
+      const numTxt = this.scene.add.text(0, 0, `${totalStars}`, {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: `${fontPx}px`,
+        color: "#fff4c7",
+        stroke: "#4a2408",
+        strokeThickness: 5,
+        padding: { x: 4, y: 2 }
+      }).setOrigin(0, 0.5);
+      const gap = compact ? 6 : 8;
+      const totalW = starSize + gap + numTxt.width;
+      const pillPadX = compact ? 14 : 18;
+      const pillH = compact ? 34 : 42;
+      const pillW = Math.max(compact ? 84 : 104, totalW + pillPadX * 2);
+      const pill = this.scene.add.graphics();
+      pill.fillStyle(2167821, 0.72);
+      pill.fillRoundedRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, pillH * 0.5);
+      pill.lineStyle(2, 15251796, 0.85);
+      pill.strokeRoundedRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, pillH * 0.5);
+      const startX = -totalW * 0.5;
+      let starObj;
+      if (this.scene.textures.exists("hud_star")) {
+        starObj = this.scene.add.image(startX + starSize * 0.5, 0, "hud_star").setDisplaySize(starSize, starSize);
+      } else {
+        starObj = this.scene.add.text(startX + starSize * 0.5, 0, "\u2605", {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontSize: `${fontPx}px`,
+          color: "#ffd95e"
+        }).setOrigin(0.5);
+      }
+      numTxt.setPosition(startX + starSize + gap, 1);
+      c.add([pill, starObj, numTxt]);
+      return c;
+    }
+    createOrbNode(index, threshold, unlocked, totalStars, allUnlockedCheat, x, y, orbVisualH, compact) {
+      const c = this.scene.add.container(x, y);
+      const bodyRatio = 340 / 512;
+      const texScale = orbVisualH / (512 * bodyRatio);
+      const orbW = 248 * texScale;
+      const pedestalBottomY = orbVisualH * 0.5;
+      const glassOffsetY = pedestalBottomY - 226 * texScale;
+      const glassRadius = 104 * texScale;
+      const shadow = this.scene.add.graphics();
+      shadow.fillStyle(1181957, 0.42);
+      shadow.fillEllipse(0, pedestalBottomY - 2, orbW * 0.96, Math.max(14, orbVisualH * 0.13));
+      shadow.fillStyle(722179, 0.56);
+      shadow.fillEllipse(0, pedestalBottomY - 2, orbW * 0.68, Math.max(9, orbVisualH * 0.085));
+      c.add(shadow);
+      let aura;
+      if (unlocked && this.scene.textures.exists("checkpoint_glow")) {
+        aura = this.scene.add.image(0, glassOffsetY, "checkpoint_glow").setDisplaySize(glassRadius * 3.1, glassRadius * 3.1).setTint(16766566).setAlpha(0.55).setBlendMode(import_phaser3.default.BlendModes.ADD);
+        c.add(aura);
+      }
+      const texKey = unlocked ? "story_orb_unlocked" : "story_orb_locked";
+      if (this.scene.textures.exists(texKey)) {
+        const orbImg = this.scene.add.image(0, pedestalBottomY, texKey).setOrigin(0.5, 0.992).setScale(texScale);
+        c.add(orbImg);
+      }
+      let playBtn;
+      const sparkles = [];
+      if (unlocked) {
+        playBtn = this.scene.add.graphics();
+        playBtn.setPosition(0, glassOffsetY);
+        this.drawGreenPlayTriangle(playBtn, glassRadius * 0.56, false);
+        c.add(playBtn);
+        const checkGfx = this.scene.add.graphics();
+        const checkY = pedestalBottomY - 28 * texScale;
+        const checkS = Math.max(11, Math.round(glassRadius * 0.3));
+        checkGfx.lineStyle(Math.max(5, checkS * 0.44), 1460767, 1);
+        checkGfx.beginPath();
+        checkGfx.moveTo(-checkS * 0.72, checkY - checkS * 0.08);
+        checkGfx.lineTo(-checkS * 0.12, checkY + checkS * 0.55);
+        checkGfx.lineTo(checkS * 0.88, checkY - checkS * 0.65);
+        checkGfx.strokePath();
+        checkGfx.lineStyle(Math.max(3, checkS * 0.26), 6485334, 1);
+        checkGfx.beginPath();
+        checkGfx.moveTo(-checkS * 0.72, checkY - checkS * 0.08);
+        checkGfx.lineTo(-checkS * 0.12, checkY + checkS * 0.55);
+        checkGfx.lineTo(checkS * 0.88, checkY - checkS * 0.65);
+        checkGfx.strokePath();
+        c.add(checkGfx);
+        if (this.scene.textures.exists("sparkle_px")) {
+          for (let s = 0; s < 4; s++) {
+            const spScale = (compact ? 0.45 : 0.62) + s % 2 * 0.18;
+            const sp = this.scene.add.image(0, glassOffsetY, "sparkle_px").setTint(s % 2 === 0 ? 16774835 : 16765517).setScale(spScale).setAlpha(0.75).setBlendMode(import_phaser3.default.BlendModes.ADD);
+            c.add(sp);
+            sparkles.push({
+              img: sp,
+              angle: s / 4 * Math.PI * 2 + index * 0.7,
+              radius: glassRadius * (0.95 + s % 2 * 0.22),
+              speed: 0.75 + s % 3 * 0.25,
+              phase: s * 1.4 + index,
+              baseScale: spScale
+            });
+          }
+        }
+      } else {
+        const lockGfx = this.scene.add.graphics();
+        lockGfx.setPosition(0, glassOffsetY);
+        this.drawPadlockIcon(lockGfx, glassRadius * 0.48);
+        c.add(lockGfx);
+      }
+      const badgeY = pedestalBottomY + (compact ? 18 : 22);
+      const shownStars = unlocked ? allUnlockedCheat ? Math.max(totalStars, threshold) : threshold : totalStars;
+      const badgeTextStr = `${Math.min(shownStars, threshold)}/${threshold}`;
+      const badge = this.buildOrbStarBadge(0, badgeY, badgeTextStr, unlocked, compact);
+      c.add(badge);
+      const hitW = Math.max(orbW * 1.05, 84);
+      const hitH = Math.max(orbVisualH * 1.15, 110);
+      const hitZone = this.scene.add.rectangle(0, 6, hitW, hitH, 0, 0);
+      c.add(hitZone);
+      c.setSize(hitW, hitH);
+      c.setInteractive({ useHandCursor: true });
+      const node = {
+        index,
+        threshold,
+        unlocked,
+        x,
+        y,
+        glassCenterY: y + glassOffsetY,
+        baseScale: 1,
+        container: c,
+        aura,
+        playBtn,
+        sparkles
+      };
+      c.on("pointerover", () => {
+        if (this.phase !== "idle") return;
+        if (unlocked) {
+          this.scene.tweens.killTweensOf(c);
+          this.scene.tweens.add({ targets: c, scaleX: 1.06, scaleY: 1.06, duration: 110, ease: "Quad.easeOut" });
+          if (playBtn) {
+            playBtn.clear();
+            this.drawGreenPlayTriangle(playBtn, glassRadius * 0.62, true);
+          }
+        }
+      });
+      c.on("pointerout", () => {
+        if (this.phase !== "idle") return;
+        this.scene.tweens.killTweensOf(c);
+        this.scene.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 120, ease: "Quad.easeOut" });
+        if (unlocked && playBtn) {
+          playBtn.clear();
+          this.drawGreenPlayTriangle(playBtn, glassRadius * 0.56, false);
+        }
+      });
+      c.on("pointerdown", () => {
+        if (this.phase !== "idle") return;
+        if (unlocked) {
+          this.startOrbCutscene(node);
+        } else {
+          this.triggerLockedShake(node);
+        }
+      });
+      return node;
+    }
+    drawGreenPlayTriangle(gfx, r, hovered) {
+      const pts = [
+        new import_phaser3.default.Math.Vector2(-r * 0.56, -r * 0.78),
+        new import_phaser3.default.Math.Vector2(r * 0.88, 0),
+        new import_phaser3.default.Math.Vector2(-r * 0.56, r * 0.78)
+      ];
+      gfx.fillStyle(hovered ? 10223526 : 5436008, hovered ? 0.45 : 0.28);
+      gfx.fillTriangle(
+        pts[0].x - 5,
+        pts[0].y - 5,
+        pts[1].x + 7,
+        pts[1].y,
+        pts[2].x - 5,
+        pts[2].y + 5
+      );
+      gfx.fillStyle(hovered ? 7208830 : 4581474, 0.94);
+      gfx.fillTriangle(pts[0].x, pts[0].y, pts[1].x, pts[1].y, pts[2].x, pts[2].y);
+      gfx.fillStyle(13303756, 0.55);
+      gfx.fillTriangle(
+        pts[0].x + r * 0.14,
+        pts[0].y + r * 0.22,
+        pts[1].x - r * 0.22,
+        -r * 0.05,
+        pts[0].x + r * 0.14,
+        r * 0.08
+      );
+      gfx.lineStyle(Math.max(2.5, r * 0.09), 15138792, 0.95);
+      gfx.strokePoints(pts, true);
+    }
+    drawPadlockIcon(gfx, r) {
+      const bodyW = r * 1.18;
+      const bodyH = r * 0.96;
+      const bodyY = r * 0.06;
+      const shackleR = bodyW * 0.31;
+      gfx.lineStyle(Math.max(5, r * 0.26), 2239288, 0.92);
+      gfx.beginPath();
+      gfx.arc(0, bodyY - 2, shackleR, Math.PI, 0, false);
+      gfx.strokePath();
+      gfx.lineStyle(Math.max(3, r * 0.15), 14477042, 0.96);
+      gfx.beginPath();
+      gfx.arc(0, bodyY - 2, shackleR, Math.PI, 0, false);
+      gfx.strokePath();
+      gfx.fillStyle(2239288, 0.92);
+      gfx.fillRoundedRect(-bodyW * 0.5 - 2, bodyY - 2, bodyW + 4, bodyH + 4, r * 0.22);
+      gfx.fillStyle(13227749, 0.96);
+      gfx.fillRoundedRect(-bodyW * 0.5, bodyY, bodyW, bodyH, r * 0.18);
+      gfx.fillStyle(15923196, 0.72);
+      gfx.fillRoundedRect(-bodyW * 0.44, bodyY + 3, bodyW * 0.88, bodyH * 0.34, r * 0.12);
+      const khY = bodyY + bodyH * 0.44;
+      gfx.fillStyle(2897477, 0.95);
+      gfx.fillCircle(0, khY, Math.max(3, r * 0.13));
+      gfx.fillTriangle(
+        -r * 0.08,
+        khY + r * 0.06,
+        r * 0.08,
+        khY + r * 0.06,
+        0,
+        khY + r * 0.34
+      );
+    }
+    buildOrbStarBadge(x, y, label, unlocked, compact) {
+      const c = this.scene.add.container(x, y);
+      const fontPx = compact ? 14 : 17;
+      const starSize = compact ? 16 : 20;
+      const txt = this.scene.add.text(0, 0, label, {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: `${fontPx}px`,
+        color: unlocked ? "#fff7d6" : "#e0d6c8",
+        stroke: "#2c1808",
+        strokeThickness: 3
+      }).setOrigin(0, 0.5);
+      const gap = 5;
+      const contentW = starSize + gap + txt.width;
+      const badgeW = Math.max(compact ? 74 : 92, contentW + (compact ? 18 : 24));
+      const badgeH = compact ? 24 : 28;
+      const bg = this.scene.add.graphics();
+      bg.fillStyle(1313542, 0.55);
+      bg.fillRoundedRect(-badgeW * 0.5, -badgeH * 0.5 + 2, badgeW, badgeH, 8);
+      bg.fillStyle(unlocked ? 9393692 : 3877926, 0.94);
+      bg.fillRoundedRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH, 8);
+      bg.lineStyle(2, unlocked ? 16108391 : 8021336, 0.95);
+      bg.strokeRoundedRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH, 8);
+      const startX = -contentW * 0.5;
+      let starObj;
+      if (this.scene.textures.exists("hud_star")) {
+        starObj = this.scene.add.image(startX + starSize * 0.5, 0, "hud_star").setDisplaySize(starSize, starSize);
+      } else {
+        starObj = this.scene.add.text(startX + starSize * 0.5, 0, "\u2605", {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontSize: `${fontPx}px`,
+          color: "#ffd95e"
+        }).setOrigin(0.5);
+      }
+      txt.setPosition(startX + starSize + gap, 0);
+      c.add([bg, starObj, txt]);
+      return c;
+    }
+    triggerLockedShake(node) {
+      this.callbacks.playSfx("sfx_click", 0.45);
+      const c = node.container;
+      this.scene.tweens.killTweensOf(c);
+      c.x = node.x;
+      this.scene.tweens.add({
+        targets: c,
+        x: node.x + 8,
+        duration: 48,
+        yoyo: true,
+        repeat: 3,
+        ease: "Sine.easeInOut",
+        onComplete: () => {
+          c.x = node.x;
+        }
+      });
+      const lang = this.scene.registry.get("lang") ?? "en";
+      void lang;
+      this.callbacks.showToast(
+        getTranslations(this.currentLanguage).storiesLockedToast(node.threshold),
+        "#ffd4a3"
+      );
+    }
+    setLanguage(lang) {
+      this.currentLanguage = lang;
+    }
+    playOrbByIndex(index) {
+      const node = this.orbs.find((o) => o.index === index);
+      if (!node || !node.unlocked || this.phase !== "idle") return false;
+      this.startOrbCutscene(node);
+      return true;
+    }
+    startOrbCutscene(node) {
+      this.callbacks.playSfx("sfx_key", 0.55);
+      this.activeOrbIndex = node.index;
+      this.activeOrbX = node.x;
+      this.activeOrbY = node.glassCenterY;
+      this.phase = "zoom_in";
+      this.phaseElapsed = 0;
+      this.cutsceneElapsed = 0;
+      if (this.backBtn?.active) {
+        this.backBtn.setVisible(false);
+      }
+      if (this.cutsceneRefs) {
+        this.resetCutsceneState(this.cutsceneRefs);
+      }
+    }
+    buildCutsceneStage(root, vw, vh) {
+      const stageW = 1280;
+      const stageH = 720;
+      const baseStageScale = Math.max(vw / stageW, vh / stageH);
+      const baseStageX = vw * 0.5;
+      const baseStageY = vh * 0.5;
+      const bgFill = this.scene.add.rectangle(vw * 0.5, vh * 0.5, vw + 4, vh + 4, 1058848, 1);
+      root.add(bgFill);
+      const stage = this.scene.add.container(baseStageX, baseStageY).setScale(baseStageScale);
+      root.add(stage);
+      const closeupLayer = this.scene.add.container(0, 0);
+      const closeupBgKey = this.scene.textures.exists("bg_forest_green") ? "bg_forest_green" : "stories_bg";
+      const closeupBg = this.scene.add.image(0, 0, closeupBgKey).setOrigin(0.5);
+      const cBgScale = Math.max(stageW * 1.25 / (closeupBg.width || 1376), stageH * 1.25 / (closeupBg.height || 768));
+      closeupBg.setScale(cBgScale).setTint(15269872);
+      closeupLayer.add(closeupBg);
+      const closeupLines = this.scene.add.graphics();
+      closeupLayer.add(closeupLines);
+      const seriousKey = this.scene.textures.exists("cutscene_hero_serious") ? "cutscene_hero_serious" : "dragon_boy_idle";
+      const closeupHero = this.scene.add.image(0, 40, seriousKey).setOrigin(0.5, 0.68);
+      const seriousScale = 520 / 260;
+      closeupHero.setScale(seriousScale);
+      closeupLayer.add(closeupHero);
+      const glintKey = this.scene.textures.exists("sparkle_px") ? "sparkle_px" : "hud_star";
+      const closeupGlint = this.scene.add.image(-125, -145, glintKey).setTint(16776160).setScale(0).setAlpha(0).setBlendMode(import_phaser3.default.BlendModes.ADD);
+      closeupLayer.add(closeupGlint);
+      stage.add(closeupLayer);
+      const worldLayer = this.scene.add.container(0, 0).setVisible(false);
+      const worldBg = this.scene.add.image(0, 0, closeupBgKey).setOrigin(0.5);
+      const wBgScale = Math.max(stageW * 1.45 / (worldBg.width || 1376), stageH * 1.45 / (worldBg.height || 768));
+      worldBg.setScale(wBgScale);
+      worldLayer.add(worldBg);
+      const worldMid = this.scene.add.container(0, 0);
+      worldLayer.add(worldMid);
+      const blockW = 96;
+      const blockH = 72;
+      const leftLedgeTopY = 120;
+      for (let bx = -640; bx <= -170; bx += blockW) {
+        const blk = this.scene.add.image(bx + blockW * 0.5, leftLedgeTopY + blockH * 0.5, "earth_block").setDisplaySize(blockW + 4, blockH + 4);
+        worldMid.add(blk);
+        const under = this.scene.add.image(bx + blockW * 0.5, leftLedgeTopY + blockH * 1.5, "earth_block").setDisplaySize(blockW + 4, blockH + 4).setTint(13156264);
+        worldMid.add(under);
+      }
+      const valleyTopY = 248;
+      for (let bx = -160; bx <= 680; bx += blockW) {
+        const blk = this.scene.add.image(bx + blockW * 0.5, valleyTopY + blockH * 0.5, "earth_block").setDisplaySize(blockW + 4, blockH + 4);
+        worldMid.add(blk);
+        const under = this.scene.add.image(bx + blockW * 0.5, valleyTopY + blockH * 1.5, "earth_block").setDisplaySize(blockW + 4, blockH + 4).setTint(13156264);
+        worldMid.add(under);
+      }
+      const movingPlatform = this.scene.add.image(250, 20, "moving_platform").setDisplaySize(190, 56);
+      worldMid.add(movingPlatform);
+      const hedgehog = this.scene.add.sprite(70, valleyTopY, "hedgehog").setOrigin(0.5, 0.92).setScale(0.36);
+      if (this.scene.anims.exists("hedgehog_walk")) {
+        hedgehog.play("hedgehog_walk");
+      }
+      worldMid.add(hedgehog);
+      const bushKey = this.scene.textures.exists("cutscene_bush") ? "cutscene_bush" : "mushroom_pad";
+      const bushBack = this.scene.add.image(475, valleyTopY + 10, bushKey).setOrigin(0.5, 0.96).setScale(0.76).setTint(14217946);
+      worldMid.add(bushBack);
+      const heroSprite = this.scene.add.sprite(-420, leftLedgeTopY, "dragon_boy_idle").setOrigin(0.5, 0.96).setScale(0.28);
+      worldMid.add(heroSprite);
+      const hurtKey = this.scene.textures.exists("cutscene_hero_hurt") ? "cutscene_hero_hurt" : "dragon_boy_idle";
+      const heroHurtImg = this.scene.add.image(70, valleyTopY, hurtKey).setOrigin(0.5, 0.96).setScale(0.3).setVisible(false);
+      worldMid.add(heroHurtImg);
+      const bushFront = this.scene.add.image(525, valleyTopY + 14, bushKey).setOrigin(0.5, 0.96).setScale(0.88);
+      worldMid.add(bushFront);
+      const impactFlash = this.scene.add.graphics().setVisible(false);
+      worldMid.add(impactFlash);
+      const impactBurst = this.scene.add.container(0, 0).setVisible(false);
+      worldMid.add(impactBurst);
+      const worldFg = this.scene.add.container(0, 0);
+      worldLayer.add(worldFg);
+      const motes = [];
+      const moteTex = this.scene.textures.exists("sparkle_px") ? "sparkle_px" : "dust_px";
+      for (let i = 0; i < 20; i++) {
+        const mx = i * 173 % 1200 - 600;
+        const my = i * 97 % 620 - 310;
+        const depthFactor = i % 3 === 0 ? 1.85 : i % 3 === 1 ? 1.25 : 0.7;
+        const img = this.scene.add.image(mx, my, moteTex).setTint(i % 2 === 0 ? 16774064 : 10944488).setScale(0.35 + i % 4 * 0.22).setAlpha(0).setBlendMode(import_phaser3.default.BlendModes.ADD);
+        worldFg.add(img);
+        motes.push({
+          img,
+          baseX: mx,
+          baseY: my,
+          speedX: 16 + i % 5 * 9,
+          speedY: -8 - i % 4 * 5,
+          phase: i * 1.1,
+          depthFactor
+        });
+      }
+      stage.add(worldLayer);
+      const bulletVignette = this.scene.add.graphics().setAlpha(0);
+      root.add(bulletVignette);
+      const barH = Math.max(24, Math.round(vh * 0.06));
+      const letterboxTop = this.scene.add.rectangle(vw * 0.5, barH * 0.5, vw + 4, barH, 329482, 0.94);
+      const letterboxBot = this.scene.add.rectangle(vw * 0.5, vh - barH * 0.5, vw + 4, barH, 329482, 0.94);
+      root.add([letterboxTop, letterboxBot]);
+      return {
+        root,
+        stage,
+        stageW,
+        stageH,
+        baseStageScale,
+        baseStageX,
+        baseStageY,
+        closeupLayer,
+        closeupBg,
+        closeupLines,
+        closeupHero,
+        closeupGlint,
+        worldLayer,
+        worldBg,
+        worldMid,
+        worldFg,
+        heroSprite,
+        heroHurtImg,
+        movingPlatform,
+        hedgehog,
+        bushBack,
+        bushFront,
+        impactFlash,
+        impactBurst,
+        bulletVignette,
+        motes,
+        dustPuffs: [],
+        letterboxTop,
+        letterboxBot,
+        jumpedSfx: false,
+        hitSfx: false,
+        bushRustled: false,
+        lastDustTime: -1,
+        shakeTimer: 0
+      };
+    }
+    resetCutsceneState(c) {
+      c.jumpedSfx = false;
+      c.hitSfx = false;
+      c.bushRustled = false;
+      c.lastDustTime = -1;
+      c.shakeTimer = 0;
+      for (const p of c.dustPuffs) {
+        if (p.img.active) p.img.destroy();
+      }
+      c.dustPuffs = [];
+      c.impactFlash.clear().setVisible(false);
+      c.impactBurst.removeAll(true);
+      c.impactBurst.setVisible(false);
+      c.bulletVignette.setAlpha(0);
+      c.stage.setPosition(c.baseStageX, c.baseStageY).setScale(c.baseStageScale).setAngle(0);
+      c.closeupLayer.setVisible(true);
+      c.worldLayer.setVisible(false);
+      c.heroSprite.setVisible(true).setAngle(0).setFlipX(false);
+      c.heroHurtImg.setVisible(false).setAngle(0);
+    }
+    spawnDustPuff(c, x, y, tint = 16116950, count = 1) {
+      if (!this.scene.textures.exists("dust_px")) return;
+      for (let i = 0; i < count; i++) {
+        const img = this.scene.add.image(
+          x + import_phaser3.default.Math.FloatBetween(-12, 12),
+          y + import_phaser3.default.Math.FloatBetween(-8, 4),
+          "dust_px"
+        ).setTint(tint).setScale(import_phaser3.default.Math.FloatBetween(0.9, 1.7)).setAlpha(0.88);
+        c.worldMid.add(img);
+        c.dustPuffs.push({
+          img,
+          vx: import_phaser3.default.Math.FloatBetween(-95, -20),
+          vy: import_phaser3.default.Math.FloatBetween(-75, -18),
+          life: 0,
+          maxLife: import_phaser3.default.Math.FloatBetween(0.32, 0.55)
+        });
+      }
+    }
+    drawComicImpact(c, x, y) {
+      c.impactFlash.clear();
+      c.impactFlash.setVisible(true);
+      c.impactFlash.setPosition(x, y);
+      const spikes = 12;
+      const pts = [];
+      for (let i = 0; i < spikes * 2; i++) {
+        const ang = i / (spikes * 2) * Math.PI * 2;
+        const rad = i % 2 === 0 ? 94 : 44;
+        pts.push(new import_phaser3.default.Math.Vector2(Math.cos(ang) * rad, Math.sin(ang) * rad));
+      }
+      c.impactFlash.fillStyle(16734762, 0.94);
+      c.impactFlash.fillPoints(pts, true);
+      c.impactFlash.lineStyle(5, 16774557, 1);
+      c.impactFlash.strokePoints(pts, true);
+      c.impactBurst.removeAll(true);
+      c.impactBurst.setPosition(x, y).setVisible(true);
+      const bangTxt = this.scene.add.text(0, -14, "OUCH!", {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: "42px",
+        color: "#fff8c4",
+        stroke: "#7a190a",
+        strokeThickness: 8
+      }).setOrigin(0.5).setAngle(-8);
+      if (this.currentLanguage === "ru") {
+        bangTxt.setText("\u041E\u0419!");
+      }
+      c.impactBurst.add(bangTxt);
+      if (this.scene.textures.exists("hud_star")) {
+        for (let i = 0; i < 6; i++) {
+          const ang = i / 6 * Math.PI * 2 + 0.3;
+          const st = this.scene.add.image(Math.cos(ang) * 76, Math.sin(ang) * 64, "hud_star").setDisplaySize(28, 28).setAngle(i * 42);
+          c.impactBurst.add(st);
+        }
+      }
+    }
+    update(dt) {
+      if (!this.root?.active) return;
+      this.animElapsed += dt;
+      for (const cg of this.candleGlows) {
+        if (!cg.img.active) continue;
+        const flick = 0.5 + 0.35 * Math.sin(this.animElapsed * cg.speed + cg.phase) + 0.15 * Math.sin(this.animElapsed * (cg.speed * 2.1) + cg.phase);
+        cg.img.setAlpha(cg.baseAlpha * (0.72 + flick * 0.45));
+        cg.img.setScale(cg.baseScale * (0.92 + flick * 0.16));
+      }
+      for (const orb of this.orbs) {
+        if (!orb.unlocked) continue;
+        const pulse = 0.5 + 0.5 * Math.sin(this.animElapsed * 2.6 + orb.index * 1.1);
+        if (orb.aura?.active) {
+          orb.aura.setAlpha(0.36 + pulse * 0.32);
+        }
+        if (orb.playBtn?.active && this.phase === "idle") {
+          const pScale = 0.96 + pulse * 0.08;
+          orb.playBtn.setScale(pScale);
+        }
+        for (const sp of orb.sparkles) {
+          if (!sp.img.active) continue;
+          const a = sp.angle + this.animElapsed * sp.speed;
+          const glassOff = orb.glassCenterY - orb.y;
+          sp.img.setPosition(Math.cos(a) * sp.radius, glassOff + Math.sin(a) * sp.radius * 0.85);
+          const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.animElapsed * 3.8 + sp.phase));
+          sp.img.setAlpha(tw * 0.9);
+          sp.img.setScale(sp.baseScale * (0.7 + tw * 0.45));
+        }
+      }
+      if (this.phase === "idle") return;
+      const cx = this.vw * 0.5;
+      const cy = this.vh * 0.5;
+      const world = this.storiesWorld;
+      const curtain = this.fadeCurtain;
+      const cs = this.cutsceneRefs;
+      if (!world || !curtain || !cs) return;
+      this.phaseElapsed += dt;
+      if (this.phase === "zoom_in") {
+        const dur = 0.9;
+        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        const ease = u * u * (3 - 2 * u);
+        const zoom = 1 + ease * 3.6;
+        world.setScale(zoom);
+        world.setPosition(
+          import_phaser3.default.Math.Linear(0, cx - this.activeOrbX * zoom, ease),
+          import_phaser3.default.Math.Linear(0, cy - this.activeOrbY * zoom, ease)
+        );
+        const fadeU = import_phaser3.default.Math.Clamp((u - 0.42) / 0.58, 0, 1);
+        curtain.setAlpha(fadeU * fadeU);
+        if (u >= 1) {
+          curtain.setAlpha(1);
+          cs.root.setVisible(true);
+          this.cutsceneElapsed = 0;
+          this.applyCutsceneFrame(0);
+          this.phase = "cutscene_fade_in";
+          this.phaseElapsed = 0;
+        }
+        return;
+      }
+      if (this.phase === "cutscene_fade_in") {
+        const dur = 0.35;
+        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        curtain.setAlpha(1 - u);
+        this.cutsceneElapsed += dt;
+        this.updateDustPuffs(cs, dt);
+        this.applyCutsceneFrame(this.cutsceneElapsed);
+        if (u >= 1) {
+          curtain.setAlpha(0);
+          this.phase = "cutscene";
+          this.phaseElapsed = 0;
+        }
+        return;
+      }
+      if (this.phase === "cutscene") {
+        this.cutsceneElapsed += dt;
+        this.updateDustPuffs(cs, dt);
+        this.applyCutsceneFrame(this.cutsceneElapsed);
+        if (this.cutsceneElapsed >= this.cutsceneDuration) {
+          this.phase = "cutscene_fade_out";
+          this.phaseElapsed = 0;
+        }
+        return;
+      }
+      if (this.phase === "cutscene_fade_out") {
+        const dur = 0.42;
+        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        curtain.setAlpha(u);
+        this.updateDustPuffs(cs, dt);
+        if (u >= 1) {
+          curtain.setAlpha(1);
+          cs.root.setVisible(false);
+          const zoom = 4.6;
+          world.setScale(zoom);
+          world.setPosition(cx - this.activeOrbX * zoom, cy - this.activeOrbY * zoom);
+          this.phase = "zoom_out";
+          this.phaseElapsed = 0;
+        }
+        return;
+      }
+      if (this.phase === "zoom_out") {
+        const dur = 0.95;
+        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        const fadeAlpha = import_phaser3.default.Math.Clamp(1 - u / 0.4, 0, 1);
+        curtain.setAlpha(fadeAlpha);
+        const easeOut = 1 - Math.pow(1 - u, 3);
+        const zoom = 4.6 - easeOut * 3.6;
+        const inv = 1 - easeOut;
+        world.setScale(zoom);
+        world.setPosition(
+          (cx - this.activeOrbX * zoom) * inv,
+          (cy - this.activeOrbY * zoom) * inv
+        );
+        if (u >= 1) {
+          curtain.setAlpha(0);
+          world.setScale(1);
+          world.setPosition(0, 0);
+          if (this.backBtn?.active) {
+            this.backBtn.setVisible(true);
+          }
+          this.phase = "idle";
+          this.phaseElapsed = 0;
+          this.activeOrbIndex = -1;
+        }
+      }
+    }
+    updateDustPuffs(c, dt) {
+      for (let i = c.dustPuffs.length - 1; i >= 0; i--) {
+        const p = c.dustPuffs[i];
+        p.life += dt;
+        if (p.life >= p.maxLife || !p.img.active) {
+          if (p.img.active) p.img.destroy();
+          c.dustPuffs.splice(i, 1);
+          continue;
+        }
+        const u = p.life / p.maxLife;
+        p.img.x += p.vx * dt;
+        p.img.y += p.vy * dt;
+        p.img.setAlpha((1 - u) * 0.85);
+        p.img.setScale(p.img.scaleX + dt * 0.9);
+      }
+    }
+    applyCutsceneFrame(t) {
+      const c = this.cutsceneRefs;
+      if (!c) return;
+      const leftLedgeTopY = 120;
+      const valleyTopY = 248;
+      if (t < 2.2) {
+        c.closeupLayer.setVisible(true);
+        c.worldLayer.setVisible(false);
+        c.bulletVignette.setAlpha(0);
+        const u = import_phaser3.default.Math.Clamp(t / 2.2, 0, 1);
+        const pushZoom = 1 + u * 0.18;
+        c.stage.setScale(c.baseStageScale * pushZoom);
+        c.stage.setPosition(
+          c.baseStageX,
+          c.baseStageY + Math.sin(t * 2.5) * 2
+        );
+        c.stage.setAngle(0);
+        const seriousBaseScale = 520 / 260;
+        const breath = 1 + Math.sin(t * 3.8) * 0.015;
+        c.closeupHero.setScale(seriousBaseScale * breath, seriousBaseScale * (2 - breath));
+        c.closeupHero.setPosition(Math.sin(t * 26) * (u > 0.65 ? 2.5 : 0.6), 44);
+        c.closeupLines.clear();
+        c.closeupLines.lineStyle(4, 16775382, 0.24 + u * 0.16);
+        const lineCount = 26;
+        for (let i = 0; i < lineCount; i++) {
+          const ang = i / lineCount * Math.PI * 2 + Math.floor(t * 14) * 0.09;
+          const innerR = 235 + i * 37 % 65;
+          const outerR = 760;
+          c.closeupLines.lineBetween(
+            Math.cos(ang) * innerR,
+            Math.sin(ang) * innerR,
+            Math.cos(ang) * outerR,
+            Math.sin(ang) * outerR
+          );
+        }
+        if (t >= 0.75 && t <= 1.45) {
+          const gu = (t - 0.75) / 0.7;
+          const gInt = Math.sin(gu * Math.PI);
+          c.closeupGlint.setAlpha(gInt * 0.98).setScale(0.4 + gInt * 2.2).setAngle(gu * 95);
+        } else {
+          c.closeupGlint.setAlpha(0);
+        }
+        return;
+      }
+      c.closeupLayer.setVisible(false);
+      c.worldLayer.setVisible(true);
+      let worldClock = t - 2.2;
+      if (t > 4.2 && t <= 6.8) {
+        worldClock = 2 + (t - 4.2) * 0.14;
+      } else if (t > 6.8) {
+        worldClock = 2 + 2.6 * 0.14 + (t - 6.8);
+      }
+      const platX = 275 + Math.sin(worldClock * 1.15 - 0.3) * 105 + (t > 4.2 ? 38 : 0);
+      c.movingPlatform.setPosition(platX, -28);
+      const hedgeTargetX = 72 + Math.sin(worldClock * 1.65) * 42;
+      const hedgeVelSign = Math.cos(worldClock * 1.65);
+      c.hedgehog.setPosition(hedgeTargetX, valleyTopY);
+      c.hedgehog.setFlipX(hedgeVelSign < 0);
+      if (t >= 7.45 && t < 7.85) {
+        const su = (t - 7.45) / 0.4;
+        const squash = Math.sin(su * Math.PI);
+        c.hedgehog.setScale(0.36 * (1 + squash * 0.25), 0.36 * (1 - squash * 0.24));
+      } else {
+        c.hedgehog.setScale(0.36, 0.36);
+      }
+      if (t < 4.2) {
+        c.bulletVignette.setAlpha(0);
+        c.heroSprite.setVisible(true).setAngle(0).setFlipX(true);
+        c.heroHurtImg.setVisible(false);
+        c.worldBg.setPosition(0, 0);
+        c.worldMid.setPosition(0, 0);
+        c.worldFg.setPosition(0, 0);
+        c.stage.setScale(c.baseStageScale * 1.02).setPosition(c.baseStageX, c.baseStageY).setAngle(0);
+        for (const m of c.motes) {
+          m.img.setAlpha(0);
+        }
+        if (t < 2.75) {
+          const cu = (t - 2.2) / 0.55;
+          const crouch = Math.sin(cu * Math.PI * 0.85);
+          c.heroSprite.stop();
+          c.heroSprite.setTexture("dragon_boy_idle");
+          c.heroSprite.setPosition(-490 + Math.sin(t * 48) * 2.5 * crouch, leftLedgeTopY);
+          c.heroSprite.setScale(0.28 * (1 + crouch * 0.16), 0.28 * (1 - crouch * 0.22));
+          if (t - c.lastDustTime > 0.18) {
+            c.lastDustTime = t;
+            this.spawnDustPuff(c, -505, leftLedgeTopY - 4, 16116950, 1);
+          }
+        } else if (t < 3.55) {
+          const ru = (t - 2.75) / 0.8;
+          const hx = import_phaser3.default.Math.Linear(-490, -185, ru);
+          c.heroSprite.setPosition(hx, leftLedgeTopY);
+          c.heroSprite.setScale(0.28, 0.28);
+          if (this.scene.anims.exists("dragon_boy_run_loop") && c.heroSprite.anims.currentAnim?.key !== "dragon_boy_run_loop") {
+            c.heroSprite.play("dragon_boy_run_loop");
+          }
+          if (t - c.lastDustTime > 0.11) {
+            c.lastDustTime = t;
+            this.spawnDustPuff(c, hx - 22, leftLedgeTopY - 6, 15918276, 1);
+          }
+        } else {
+          if (!c.jumpedSfx) {
+            c.jumpedSfx = true;
+            this.callbacks.playSfx("sfx_jump", 0.6);
+            this.spawnDustPuff(c, -185, leftLedgeTopY - 6, 16777215, 4);
+          }
+          const ju = (t - 3.55) / 0.65;
+          const hx = import_phaser3.default.Math.Linear(-185, 22, ju);
+          const hy = leftLedgeTopY - Math.sin(ju * Math.PI * 0.5) * 188;
+          c.heroSprite.setPosition(hx, hy);
+          c.heroSprite.setScale(0.28, 0.28);
+          c.heroSprite.setAngle(-8 + ju * 14);
+          if (this.scene.anims.exists("dragon_boy_jump_rise") && c.heroSprite.anims.currentAnim?.key !== "dragon_boy_jump_rise") {
+            c.heroSprite.play("dragon_boy_jump_rise");
+          }
+        }
+        return;
+      }
+      if (t < 6.8) {
+        const bu = (t - 4.2) / 2.6;
+        c.heroSprite.setVisible(true).setFlipX(true);
+        c.heroHurtImg.setVisible(false);
+        if (this.scene.textures.exists("dragon_boy_jump_sheet")) {
+          c.heroSprite.stop();
+          c.heroSprite.setTexture("dragon_boy_jump_sheet", 10);
+        }
+        if (this.scene.anims.exists("hedgehog_walk") && c.hedgehog.anims.isPlaying) {
+          c.hedgehog.anims.timeScale = 0.15;
+        }
+        const hx = 22 + bu * 38;
+        const hy = leftLedgeTopY - 188 + Math.sin(bu * Math.PI) * -14 + bu * 18;
+        c.heroSprite.setPosition(hx, hy);
+        const zoomEnv = bu < 0.2 ? import_phaser3.default.Math.Clamp(bu / 0.2, 0, 1) : bu > 0.85 ? import_phaser3.default.Math.Clamp((1 - bu) / 0.15, 0, 1) * 0.35 + 0.65 : 1;
+        const camZoom2 = c.baseStageScale * (1.02 + zoomEnv * 0.72);
+        const orbitAngle = Math.sin((bu - 0.5) * Math.PI) * 0.68;
+        c.worldBg.setPosition(-orbitAngle * 185, Math.cos(orbitAngle) * 24 - 20);
+        c.worldMid.setPosition(0, 0);
+        c.worldFg.setPosition(orbitAngle * 260, 0);
+        c.heroSprite.setScale(0.28, 0.28);
+        c.heroSprite.setAngle(6 + orbitAngle * 8);
+        const focusX = hx + Math.sin(orbitAngle) * 58;
+        const focusY = hy - 34 + Math.sin(bu * Math.PI * 2) * 16;
+        c.stage.setScale(camZoom2);
+        c.stage.setPosition(
+          c.baseStageX - focusX * camZoom2,
+          c.baseStageY - focusY * camZoom2
+        );
+        c.stage.setAngle(0);
+        const vigAlpha = Math.sin(import_phaser3.default.Math.Clamp(bu * 1.15, 0, 1) * Math.PI) * 0.62;
+        c.bulletVignette.clear();
+        c.bulletVignette.setAlpha(vigAlpha);
+        c.bulletVignette.lineStyle(Math.max(24, this.vw * 0.045), 1456204, 0.78);
+        c.bulletVignette.strokeRect(0, 0, this.vw, this.vh);
+        c.bulletVignette.lineStyle(4, 8319743, 0.45);
+        c.bulletVignette.strokeRect(14, 14, this.vw - 28, this.vh - 28);
+        for (const m of c.motes) {
+          m.img.setPosition(
+            m.baseX + Math.sin(t * 0.9 + m.phase) * 18 + orbitAngle * 90 * m.depthFactor,
+            m.baseY + Math.cos(t * 0.8 + m.phase) * 12
+          );
+          m.img.setAlpha(vigAlpha * 0.95);
+        }
+        return;
+      }
+      if (c.hedgehog.anims.isPlaying) {
+        c.hedgehog.anims.timeScale = 1;
+      }
+      c.bulletVignette.setAlpha(0);
+      for (const m of c.motes) {
+        m.img.setAlpha(0);
+      }
+      c.worldBg.setPosition(0, 0);
+      c.worldFg.setPosition(0, 0);
+      c.stage.setAngle(0);
+      if (t < 8.2) {
+        const pullU = import_phaser3.default.Math.Clamp((t - 6.8) / 0.42, 0, 1);
+        const pullEase = 1 - Math.pow(1 - pullU, 3);
+        const camZoom2 = import_phaser3.default.Math.Linear(c.baseStageScale * 1.5, c.baseStageScale * 1.04, pullEase);
+        let shakeX = 0;
+        let shakeY = 0;
+        if (t >= 7.45 && t < 7.82) {
+          const sAmp = (1 - (t - 7.45) / 0.37) * 18;
+          shakeX = Math.sin(t * 95) * sAmp;
+          shakeY = Math.cos(t * 82) * sAmp;
+        }
+        const focusX = import_phaser3.default.Math.Linear(60, 120, pullEase);
+        const focusY = import_phaser3.default.Math.Linear(-50, 20, pullEase);
+        c.stage.setScale(camZoom2);
+        c.stage.setPosition(
+          c.baseStageX - focusX * camZoom2 * (1 - pullEase * 0.72) + shakeX,
+          c.baseStageY - focusY * camZoom2 * (1 - pullEase * 0.72) + shakeY
+        );
+        if (t < 7.45) {
+          const fu = (t - 6.8) / 0.65;
+          const hx = import_phaser3.default.Math.Linear(60, hedgeTargetX, fu);
+          const hy = import_phaser3.default.Math.Linear(-50, valleyTopY - 42, fu * fu);
+          c.heroSprite.setVisible(true);
+          c.heroHurtImg.setVisible(false);
+          c.heroSprite.setPosition(hx, hy);
+          c.heroSprite.setScale(0.28, 0.28);
+          c.heroSprite.setAngle(import_phaser3.default.Math.Linear(14, -34, fu));
+        } else {
+          if (!c.hitSfx) {
+            c.hitSfx = true;
+            this.callbacks.playSfx("sfx_hurt", 0.65);
+            this.callbacks.playSfx("sfx_bounce", 0.55);
+            this.drawComicImpact(c, hedgeTargetX, valleyTopY - 38);
+            this.spawnDustPuff(c, hedgeTargetX, valleyTopY - 22, 16766287, 6);
+          }
+          const bounceU = (t - 7.45) / 0.75;
+          if (bounceU < 0.6) {
+            const fScale = 0.6 + Math.sin(bounceU / 0.6 * Math.PI) * 0.65;
+            c.impactFlash.setVisible(true).setScale(fScale).setAlpha(1 - bounceU / 0.6);
+            c.impactBurst.setVisible(true).setScale(0.85 + bounceU * 0.5).setAlpha(1 - bounceU / 0.6);
+          } else {
+            c.impactFlash.setVisible(false);
+            c.impactBurst.setVisible(false);
+          }
+          c.heroSprite.setVisible(false);
+          c.heroHurtImg.setVisible(true);
+          const hx = import_phaser3.default.Math.Linear(hedgeTargetX, hedgeTargetX + 110, bounceU);
+          const arcH = Math.sin(bounceU * Math.PI) * 165;
+          c.heroHurtImg.setPosition(hx, valleyTopY - arcH);
+          c.heroHurtImg.setScale(0.3, 0.3);
+          c.heroHurtImg.setAngle(-12 + bounceU * 24);
+        }
+        return;
+      }
+      c.impactFlash.setVisible(false);
+      c.impactBurst.setVisible(false);
+      c.heroSprite.setVisible(false);
+      const endU = import_phaser3.default.Math.Clamp((t - 8.2) / 1.8, 0, 1);
+      const camZoom = c.baseStageScale * 1.04;
+      c.stage.setScale(camZoom);
+      c.stage.setPosition(
+        c.baseStageX - import_phaser3.default.Math.Linear(34, 72, endU) * camZoom,
+        c.baseStageY - 8 * camZoom
+      );
+      if (t < 9.28) {
+        const runU = (t - 8.2) / 1.08;
+        const startX = hedgeTargetX + 110;
+        const hx = import_phaser3.default.Math.Linear(startX, 515, runU);
+        const hop = Math.abs(Math.sin(runU * Math.PI * 6.5)) * 22;
+        c.heroHurtImg.setVisible(true);
+        c.heroHurtImg.setPosition(hx, valleyTopY - hop);
+        c.heroHurtImg.setScale(0.3, 0.3);
+        c.heroHurtImg.setAngle(6 + Math.sin(runU * Math.PI * 13) * 7);
+        if (t - c.lastDustTime > 0.08) {
+          c.lastDustTime = t;
+          this.spawnDustPuff(c, hx - 28, valleyTopY - 8, 15918276, 1);
+        }
+      } else {
+        c.heroHurtImg.setVisible(false);
+        if (!c.bushRustled) {
+          c.bushRustled = true;
+          this.callbacks.playSfx("sfx_enemy_poof", 0.5);
+          this.spawnDustPuff(c, 510, valleyTopY - 58, 5818724, 7);
+        }
+        const rustleU = (t - 9.28) / 0.72;
+        const damp = 1 - rustleU * 0.85;
+        const wiggle = Math.sin(rustleU * Math.PI * 9) * damp;
+        c.bushFront.setScale(0.88 * (1 + wiggle * 0.08), 0.88 * (1 - wiggle * 0.07));
+        c.bushFront.setAngle(wiggle * 6);
+        c.bushBack.setScale(0.76 * (1 - wiggle * 0.06), 0.76 * (1 + wiggle * 0.05));
+      }
+    }
+  };
+
+  // src/scenes/HudScene.ts
+  var DEFAULT_BOSS_METRICS = {
+    contentHeightRatio: 0.76,
+    contentWidthRatio: 0.72,
+    feetBottomPadRatio: 0.11,
+    hasBakedShadow: false,
+    shadowWidthRatio: 0.82,
+    visualHeightMult: 1
+  };
+  var BOSS_SPRITE_METRICS = {
+    selector_guardian: {
+      contentHeightRatio: 0.761,
+      contentWidthRatio: 0.738,
+      feetBottomPadRatio: 0.126,
+      hasBakedShadow: true,
+      shadowWidthRatio: 0.88,
+      visualHeightMult: 1
+    },
+    selector_boss_ep2: {
+      contentHeightRatio: 0.741,
+      contentWidthRatio: 0.653,
+      feetBottomPadRatio: 0.134,
+      hasBakedShadow: true,
+      shadowWidthRatio: 0.82,
+      visualHeightMult: 1
+    },
+    selector_boss_ep3: {
+      contentHeightRatio: 0.709,
+      contentWidthRatio: 0.664,
+      feetBottomPadRatio: 0.146,
+      hasBakedShadow: true,
+      shadowWidthRatio: 0.84,
+      visualHeightMult: 1
+    },
+    selector_boss_ep4: {
+      contentHeightRatio: 0.721,
+      contentWidthRatio: 0.704,
+      feetBottomPadRatio: 0.137,
+      hasBakedShadow: true,
+      shadowWidthRatio: 0.64,
+      visualHeightMult: 1.12,
+      offsetXRatio: 0.11,
+      maxWidthMult: 1.22
+    },
+    selector_boss_ep5: {
+      contentHeightRatio: 0.788,
+      contentWidthRatio: 0.64,
+      feetBottomPadRatio: 0.11,
+      hasBakedShadow: true,
+      shadowWidthRatio: 0.8,
+      visualHeightMult: 1.24
+    },
+    selector_boss_ep6: {
+      contentHeightRatio: 0.793,
+      contentWidthRatio: 0.638,
+      feetBottomPadRatio: 0.099,
+      hasBakedShadow: true,
+      shadowWidthRatio: 0.82,
+      visualHeightMult: 1.48,
+      maxWidthMult: 1.1
+    },
+    selector_boss_ep7: {
+      contentHeightRatio: 0.793,
+      contentWidthRatio: 0.653,
+      feetBottomPadRatio: 0.106,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.78,
+      visualHeightMult: 1.28,
+      maxWidthMult: 1.05
+    },
+    selector_guardian_defeated: {
+      contentHeightRatio: 0.964,
+      contentWidthRatio: 0.953,
+      feetBottomPadRatio: 0.018,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.88,
+      visualHeightMult: 1.2,
+      offsetXRatio: 0.02,
+      maxWidthMult: 1.12
+    },
+    selector_boss_ep2_defeated: {
+      contentHeightRatio: 0.957,
+      contentWidthRatio: 0.938,
+      feetBottomPadRatio: 0.022,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.84,
+      visualHeightMult: 1.18,
+      maxWidthMult: 1.05
+    },
+    selector_boss_ep3_defeated: {
+      contentHeightRatio: 0.957,
+      contentWidthRatio: 0.931,
+      feetBottomPadRatio: 0.021,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.84,
+      visualHeightMult: 1.18,
+      maxWidthMult: 1.05
+    },
+    selector_boss_ep4_defeated: {
+      contentHeightRatio: 0.955,
+      contentWidthRatio: 0.948,
+      feetBottomPadRatio: 0.021,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.68,
+      visualHeightMult: 1.22,
+      offsetXRatio: 0.13,
+      maxWidthMult: 1.24
+    },
+    selector_boss_ep5_defeated: {
+      contentHeightRatio: 0.959,
+      contentWidthRatio: 0.925,
+      feetBottomPadRatio: 0.021,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.84,
+      visualHeightMult: 1.34,
+      maxWidthMult: 1.05
+    },
+    selector_boss_ep6_defeated: {
+      contentHeightRatio: 0.959,
+      contentWidthRatio: 0.953,
+      feetBottomPadRatio: 0.021,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.7,
+      visualHeightMult: 1.16,
+      maxWidthMult: 1.22
+    },
+    selector_boss_ep7_defeated: {
+      contentHeightRatio: 0.957,
+      contentWidthRatio: 0.943,
+      feetBottomPadRatio: 0.021,
+      hasBakedShadow: false,
+      shadowWidthRatio: 0.78,
+      visualHeightMult: 1.3,
+      maxWidthMult: 1.14
+    }
+  };
+  var HudScene = class extends import_phaser4.default.Scene {
     constructor() {
       super({ key: "HudScene" });
       this.hudState = {
         screen: "title",
         language: "en",
-        score: 0,
-        highScore: 0,
+        coins: 0,
         lives: 3,
         maxLives: 3,
+        episodeIndex: 0,
+        episodeCount: EPISODE_COUNT,
         levelIndex: 0,
         levelCount: LEVELS.length,
         levelName: "1-1 Quiet Glade",
         hasKey: false,
         starsCollected: 0,
         starsTotal: 3,
+        totalCollectedStars: 0,
+        orbsUnlockedCheat: false,
         muted: false,
         unlockedLevel: 1,
         completedLevels: [],
@@ -5397,7 +8652,9 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         flameCooldown: 0,
         flameCooldownMax: 3
       };
+      this.levelIntroActive = false;
       this.touchModeActive = false;
+      this.touchInputBlockUntil = 0;
       this.movePointerId = null;
       this.actionPointers = /* @__PURE__ */ new Map();
       this.joyOriginX = 0;
@@ -5412,8 +8669,48 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.touchSplitY = 480;
       this.fireBtnCenter = { x: 0, y: 0, r: 44 };
       this.jumpBtnCenter = { x: 0, y: 0, r: 48 };
-      this.desktopFireRadius = 34;
+      this.desktopFireRadius = 38;
+      this.topHudBottom = 72;
+      this.activeCheat = null;
       this.keyFlying = false;
+      this.keyDisplayW = 29;
+      this.keyDisplayH = 31;
+      this.flyingCoinImgs = [];
+      this.pendingFlyCoins = 0;
+      this.muteBtnHovered = false;
+      this.backBtnHovered = false;
+      this.topBtnSize = 44;
+      // Live Start Screen animation state (cleaned up whenever leaving title screen)
+      this.titleAnimState = null;
+      this.onGlobalPointerUp = (pointer) => {
+        if (!this.activeCheat || this.activeCheat.pointerId !== pointer.id) return;
+        const { kind, heldTriggered } = this.activeCheat;
+        this.cancelActiveCheat();
+        if (!heldTriggered && this.hudState.screen === "playing") {
+          const posDelta = kind === "coin" ? 10 : 1;
+          gameBus.emit("ui:cheat-delta", kind, posDelta);
+          this.pulseCheatIcon(kind, true);
+        }
+      };
+      this.cancelActiveCheat = () => {
+        if (this.cheatHoldTimer) {
+          this.cheatHoldTimer.remove(false);
+          this.cheatHoldTimer = void 0;
+        }
+        if (this.cheatRepeatTimer) {
+          this.cheatRepeatTimer.remove(false);
+          this.cheatRepeatTimer = void 0;
+        }
+        if (this.activeCheat) {
+          const icon = this.getCheatIcon(this.activeCheat.kind);
+          if (icon?.active) {
+            const baseScale = icon.getData("baseScale") || icon.scaleX || 0.34;
+            this.tweens.killTweensOf(icon);
+            icon.setScale(baseScale);
+          }
+          this.activeCheat = null;
+        }
+      };
       this.clearAllTouchPointers = () => {
         this.movePointerId = null;
         this.actionPointers.clear();
@@ -5426,7 +8723,11 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           this.relayoutTouchControls();
         }
         if (this.hudState.screen !== "playing") return;
-        const vw = this.scale.width;
+        if (performance.now() < this.touchInputBlockUntil) {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        const { width: vw } = getLogicalSize(this);
         let handledAny = false;
         for (let i = 0; i < e.changedTouches.length; i++) {
           const touch = e.changedTouches[i];
@@ -5503,6 +8804,16 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     create() {
       this.keyFlying = false;
       this.flyingKeyImg = void 0;
+      this.flyingCoinImgs = [];
+      this.pendingFlyCoins = 0;
+      this.activeCheat = null;
+      this.cheatHoldTimer = void 0;
+      this.cheatRepeatTimer = void 0;
+      this.levelIntroHoldTimer = void 0;
+      this.levelIntroActive = false;
+      this.muteBtnHovered = false;
+      this.backBtnHovered = false;
+      this.titleAnimState = null;
       this.movePointerId = null;
       this.actionPointers.clear();
       resetTouchInput();
@@ -5510,11 +8821,27 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.hudContainer = this.add.container(0, 0).setDepth(100);
       this.touchContainer = this.add.container(0, 0).setDepth(120);
       this.overlayContainer = this.add.container(0, 0).setDepth(200);
+      this.storiesController = new StoriesController(this, this.overlayContainer, {
+        makeBackButton: (vw, vh, compact, onClick) => this.makeRoundBlueBackButton(vw, vh, compact, onClick),
+        playSfx: (key, volume = 0.5) => {
+          gameBus.emit("ui:unlock-audio");
+          if (!this.hudState.muted && this.cache.audio.exists(key)) {
+            try {
+              this.sound.play(key, { volume });
+            } catch {
+            }
+          }
+        },
+        showToast: (msg, color) => this.onHudToast(msg, color),
+        onBackToTitle: () => gameBus.emit("ui:back-to-title")
+      });
       this.createTopHud();
+      this.createLevelIntro();
       this.createDesktopFireButton();
       this.createTouchControls();
       this.toastText = this.add.text(0, 0, "", {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
         fontSize: "18px",
         color: "#fff6d1",
         backgroundColor: "#2d2018",
@@ -5524,6 +8851,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       gameBus.on("hud:toast", this.onHudToast, this);
       gameBus.on("hud:cooldown", this.onHudCooldown, this);
       gameBus.on("hud:key-fly", this.onKeyFly, this);
+      gameBus.on("hud:coin-fly", this.onCoinFly, this);
+      gameBus.on("hud:level-intro", this.onLevelIntro, this);
       const canvas = this.game.canvas;
       if (canvas) {
         canvas.addEventListener("touchstart", this.onDomTouchStart, { passive: false });
@@ -5532,6 +8861,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         canvas.addEventListener("touchcancel", this.onDomTouchEnd, { passive: false });
       }
       this.input.on("gameout", this.clearAllTouchPointers, this);
+      this.input.on("gameout", this.cancelActiveCheat, this);
+      this.input.on("pointerup", this.onGlobalPointerUp, this);
       this.resizeHandler = () => this.relayout();
       this.scale.on("resize", this.resizeHandler);
       this.events.once("shutdown", () => {
@@ -5539,6 +8870,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         gameBus.off("hud:toast", this.onHudToast, this);
         gameBus.off("hud:cooldown", this.onHudCooldown, this);
         gameBus.off("hud:key-fly", this.onKeyFly, this);
+        gameBus.off("hud:coin-fly", this.onCoinFly, this);
+        gameBus.off("hud:level-intro", this.onLevelIntro, this);
         if (canvas) {
           canvas.removeEventListener("touchstart", this.onDomTouchStart);
           canvas.removeEventListener("touchmove", this.onDomTouchMove);
@@ -5546,12 +8879,20 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           canvas.removeEventListener("touchcancel", this.onDomTouchEnd);
         }
         this.input.off("gameout", this.clearAllTouchPointers, this);
+        this.input.off("gameout", this.cancelActiveCheat, this);
+        this.input.off("pointerup", this.onGlobalPointerUp, this);
+        this.cancelActiveCheat();
+        this.cancelLevelIntro();
         this.clearAllTouchPointers();
         if (this.resizeHandler) {
           this.scale.off("resize", this.resizeHandler);
           this.resizeHandler = void 0;
         }
         this.cancelFlyingKey();
+        this.cancelFlyingCoins();
+        this.storiesController?.destroy();
+        this.storiesController = void 0;
+        this.titleAnimState = null;
         this.overlayContainer?.removeAll(true);
         this.touchContainer?.removeAll(true);
         this.hudContainer?.removeAll(true);
@@ -5559,81 +8900,622 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.refreshHudValues();
       this.relayout();
       this.renderOverlay();
+      this.preloadExtraEpisodeBosses();
+    }
+    update(_time, delta) {
+      const dt = Math.min(Math.max(delta, 0), 50) * 1e-3;
+      if (this.hudState.screen === "stories") {
+        this.storiesController?.update(dt);
+        return;
+      }
+      const anim = this.titleAnimState;
+      if (!anim || this.hudState.screen !== "title") return;
+      anim.elapsed += dt;
+      const t = anim.elapsed;
+      if (anim.mistFar?.active) {
+        anim.mistFar.tilePositionX += dt * 15;
+        anim.mistFar.setAlpha(0.25 + Math.sin(t * 0.52) * 0.045);
+      }
+      if (anim.mistNear?.active) {
+        anim.mistNear.tilePositionX -= dt * 9.5;
+        anim.mistNear.setAlpha(0.17 + Math.cos(t * 0.41 + 1.2) * 0.038);
+      }
+      let blinkingWindowIdx = -1;
+      let blinkDimAmount = 0;
+      const wb = anim.windowBlink;
+      if (anim.windowGlows.length > 0) {
+        if (wb.active) {
+          wb.cycleElapsed += dt;
+          const u = import_phaser4.default.Math.Clamp(wb.cycleElapsed / wb.cycleDuration, 0, 1);
+          if (u < 0.18) {
+            blinkDimAmount = u / 0.18;
+          } else if (u < 0.5) {
+            blinkDimAmount = 1;
+          } else if (u < 0.72) {
+            blinkDimAmount = 1 - (u - 0.5) / 0.22;
+          } else {
+            blinkDimAmount = 0;
+          }
+          blinkingWindowIdx = wb.windowIdx;
+          if (wb.cycleElapsed >= wb.cycleDuration) {
+            wb.blinksRemaining -= 1;
+            if (wb.blinksRemaining > 0) {
+              wb.cycleElapsed = 0;
+              wb.cycleDuration = import_phaser4.default.Math.FloatBetween(0.32, 0.44);
+            } else {
+              wb.active = false;
+              wb.windowIdx = -1;
+              wb.cooldown = import_phaser4.default.Math.FloatBetween(7, 20);
+              blinkingWindowIdx = -1;
+              blinkDimAmount = 0;
+            }
+          }
+        } else {
+          wb.cooldown -= dt;
+          if (wb.cooldown <= 0) {
+            const candidates = [];
+            for (let i = 0; i < anim.windowGlows.length; i++) {
+              if (anim.windowGlows[i].blinkable) candidates.push(i);
+            }
+            if (candidates.length > 0) {
+              const filtered = candidates.length > 1 ? candidates.filter((idx) => idx !== wb.lastWindowIdx) : candidates;
+              const picked = filtered[import_phaser4.default.Math.Between(0, filtered.length - 1)];
+              wb.active = true;
+              wb.windowIdx = picked;
+              wb.lastWindowIdx = picked;
+              wb.blinksRemaining = import_phaser4.default.Math.Between(2, 3);
+              wb.cycleElapsed = 0;
+              wb.cycleDuration = import_phaser4.default.Math.FloatBetween(0.32, 0.44);
+            } else {
+              wb.cooldown = import_phaser4.default.Math.FloatBetween(7, 20);
+            }
+          }
+        }
+      }
+      for (let i = 0; i < anim.windowGlows.length; i++) {
+        const w = anim.windowGlows[i];
+        if (!w.img.active) continue;
+        const flicker = 0.5 + 0.3 * Math.sin(t * w.speed1 + w.phase) + 0.2 * Math.sin(t * w.speed2 + w.phase * 2.1);
+        const dim = i === blinkingWindowIdx ? blinkDimAmount : 0;
+        const litFactor = 1 - dim * 0.92;
+        w.img.setAlpha(w.baseAlpha * (0.68 + flicker * 0.52) * litFactor);
+        const sc = w.baseScale * (0.9 + flicker * 0.2) * (1 - dim * 0.3);
+        w.img.setScale(sc);
+        if (w.dimOverlay?.active) {
+          w.dimOverlay.setAlpha(dim * 0.88);
+        }
+      }
+      const sw = anim.swordSheen;
+      if (anim.swordSheenImg?.active) {
+        if (sw.active) {
+          sw.elapsed += dt;
+          const rawP = import_phaser4.default.Math.Clamp(sw.elapsed / sw.duration, 0, 1);
+          const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+          const sheenEnv = Math.sin(rawP * Math.PI);
+          this.updateSwordSheenTexture(easedP);
+          anim.swordSheenImg.setVisible(true);
+          anim.swordSheenImg.setAlpha(0.88 * sheenEnv);
+          if (!sw.flashTriggered && rawP >= 0.84) {
+            sw.flashTriggered = true;
+            anim.swordFlash.active = true;
+            anim.swordFlash.elapsed = 0;
+          }
+          if (sw.elapsed >= sw.duration) {
+            sw.active = false;
+            sw.elapsed = 0;
+            sw.cooldown = import_phaser4.default.Math.FloatBetween(4, 10);
+            anim.swordSheenImg.setVisible(false);
+          }
+        } else {
+          if (anim.swordSheenImg.visible) {
+            anim.swordSheenImg.setVisible(false);
+          }
+          sw.cooldown -= dt;
+          if (sw.cooldown <= 0) {
+            sw.active = true;
+            sw.elapsed = 0;
+            sw.flashTriggered = false;
+          }
+        }
+      }
+      const sf = anim.swordFlash;
+      if (anim.swordFlashImg?.active) {
+        if (sf.active) {
+          sf.elapsed += dt;
+          const u = import_phaser4.default.Math.Clamp(sf.elapsed / sf.duration, 0, 1);
+          const intensity = u < 0.24 ? Math.sin(u / 0.24 * Math.PI * 0.5) : Math.pow(Math.cos((u - 0.24) / 0.76 * Math.PI * 0.5), 1.5);
+          anim.swordFlashImg.setVisible(true);
+          anim.swordFlashImg.setAlpha(intensity * 0.98);
+          anim.swordFlashImg.setScale(anim.swordFlashBaseScale * (0.2 + intensity * 0.95));
+          anim.swordFlashImg.setAngle(u * 54);
+          if (sf.elapsed >= sf.duration) {
+            sf.active = false;
+            anim.swordFlashImg.setVisible(false);
+          }
+        } else if (anim.swordFlashImg.visible) {
+          anim.swordFlashImg.setVisible(false);
+        }
+      }
+      if (anim.logoContainer?.active) {
+        const ls = anim.logoSheen;
+        let sheenEnv = 0;
+        if (anim.logoSheenImg?.active) {
+          if (ls.active) {
+            ls.elapsed += dt;
+            const rawP = import_phaser4.default.Math.Clamp(ls.elapsed / ls.duration, 0, 1);
+            const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+            sheenEnv = Math.sin(rawP * Math.PI);
+            this.updateLogoSheenTexture(easedP);
+            anim.logoSheenImg.setVisible(true);
+            anim.logoSheenImg.setAlpha(0.76 * sheenEnv);
+            if (ls.elapsed >= ls.duration) {
+              ls.active = false;
+              ls.elapsed = 0;
+              ls.cooldown = import_phaser4.default.Math.FloatBetween(4, 10);
+              anim.logoSheenImg.setVisible(false);
+              sheenEnv = 0;
+            }
+          } else {
+            if (anim.logoSheenImg.visible) {
+              anim.logoSheenImg.setVisible(false);
+            }
+            ls.cooldown -= dt;
+            if (ls.cooldown <= 0) {
+              ls.active = true;
+              ls.elapsed = 0;
+            }
+          }
+        }
+        if (anim.logoGlow?.active) {
+          anim.logoGlow.setAlpha(0.11 + sheenEnv * 0.24);
+        }
+        if (anim.logoSparkles.length > 0) {
+          anim.logoSparkleCooldown -= dt;
+          if (anim.logoSparkleCooldown <= 0) {
+            const idleIndices = [];
+            for (let i = 0; i < anim.logoSparkles.length; i++) {
+              if (!anim.logoSparkles[i].active) idleIndices.push(i);
+            }
+            if (idleIndices.length > 0) {
+              const filtered = idleIndices.length > 1 ? idleIndices.filter((idx) => idx !== anim.lastLogoSparkleIdx) : idleIndices;
+              const picked = filtered[import_phaser4.default.Math.Between(0, filtered.length - 1)];
+              const sp = anim.logoSparkles[picked];
+              sp.active = true;
+              sp.elapsed = 0;
+              anim.lastLogoSparkleIdx = picked;
+            }
+            anim.logoSparkleCooldown = import_phaser4.default.Math.FloatBetween(3, 7);
+          }
+          for (const sp of anim.logoSparkles) {
+            if (!sp.img.active) continue;
+            if (sp.active) {
+              sp.elapsed += dt;
+              const u = import_phaser4.default.Math.Clamp(sp.elapsed / sp.duration, 0, 1);
+              const intensity = u < 0.26 ? Math.sin(u / 0.26 * Math.PI * 0.5) : Math.pow(Math.cos((u - 0.26) / 0.74 * Math.PI * 0.5), 1.55);
+              sp.img.setVisible(true);
+              sp.img.setAlpha(intensity * 0.98);
+              sp.img.setScale(sp.baseScale * (0.18 + intensity * 0.98));
+              sp.img.setAngle(sp.rotDir * u * 52);
+              if (sp.elapsed >= sp.duration) {
+                sp.active = false;
+                sp.img.setVisible(false);
+              }
+            } else if (sp.img.visible) {
+              sp.img.setVisible(false);
+            }
+          }
+        }
+      }
+      for (const f of anim.fireflies) {
+        if (!f.img.active) continue;
+        f.y -= f.vy * dt;
+        if (f.y < f.minY) {
+          f.y = f.maxY;
+          f.baseX = (f.baseX + anim.vw * 0.37) % Math.max(1, anim.vw * 0.92) + anim.vw * 0.04;
+        }
+        f.x = f.baseX + Math.sin(t * f.swaySpeed + f.phase) * f.swayAmp;
+        const pulse = 0.5 + 0.5 * Math.sin(t * f.pulseSpeed + f.pulsePhase);
+        const edgeFadeTop = import_phaser4.default.Math.Clamp((f.y - f.minY) / 48, 0, 1);
+        const edgeFadeBot = import_phaser4.default.Math.Clamp((f.maxY - f.y) / 48, 0, 1);
+        const edgeFade = Math.min(edgeFadeTop, edgeFadeBot);
+        f.img.setPosition(f.x, f.y);
+        f.img.setAlpha(f.maxAlpha * (0.28 + pulse * 0.72) * edgeFade);
+        f.img.setScale(f.baseScale * (0.78 + pulse * 0.34));
+      }
+      if (anim.playBtn?.active && anim.playGlow?.active) {
+        const hovered = Boolean(anim.playBtn.getData("hovered"));
+        const pressed = Boolean(anim.playBtn.getData("pressed"));
+        const playPulse = 0.5 + 0.5 * Math.sin(t * 3.05);
+        if (hovered) {
+          anim.playGlow.setAlpha(0.7);
+          anim.playGlow.setDisplaySize(anim.playGlowBaseW * 1.09, anim.playGlowBaseH * 1.12);
+        } else if (pressed) {
+          anim.playGlow.setAlpha(0.35);
+          anim.playGlow.setDisplaySize(anim.playGlowBaseW * 0.96, anim.playGlowBaseH * 0.96);
+        } else {
+          anim.playGlow.setAlpha(0.26 + playPulse * 0.46);
+          const gScale = 0.96 + playPulse * 0.13;
+          anim.playGlow.setDisplaySize(anim.playGlowBaseW * gScale, anim.playGlowBaseH * gScale);
+          const btnIdleScale = 0.985 + playPulse * 0.065;
+          if (!this.tweens.isTweening(anim.playBtn)) {
+            anim.playBtn.setScale(btnIdleScale);
+          }
+        }
+      }
+    }
+    updateSwordSheenTexture(progress) {
+      const sheenTex = this.textures.exists("title_sword_sheen") ? this.textures.get("title_sword_sheen") : void 0;
+      if (!sheenTex || typeof sheenTex.getContext !== "function") return;
+      const w = 256;
+      const h = 128;
+      const ctx = sheenTex.getContext();
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(8, 96);
+      ctx.lineTo(207, 3);
+      ctx.lineTo(252, 7);
+      ctx.lineTo(218, 53);
+      ctx.lineTo(22, 124);
+      ctx.closePath();
+      ctx.clip();
+      const bandX = -48 + progress * (w + 96);
+      const bandY = h * 0.78 - progress * (h * 0.56);
+      ctx.translate(bandX, bandY);
+      ctx.rotate(0.45);
+      const mainHalfW = 28;
+      const mainGrad = ctx.createLinearGradient(-mainHalfW, 0, mainHalfW, 0);
+      mainGrad.addColorStop(0, "rgba(220, 248, 255, 0)");
+      mainGrad.addColorStop(0.3, "rgba(235, 252, 255, 0.45)");
+      mainGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.98)");
+      mainGrad.addColorStop(0.7, "rgba(235, 252, 255, 0.45)");
+      mainGrad.addColorStop(1, "rgba(220, 248, 255, 0)");
+      ctx.fillStyle = mainGrad;
+      ctx.fillRect(-mainHalfW, -h * 1.4, mainHalfW * 2, h * 2.8);
+      const trailOffset = -30;
+      const trailHalfW = 7;
+      const trailGrad = ctx.createLinearGradient(
+        trailOffset - trailHalfW,
+        0,
+        trailOffset + trailHalfW,
+        0
+      );
+      trailGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+      trailGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.65)");
+      trailGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = trailGrad;
+      ctx.fillRect(trailOffset - trailHalfW, -h * 1.4, trailHalfW * 2, h * 2.8);
+      ctx.restore();
+      sheenTex.refresh();
+    }
+    updateLogoSheenTexture(progress) {
+      const sheenTex = this.textures.exists("title_logo_sheen") ? this.textures.get("title_logo_sheen") : void 0;
+      if (!sheenTex || typeof sheenTex.getContext !== "function") return;
+      const logoSrc = this.textures.exists("title_logo") ? this.textures.get("title_logo").getSourceImage() : void 0;
+      if (!logoSrc) return;
+      const size = 256;
+      const ctx = sheenTex.getContext();
+      ctx.clearRect(0, 0, size, size);
+      const bandCenterX = -84 + progress * (size + 168);
+      ctx.save();
+      ctx.translate(bandCenterX, size * 0.5);
+      ctx.rotate(0.42);
+      const mainHalfW = 40;
+      const mainGrad = ctx.createLinearGradient(-mainHalfW, 0, mainHalfW, 0);
+      mainGrad.addColorStop(0, "rgba(255, 250, 210, 0)");
+      mainGrad.addColorStop(0.28, "rgba(255, 250, 214, 0.36)");
+      mainGrad.addColorStop(0.5, "rgba(255, 255, 248, 0.92)");
+      mainGrad.addColorStop(0.72, "rgba(255, 250, 214, 0.36)");
+      mainGrad.addColorStop(1, "rgba(255, 250, 210, 0)");
+      ctx.fillStyle = mainGrad;
+      ctx.fillRect(-mainHalfW, -size, mainHalfW * 2, size * 2);
+      const trailOffset = -46;
+      const trailHalfW = 11;
+      const trailGrad = ctx.createLinearGradient(
+        trailOffset - trailHalfW,
+        0,
+        trailOffset + trailHalfW,
+        0
+      );
+      trailGrad.addColorStop(0, "rgba(255, 255, 245, 0)");
+      trailGrad.addColorStop(0.5, "rgba(255, 255, 245, 0.58)");
+      trailGrad.addColorStop(1, "rgba(255, 255, 245, 0)");
+      ctx.fillStyle = trailGrad;
+      ctx.fillRect(trailOffset - trailHalfW, -size, trailHalfW * 2, size * 2);
+      ctx.restore();
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(logoSrc, 0, 0, size, size);
+      ctx.globalCompositeOperation = "source-over";
+      sheenTex.refresh();
+    }
+    preloadExtraEpisodeBosses() {
+      let queued = 0;
+      const storiesAssets = [
+        ["stories_bg", "assets/backgrounds/stories_bg.png"],
+        ["stories_table", "assets/backgrounds/stories_table.png"],
+        ["story_orb_locked", "assets/ui/story_orb_locked.png"],
+        ["story_orb_unlocked", "assets/ui/story_orb_unlocked.png"],
+        ["cutscene_hero_serious", "assets/sprites/cutscene_hero_serious.png"],
+        ["cutscene_hero_hurt", "assets/sprites/cutscene_hero_hurt.png"],
+        ["cutscene_bush", "assets/sprites/cutscene_bush.png"]
+      ];
+      const storiesKeys = new Set(storiesAssets.map(([k]) => k));
+      for (const [key, path] of storiesAssets) {
+        if (!this.textures.exists(key)) {
+          this.load.image(key, path);
+          queued++;
+        }
+      }
+      for (let ep = 2; ep <= EPISODE_COUNT; ep++) {
+        const normalKey = `selector_boss_ep${ep}`;
+        const defeatedKey = `selector_boss_ep${ep}_defeated`;
+        if (!this.textures.exists(normalKey)) {
+          this.load.image(normalKey, `assets/ui/${normalKey}.png`);
+          queued++;
+        }
+        if (!this.textures.exists(defeatedKey)) {
+          this.load.image(defeatedKey, `assets/ui/${defeatedKey}.png`);
+          queued++;
+        }
+      }
+      if (queued === 0) return;
+      const onFileComplete = (key) => {
+        if (this.textures.exists(key)) {
+          this.textures.get(key).setFilter(import_phaser4.default.Textures.FilterMode.LINEAR);
+        }
+        if (key.startsWith("selector_boss_ep") && this.hudState.screen === "selector") {
+          this.renderOverlay();
+        } else if (storiesKeys.has(key) && this.hudState.screen === "stories" && !this.storiesController?.isPlayingCutscene()) {
+          this.renderOverlay();
+        }
+      };
+      this.load.on("filecomplete-image", onFileComplete);
+      this.load.once("complete", () => {
+        this.load.off("filecomplete-image", onFileComplete);
+        if (this.hudState.screen === "selector") {
+          this.renderOverlay();
+        } else if (this.hudState.screen === "stories" && !this.storiesController?.isPlayingCutscene()) {
+          this.renderOverlay();
+        }
+      });
+      this.load.start();
+    }
+    createLevelIntro() {
+      this.levelIntroDim = this.add.rectangle(0, 0, 1280, 720, 464144, 1).setOrigin(0.5, 0.5).setAlpha(0).setVisible(false).setDepth(178);
+      this.levelIntroContainer = this.add.container(0, 0).setDepth(180).setVisible(false);
+      this.levelIntroLine1 = this.add.text(0, -24, "", {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: "30px",
+        color: "#ffe885",
+        stroke: "#152820",
+        strokeThickness: 6,
+        align: "center",
+        padding: { x: 8, y: 4 }
+      }).setOrigin(0.5, 0.5).setShadow(0, 3, "rgba(0, 0, 0, 0.55)", 6, false, true);
+      this.levelIntroLine2 = this.add.text(0, 26, "", {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: "44px",
+        color: "#fffdf2",
+        stroke: "#152820",
+        strokeThickness: 7,
+        align: "center",
+        padding: { x: 8, y: 4 }
+      }).setOrigin(0.5, 0.5).setShadow(0, 4, "rgba(0, 0, 0, 0.6)", 8, false, true);
+      this.levelIntroContainer.add([this.levelIntroLine1, this.levelIntroLine2]);
     }
     createTopHud() {
-      this.leftPlate = this.add.graphics();
-      this.heartIcon = this.add.image(0, 0, "heart_full").setOrigin(0.5, 0.5);
-      this.livesText = this.add.text(0, 0, "3", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "17px",
-        color: "#fff4cf"
-      }).setOrigin(0, 0.5);
-      this.starIcon = this.add.image(0, 0, "ui_star_filled").setOrigin(0.5, 0.5);
-      this.starsText = this.add.text(0, 0, "0/3", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "17px",
-        color: "#ffd95e"
-      }).setOrigin(0, 0.5);
-      this.keyBadgeIcon = this.add.image(0, 0, "golden_key").setOrigin(0.5, 0.5);
-      this.centerPlate = this.add.graphics();
-      this.levelText = this.add.text(0, 0, "1-1 Quiet Glade", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "17px",
-        color: "#d9f7dc"
-      }).setOrigin(0.5, 0.5);
+      this.leftPlate = this.add.nineslice(0, 0, "hud_pill_outer", void 0, 431, 72, 36, 36, 0, 0).setOrigin(0, 0.5);
+      this.heartSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 84, 38, 18, 18, 0, 0).setOrigin(0, 0.5);
+      this.starSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 106, 38, 18, 18, 0, 0).setOrigin(0, 0.5);
+      this.coinSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 106, 38, 18, 18, 0, 0).setOrigin(0, 0.5);
+      this.keySlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 54, 38, 18, 18, 0, 0).setOrigin(0, 0.5).setVisible(false);
+      const hudNumStyle = {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: "18px",
+        color: "#ffffff"
+      };
+      this.heartIcon = this.add.image(0, 0, "hud_heart").setOrigin(0.5, 0.5);
+      this.livesText = this.add.text(0, 0, "3", hudNumStyle).setOrigin(0.5, 0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.35)", 2, false, true);
+      this.starIcon = this.add.image(0, 0, "hud_star").setOrigin(0.5, 0.5);
+      this.starsText = this.add.text(0, 0, "0/3", hudNumStyle).setOrigin(0.5, 0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.35)", 2, false, true);
+      this.coinIcon = this.add.image(0, 0, "hud_coin").setOrigin(0.5, 0.5);
+      this.coinsText = this.add.text(0, 0, "0", hudNumStyle).setOrigin(0.5, 0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.35)", 2, false, true);
+      this.keyBadgeIcon = this.add.image(0, 0, "hud_key_empty").setOrigin(0.5, 0.5);
+      this.heartCheatZone = this.createCheatZone("heart");
+      this.starCheatZone = this.createCheatZone("star");
+      this.coinCheatZone = this.createCheatZone("coin");
       this.bossBarContainer = this.add.container(0, 0).setVisible(false);
-      this.bossBarPlate = this.add.graphics();
+      this.bossBarPlate = this.add.nineslice(0, 0, "hud_pill_outer", void 0, 320, 72, 36, 36, 0, 0).setOrigin(0, 0.5);
       this.bossBarFill = this.add.graphics();
-      this.bossNameText = this.add.text(0, 0, "Fierce Guardian", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "15px",
-        color: "#ffe885"
+      this.bossNameText = this.add.text(0, 0, "Thunderhorn", {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: "16px",
+        color: "#2d3b44"
       }).setOrigin(0, 0.5);
-      this.bossHpText = this.add.text(0, 0, "10/10", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "15px",
-        color: "#ffd1d1"
-      }).setOrigin(1, 0.5);
       this.bossBarContainer.add([
         this.bossBarPlate,
         this.bossBarFill,
-        this.bossNameText,
-        this.bossHpText
+        this.bossNameText
       ]);
-      this.muteBtn = this.makePillButton(106, 40, "SOUND", () => gameBus.emit("ui:toggle-mute"));
-      this.muteLabel = this.muteBtn.getByName("label");
-      this.backBtn = this.makePillButton(106, 40, "BACK", () => gameBus.emit("ui:exit-to-selector"));
-      this.backLabel = this.backBtn.getByName("label");
+      this.muteBtn = this.createCircleIconButton("mute", () => gameBus.emit("ui:toggle-mute"));
+      this.backBtn = this.createCircleIconButton("back", () => gameBus.emit("ui:exit-to-selector"));
       this.hudContainer.add([
         this.leftPlate,
+        this.heartSlot,
+        this.starSlot,
+        this.coinSlot,
+        this.keySlot,
         this.heartIcon,
         this.livesText,
         this.starIcon,
         this.starsText,
+        this.coinIcon,
+        this.coinsText,
         this.keyBadgeIcon,
-        this.centerPlate,
-        this.levelText,
+        this.heartCheatZone,
+        this.starCheatZone,
+        this.coinCheatZone,
         this.bossBarContainer,
         this.muteBtn,
         this.backBtn
       ]);
     }
+    createCheatZone(kind) {
+      const zone = this.add.zone(0, 0, 48, 42).setOrigin(0.5, 0.5);
+      zone.setInteractive({ useHandCursor: true });
+      zone.on("pointerdown", (pointer) => {
+        if (this.hudState.screen !== "playing") return;
+        this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 300);
+        this.startCheatPress(kind, pointer.id);
+      });
+      zone.on("pointerout", (pointer) => {
+        if (this.activeCheat && this.activeCheat.pointerId === pointer.id) {
+          this.cancelActiveCheat();
+        }
+      });
+      return zone;
+    }
+    getCheatIcon(kind) {
+      if (kind === "heart") return this.heartIcon;
+      if (kind === "star") return this.starIcon;
+      return this.coinIcon;
+    }
+    pulseCheatIcon(kind, grow) {
+      const icon = this.getCheatIcon(kind);
+      if (!icon?.active) return;
+      this.tweens.killTweensOf(icon);
+      const baseScale = icon.getData("baseScale") || icon.scaleX || 0.34;
+      const mult = grow ? 1.28 : 0.84;
+      icon.setScale(baseScale);
+      this.tweens.add({
+        targets: icon,
+        scaleX: baseScale * mult,
+        scaleY: baseScale * mult,
+        duration: 95,
+        yoyo: true,
+        ease: "Quad.easeOut"
+      });
+    }
+    startCheatPress(kind, pointerId) {
+      this.cancelActiveCheat();
+      this.activeCheat = { kind, pointerId, heldTriggered: false };
+      const icon = this.getCheatIcon(kind);
+      if (icon?.active) {
+        const baseScale = icon.getData("baseScale") || icon.scaleX || 0.34;
+        this.tweens.killTweensOf(icon);
+        icon.setScale(baseScale * 0.88);
+      }
+      const negDelta = kind === "coin" ? -10 : -1;
+      this.cheatHoldTimer = this.time.delayedCall(400, () => {
+        if (!this.activeCheat || this.activeCheat.kind !== kind || this.activeCheat.pointerId !== pointerId) {
+          return;
+        }
+        if (this.hudState.screen !== "playing") {
+          this.cancelActiveCheat();
+          return;
+        }
+        this.activeCheat.heldTriggered = true;
+        this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+        gameBus.emit("ui:cheat-delta", kind, negDelta);
+        this.pulseCheatIcon(kind, false);
+        this.cheatRepeatTimer = this.time.addEvent({
+          delay: 180,
+          loop: true,
+          callback: () => {
+            if (!this.activeCheat || this.activeCheat.kind !== kind || this.activeCheat.pointerId !== pointerId || this.hudState.screen !== "playing") {
+              this.cancelActiveCheat();
+              return;
+            }
+            this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+            gameBus.emit("ui:cheat-delta", kind, negDelta);
+            this.pulseCheatIcon(kind, false);
+          }
+        });
+      });
+    }
+    createCircleIconButton(kind, onClick) {
+      const c = this.add.container(0, 0);
+      const texKey = kind === "mute" ? "hud_btn_sound_on" : "hud_btn_back";
+      const img = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5);
+      if (kind === "mute") {
+        this.muteBtnImg = img;
+      } else {
+        this.backBtnImg = img;
+      }
+      c.add([img]);
+      c.setSize(this.topBtnSize, this.topBtnSize);
+      c.setInteractive({ useHandCursor: true });
+      c.on("pointerover", () => {
+        if (kind === "mute") this.muteBtnHovered = true;
+        else this.backBtnHovered = true;
+        this.tweens.killTweensOf(c);
+        this.tweens.add({ targets: c, scaleX: 1.07, scaleY: 1.07, duration: 90, ease: "Quad.easeOut" });
+        this.redrawCircleButtons();
+      });
+      c.on("pointerout", () => {
+        if (kind === "mute") this.muteBtnHovered = false;
+        else this.backBtnHovered = false;
+        this.tweens.killTweensOf(c);
+        this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 90, ease: "Quad.easeOut" });
+        this.redrawCircleButtons();
+      });
+      c.on("pointerdown", () => {
+        this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+        this.tweens.killTweensOf(c);
+        c.setScale(0.92);
+        this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 110, ease: "Back.easeOut" });
+        onClick();
+      });
+      return c;
+    }
+    redrawCircleButtons() {
+      const drawSize = Math.round(this.topBtnSize * 1.08);
+      if (this.muteBtnImg?.active) {
+        const targetTex = this.hudState.muted ? "hud_btn_sound_off" : "hud_btn_sound_on";
+        if (this.muteBtnImg.texture.key !== targetTex) {
+          this.muteBtnImg.setTexture(targetTex);
+        }
+        this.muteBtnImg.setDisplaySize(drawSize, drawSize);
+        if (this.muteBtnHovered) {
+          this.muteBtnImg.setTint(16120831);
+        } else {
+          this.muteBtnImg.clearTint();
+        }
+      }
+      if (this.backBtnImg?.active) {
+        this.backBtnImg.setDisplaySize(drawSize, drawSize);
+        if (this.backBtnHovered) {
+          this.backBtnImg.setTint(16120831);
+        } else {
+          this.backBtnImg.clearTint();
+        }
+      }
+    }
     createDesktopFireButton() {
       this.desktopFireContainer = this.add.container(0, 0).setVisible(false);
+      this.desktopFireImg = this.add.image(0, 0, "touch_btn_fire").setOrigin(0.5, 0.5).setDisplaySize(this.desktopFireRadius * 2.08, this.desktopFireRadius * 2.08);
       this.desktopFireGfx = this.add.graphics();
-      this.desktopFireLabel = this.add.text(0, 14, "[F]", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "12px",
-        color: "#fff6e0",
-        stroke: "#3a140c",
-        strokeThickness: 3
-      }).setOrigin(0.5);
+      this.desktopFireLabel = this.add.text(0, 0, "", {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: "18px",
+        color: "#ffffff"
+      }).setOrigin(0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.45)", 3, false, true);
       const hit = this.add.circle(0, 0, this.desktopFireRadius, 0, 0);
-      this.desktopFireContainer.add([hit, this.desktopFireGfx, this.desktopFireLabel]);
+      this.desktopFireContainer.add([
+        hit,
+        this.desktopFireImg,
+        this.desktopFireGfx,
+        this.desktopFireLabel
+      ]);
       this.desktopFireContainer.setSize(this.desktopFireRadius * 2, this.desktopFireRadius * 2);
       this.desktopFireContainer.setInteractive({ useHandCursor: true });
       this.desktopFireContainer.on("pointerdown", () => {
-        if (this.hudState.screen === "playing" && this.hudState.flameCooldown <= 0) {
+        if (this.hudState.screen === "playing" && this.hudState.flameCooldown <= 0 && performance.now() >= this.touchInputBlockUntil) {
           gameBus.emit("ui:fire-flame");
         }
       });
@@ -5653,7 +9535,8 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       };
       drawBg(fill);
       const lbl = this.add.text(0, 1, labelStr, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
         fontSize: w > 130 ? "19px" : "15px",
         color: "#fff9e6"
       }).setOrigin(0.5).setName("label");
@@ -5661,9 +9544,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       c.add([hitRect, bg, lbl]);
       c.setSize(w, h);
       c.setInteractive({ useHandCursor: true });
-      c.on("pointerover", () => drawBg(import_phaser3.default.Display.Color.ValueToColor(fill).brighten(18).color));
+      c.on("pointerover", () => drawBg(import_phaser4.default.Display.Color.ValueToColor(fill).brighten(18).color));
       c.on("pointerout", () => drawBg(fill));
-      c.on("pointerdown", () => onClick());
+      c.on("pointerdown", () => {
+        this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+        onClick();
+      });
       return c;
     }
     detectTouchDevice() {
@@ -5672,41 +9558,26 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
     }
     createTouchControls() {
       this.touchZoneGfx = this.add.graphics();
-      this.joyGfx = this.add.graphics();
-      this.fireBtnGfx = this.add.graphics();
-      this.jumpBtnGfx = this.add.graphics();
-      this.joyHintLabel = this.add.text(0, 0, "\u0414\u0412\u0418\u0416\u0415\u041D\u0418\u0415", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "12px",
-        color: "#ffe8a8",
-        stroke: "#16241c",
-        strokeThickness: 3,
+      this.joyBaseImg = this.add.image(0, 0, "touch_dpad_base").setOrigin(0.5, 0.5);
+      this.joyKnobImg = this.add.image(0, 0, "touch_dpad_knob").setOrigin(0.5, 0.5);
+      this.fireBtnImg = this.add.image(0, 0, "touch_btn_fire").setOrigin(0.5, 0.5);
+      this.fireCdGfx = this.add.graphics();
+      this.jumpBtnImg = this.add.image(0, 0, "touch_btn_jump").setOrigin(0.5, 0.5);
+      this.fireBtnLabel = this.add.text(0, 0, "", {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
+        fontSize: "20px",
+        color: "#ffffff",
         padding: { x: 4, y: 4 }
-      }).setOrigin(0.5).setAlpha(0.75);
-      this.fireBtnLabel = this.add.text(0, 0, "\u041E\u0413\u041E\u041D\u042C", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "14px",
-        color: "#fff6e0",
-        stroke: "#3a140c",
-        strokeThickness: 4,
-        padding: { x: 4, y: 4 }
-      }).setOrigin(0.5);
-      this.jumpBtnLabel = this.add.text(0, 0, "\u041F\u0420\u042B\u0416\u041E\u041A", {
-        fontFamily: "'Tovari Sans', sans-serif",
-        fontSize: "14px",
-        color: "#f2fff5",
-        stroke: "#11291b",
-        strokeThickness: 4,
-        padding: { x: 4, y: 4 }
-      }).setOrigin(0.5);
+      }).setOrigin(0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.45)", 3, false, true);
       this.touchContainer.add([
         this.touchZoneGfx,
-        this.joyGfx,
-        this.fireBtnGfx,
-        this.jumpBtnGfx,
-        this.joyHintLabel,
-        this.fireBtnLabel,
-        this.jumpBtnLabel
+        this.joyBaseImg,
+        this.joyKnobImg,
+        this.fireBtnImg,
+        this.fireCdGfx,
+        this.jumpBtnImg,
+        this.fireBtnLabel
       ]);
       this.touchContainer.setVisible(false);
     }
@@ -5714,8 +9585,9 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const canvas = this.game.canvas;
       if (!canvas) return { x: touch.clientX, y: touch.clientY };
       const rect = canvas.getBoundingClientRect();
-      const scaleX = this.scale.width / Math.max(1, rect.width);
-      const scaleY = this.scale.height / Math.max(1, rect.height);
+      const { width: vw, height: vh } = getLogicalSize(this);
+      const scaleX = vw / Math.max(1, rect.width);
+      const scaleY = vh / Math.max(1, rect.height);
       return {
         x: (touch.clientX - rect.left) * scaleX,
         y: (touch.clientY - rect.top) * scaleY
@@ -5747,14 +9619,113 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.hudState = state;
       if (state.screen !== "playing") {
         this.clearAllTouchPointers();
+        this.cancelActiveCheat();
+        this.cancelLevelIntro();
+      } else if (prevScreen !== "playing" || prevLevel !== state.levelIndex) {
+        this.clearAllTouchPointers();
+        this.cancelActiveCheat();
+        this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
       }
       if (!state.hasKey || state.screen === "selector" || state.screen === "title" || prevLevel !== state.levelIndex) {
         this.cancelFlyingKey();
+      }
+      if (state.screen === "selector" || state.screen === "title" || state.screen === "settings" || prevLevel !== state.levelIndex) {
+        this.cancelFlyingCoins();
       }
       this.refreshHudValues(prevLives);
       this.relayout();
       if (prevScreen !== state.screen || state.screen !== "playing") {
         this.renderOverlay();
+      }
+    }
+    onLevelIntro(levelId, episodeNum) {
+      this.cancelLevelIntro();
+      const epNum = episodeNum ?? this.hudState.episodeIndex + 1;
+      const { line1, line2 } = getLevelIntroLines(levelId, this.hudState.language, epNum);
+      this.levelIntroLine1.setText(line1);
+      this.levelIntroLine2.setText(line2);
+      this.levelIntroActive = true;
+      const { width: vw, height: vh } = syncUiCamera(this);
+      this.relayoutLevelIntro(vw, vh);
+      this.levelIntroDim.setVisible(true).setAlpha(0);
+      this.levelIntroContainer.setVisible(true).setScale(0.25).setAlpha(0);
+      this.tweens.add({
+        targets: this.levelIntroDim,
+        alpha: 0.42,
+        duration: 280,
+        ease: "Quad.easeOut"
+      });
+      this.tweens.add({
+        targets: this.levelIntroContainer,
+        scaleX: 1,
+        scaleY: 1,
+        alpha: 1,
+        duration: 360,
+        ease: "Back.easeOut",
+        onComplete: () => {
+          if (!this.levelIntroActive) return;
+          this.levelIntroHoldTimer = this.time.delayedCall(2e3, () => {
+            if (!this.levelIntroActive) return;
+            this.levelIntroHoldTimer = void 0;
+            this.tweens.add({
+              targets: this.levelIntroDim,
+              alpha: 0,
+              duration: 300,
+              ease: "Quad.easeIn"
+            });
+            this.tweens.add({
+              targets: this.levelIntroContainer,
+              scaleX: 0.2,
+              scaleY: 0.2,
+              alpha: 0,
+              duration: 320,
+              ease: "Back.easeIn",
+              onComplete: () => {
+                this.cancelLevelIntro();
+              }
+            });
+          });
+        }
+      });
+    }
+    cancelLevelIntro() {
+      this.levelIntroActive = false;
+      if (this.levelIntroHoldTimer) {
+        this.levelIntroHoldTimer.remove(false);
+        this.levelIntroHoldTimer = void 0;
+      }
+      if (this.levelIntroDim?.active) {
+        this.tweens.killTweensOf(this.levelIntroDim);
+        this.levelIntroDim.setAlpha(0).setVisible(false);
+      }
+      if (this.levelIntroContainer?.active) {
+        this.tweens.killTweensOf(this.levelIntroContainer);
+        this.levelIntroContainer.setAlpha(0).setScale(1).setVisible(false);
+      }
+    }
+    relayoutLevelIntro(vw, vh) {
+      if (!this.levelIntroDim?.active || !this.levelIntroContainer?.active) return;
+      const compact = vw < 640 || vh < 480;
+      const narrow = vw < 420;
+      const line1Px = narrow ? 20 : compact ? 24 : 30;
+      const line2Px = narrow ? 28 : compact ? 34 : 44;
+      this.levelIntroDim.setPosition(vw * 0.5, vh * 0.5).setSize(vw, vh);
+      this.levelIntroContainer.setPosition(vw * 0.5, vh * 0.5);
+      this.levelIntroLine1.setFontSize(`${line1Px}px`).setScale(1);
+      this.levelIntroLine2.setFontSize(`${line2Px}px`).setScale(1);
+      const maxW = Math.max(160, vw - 48);
+      if (this.levelIntroLine1.width > maxW && this.levelIntroLine1.width > 0) {
+        this.levelIntroLine1.setScale(maxW / this.levelIntroLine1.width);
+      }
+      if (this.levelIntroLine2.width > maxW && this.levelIntroLine2.width > 0) {
+        this.levelIntroLine2.setScale(maxW / this.levelIntroLine2.width);
+      }
+      const gapY = narrow ? 20 : compact ? 24 : 28;
+      if (this.levelIntroLine2.text) {
+        this.levelIntroLine1.setPosition(0, -gapY);
+        this.levelIntroLine2.setPosition(0, gapY);
+      } else {
+        this.levelIntroLine1.setPosition(0, 0);
       }
     }
     onHudCooldown(remaining, max) {
@@ -5773,14 +9744,29 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
       this.keyFlying = false;
     }
+    cancelFlyingCoins() {
+      for (const img of this.flyingCoinImgs) {
+        if (img.active) {
+          this.tweens.killTweensOf(img);
+          img.destroy();
+        }
+      }
+      this.flyingCoinImgs = [];
+      this.pendingFlyCoins = 0;
+    }
     syncKeyIconVisual() {
       if (!this.keyBadgeIcon?.active) return;
-      if (this.hudState.hasKey && !this.keyFlying) {
-        this.keyBadgeIcon.clearTint().setTintMode(import_phaser3.default.TintModes.MULTIPLY);
-        this.keyBadgeIcon.setAlpha(1);
-      } else {
-        this.keyBadgeIcon.setTint(0).setTintMode(import_phaser3.default.TintModes.FILL);
-        this.keyBadgeIcon.setAlpha(0.72);
+      const collected = this.hudState.hasKey && !this.keyFlying;
+      const targetTex = collected ? "hud_key_gold" : "hud_key_empty";
+      if (this.keyBadgeIcon.texture.key !== targetTex) {
+        this.keyBadgeIcon.setTexture(targetTex);
+      }
+      this.keyBadgeIcon.setDisplaySize(this.keyDisplayW, this.keyDisplayH);
+      this.keyBadgeIcon.setData("baseScale", this.keyBadgeIcon.scaleX);
+      this.keyBadgeIcon.clearTint().setTintMode(import_phaser4.default.TintModes.MULTIPLY);
+      this.keyBadgeIcon.setAlpha(1);
+      if (this.keySlot?.active) {
+        this.keySlot.setVisible(collected);
       }
     }
     onKeyFly(startX, startY) {
@@ -5789,8 +9775,9 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       this.syncKeyIconVisual();
       const targetX = this.keyBadgeIcon.x;
       const targetY = this.keyBadgeIcon.y;
-      const targetScale = this.keyBadgeIcon.scaleX || 0.12;
-      const flyKey = this.add.image(startX, startY, "golden_key").setOrigin(0.5, 0.5).setScale(0.24).setDepth(250);
+      const goldFrame = this.textures.getFrame("hud_key_gold");
+      const targetScale = goldFrame && goldFrame.height > 0 ? this.keyDisplayH / goldFrame.height : this.keyDisplayH / 65;
+      const flyKey = this.add.image(startX, startY, "hud_key_gold").setOrigin(0.5, 0.5).setScale(targetScale * 1.65).setDepth(250);
       this.flyingKeyImg = flyKey;
       this.tweens.add({
         targets: flyKey,
@@ -5809,11 +9796,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           this.syncKeyIconVisual();
           if (this.keyBadgeIcon?.active) {
             this.tweens.killTweensOf(this.keyBadgeIcon);
-            const baseScale = this.keyBadgeIcon.scaleX;
+            const baseScale = this.keyBadgeIcon.getData("baseScale") || targetScale;
+            this.keyBadgeIcon.setScale(baseScale);
             this.tweens.add({
               targets: this.keyBadgeIcon,
-              scaleX: baseScale * 1.38,
-              scaleY: baseScale * 1.38,
+              scaleX: baseScale * 1.28,
+              scaleY: baseScale * 1.28,
               duration: 130,
               yoyo: true,
               ease: "Back.easeOut"
@@ -5821,6 +9809,51 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           }
         }
       });
+    }
+    onCoinFly(startX, startY, amount) {
+      if (!this.coinIcon?.active) return;
+      const addAmt = Math.max(1, Math.floor(amount));
+      this.pendingFlyCoins += addAmt;
+      this.updateCoinsText();
+      const targetX = this.coinIcon.x;
+      const targetY = this.coinIcon.y;
+      const targetScale = this.coinIcon.getData("baseScale") || this.coinIcon.scaleX || 0.1;
+      const flyCoin = this.add.image(startX, startY, "hud_coin").setOrigin(0.5, 0.5).setScale(targetScale * 1.35).setDepth(250);
+      this.flyingCoinImgs.push(flyCoin);
+      this.tweens.add({
+        targets: flyCoin,
+        x: targetX,
+        y: targetY,
+        scale: targetScale,
+        angle: 360,
+        duration: 460,
+        ease: "Cubic.easeInOut",
+        onComplete: () => {
+          this.flyingCoinImgs = this.flyingCoinImgs.filter((img) => img !== flyCoin);
+          if (flyCoin.active) flyCoin.destroy();
+          this.pendingFlyCoins = Math.max(0, this.pendingFlyCoins - addAmt);
+          this.updateCoinsText();
+          this.relayout();
+          if (this.coinIcon?.active) {
+            this.tweens.killTweensOf(this.coinIcon);
+            const baseScale = this.coinIcon.getData("baseScale") || this.coinIcon.scaleX;
+            this.coinIcon.setScale(baseScale);
+            this.tweens.add({
+              targets: this.coinIcon,
+              scaleX: baseScale * 1.38,
+              scaleY: baseScale * 1.38,
+              duration: 120,
+              yoyo: true,
+              ease: "Back.easeOut"
+            });
+          }
+        }
+      });
+    }
+    updateCoinsText() {
+      if (!this.coinsText?.active) return;
+      const displayed = Math.max(0, this.hudState.coins - this.pendingFlyCoins);
+      this.coinsText.setText(`${displayed}`);
     }
     onHudToast(message, color = "#fff6d1") {
       this.toastText.setText(message);
@@ -5839,209 +9872,379 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const s = this.hudState;
       const t = getTranslations(s.language);
       this.livesText.setText(`${s.lives}`);
-      if (prevLives !== void 0 && s.lives !== prevLives && this.heartIcon?.active) {
+      if (prevLives !== void 0 && s.lives !== prevLives && this.heartIcon?.active && !this.activeCheat) {
         this.tweens.killTweensOf(this.heartIcon);
-        const baseScale = this.heartIcon.scaleX || 1.25;
+        const baseScale = this.heartIcon.getData("baseScale") || this.heartIcon.scaleX || 0.5;
+        this.heartIcon.setScale(baseScale);
         this.tweens.add({
           targets: this.heartIcon,
-          scaleX: baseScale * 1.35,
-          scaleY: baseScale * 1.35,
+          scaleX: baseScale * 1.32,
+          scaleY: baseScale * 1.32,
           duration: 120,
           yoyo: true,
           ease: "Quad.easeOut"
         });
       }
       this.starsText.setText(`${s.starsCollected}/${s.starsTotal}`);
-      this.levelText.setText(s.levelName);
+      this.updateCoinsText();
+      this.bossNameText.setText(s.bossName ?? t.bossName);
       this.syncKeyIconVisual();
-      this.muteLabel.setText(s.muted ? t.hudSoundOff : t.hudSoundOn);
-      this.backLabel.setText(t.hudBack);
-      this.joyHintLabel?.setText(t.touchMove);
-      this.jumpBtnLabel?.setText(t.touchJump);
+      this.redrawCircleButtons();
+    }
+    computeLevelUiScale(vw, vh) {
+      return import_phaser4.default.Math.Clamp(Math.min(vh / 420, vw / 640), 1, 2.25);
     }
     relayout() {
-      const vw = this.scale.width;
-      const vh = this.scale.height;
-      const compact = vw < 840;
-      const margin = compact ? 10 : 16;
+      const { width: vw, height: vh } = syncUiCamera(this);
+      const narrow = vw < 480;
+      const compact = vw < 860;
+      const targetUiScale = this.computeLevelUiScale(vw, vh);
+      const margin = narrow ? 8 : compact ? 10 : Math.round(12 * Math.min(1.6, targetUiScale));
       const t = getTranslations(this.hudState.language);
-      const showHud = this.hudState.screen !== "title" && this.hudState.screen !== "selector" && this.hudState.screen !== "settings";
+      const showHud = this.hudState.screen !== "title" && this.hudState.screen !== "selector" && this.hudState.screen !== "settings" && this.hudState.screen !== "stories";
       this.hudContainer.setVisible(showHud);
-      const lh = compact ? 38 : 42;
-      const midY = margin + lh * 0.5;
-      const fontSize = compact ? "15px" : "17px";
-      this.livesText.setFontSize(fontSize);
-      this.starsText.setFontSize(fontSize);
-      const heartScale = compact ? 1.2 : 1.35;
-      const starSize = compact ? 20 : 23;
-      const keyScale = compact ? 0.1 : 0.115;
-      const padX = compact ? 11 : 14;
-      const iconGap = compact ? 5 : 6;
-      const groupGap = compact ? 12 : 16;
-      let cursorX = margin + padX;
-      const heartW = 16 * heartScale;
-      this.heartIcon.setScale(heartScale).setPosition(cursorX + heartW * 0.5, midY);
-      cursorX += heartW + iconGap;
-      this.livesText.setPosition(cursorX, midY);
-      cursorX += Math.max(14, this.livesText.width) + groupGap;
-      this.starIcon.setDisplaySize(starSize, starSize).setPosition(cursorX + starSize * 0.5, midY);
-      cursorX += starSize + iconGap;
-      this.starsText.setPosition(cursorX, midY);
-      cursorX += Math.max(26, this.starsText.width) + groupGap;
-      this.keyBadgeIcon.setScale(keyScale);
-      const keyW = Math.max(16, this.keyBadgeIcon.displayWidth);
-      this.keyBadgeIcon.setPosition(cursorX + keyW * 0.5, midY);
-      cursorX += keyW + padX;
-      const lw = Math.ceil(cursorX - margin);
-      this.leftPlate.clear();
-      this.leftPlate.fillStyle(2308139, 0.9);
-      this.leftPlate.fillRoundedRect(margin, margin, lw, lh, 10);
-      this.leftPlate.lineStyle(2, 15254652, 0.95);
-      this.leftPlate.strokeRoundedRect(margin, margin, lw, lh, 10);
-      const rightX = vw - margin;
-      this.backBtn.setPosition(rightX - 53, margin + 20);
-      this.muteBtn.setPosition(rightX - 53 - 114, margin + 20);
-      this.levelText.setFontSize(compact ? "15px" : "17px");
-      const centerW = Math.min(vw - 24, Math.max(compact ? 170 : 210, Math.ceil(this.levelText.width + 32)));
-      const centerH = lh;
-      const centerX = vw * 0.5;
-      const leftEdge = margin + lw + 12;
-      const rightEdge = vw - margin - 228 - 12;
-      const maxHalf = Math.min(centerX - leftEdge, rightEdge - centerX);
-      const centerY = maxHalf < centerW * 0.5 ? margin + lh + 8 : margin;
-      this.centerPlate.clear();
-      this.centerPlate.fillStyle(2308139, 0.9);
-      this.centerPlate.fillRoundedRect(centerX - centerW * 0.5, centerY, centerW, centerH, 10);
-      this.centerPlate.lineStyle(2, this.hudState.hasKey && !this.keyFlying ? 10219696 : 15254652, 0.95);
-      this.centerPlate.strokeRoundedRect(centerX - centerW * 0.5, centerY, centerW, centerH, 10);
-      this.levelText.setPosition(centerX, centerY + centerH * 0.5);
       const bossMax = this.hudState.bossMaxHp ?? 0;
       const bossHp = Math.max(0, this.hudState.bossHp ?? 0);
-      const showBoss = showHud && bossMax > 0 && bossHp > 0;
+      const showBoss = showHud && bossMax > 0;
       this.bossBarContainer.setVisible(showBoss);
-      let toastY = showHud ? centerY + centerH + 10 : margin + 12;
+      const leftOffsetScale = Math.min(1.2, Math.max(1, targetUiScale * 0.72));
+      const leftOffset = narrow ? 48 : Math.round((this.touchModeActive || compact ? 62 : 60) * leftOffsetScale);
+      const rightMargin = margin;
+      const availW = Math.max(120, vw - leftOffset - rightMargin);
+      const OUTER_SRC_H = 72;
+      const OUTER_VISUAL_MID_Y = 31.5;
+      const OUTER_VISUAL_PAD_L = 11.5;
+      const OUTER_VISUAL_PAD_R = 8.5;
+      const SLOT_SRC_H = 38;
+      const baseH = 54;
+      const baseSlotH = 30;
+      const baseFontPx = 18;
+      const baseBossFontPx = 15;
+      const baseHeartH = 30;
+      const baseStarH = 33;
+      const baseCoinH = 33;
+      const baseKeyH = 31;
+      const baseSlotGap = 10;
+      const baseSlotPadR = 11;
+      const baseKeySlotW = 38;
+      const baseBtnGap = 8;
+      const baseMinGroupGap = 12;
+      const BOSS_SEGMENTS = 10;
+      const baseBossPadX = 18;
+      const baseBossNameGap = 10;
+      const baseSegW = 16;
+      const baseSegGap = 3;
+      const baseTrackPad = 4;
       if (showBoss) {
-        const bossW = Math.min(vw - 32, 340);
-        const bossH = 42;
-        const bossX = centerX - bossW * 0.5;
-        const bossY = centerY + centerH + 8;
-        this.bossBarPlate.clear();
-        this.bossBarPlate.fillStyle(2757652, 0.92);
-        this.bossBarPlate.fillRoundedRect(bossX, bossY, bossW, bossH, 9);
-        this.bossBarPlate.lineStyle(2, 15912830, 0.95);
-        this.bossBarPlate.strokeRoundedRect(bossX, bossY, bossW, bossH, 9);
-        const barPad = 12;
-        const innerW = bossW - barPad * 2;
-        const barY = bossY + 25;
-        const ratio = import_phaser3.default.Math.Clamp(bossHp / bossMax, 0, 1);
-        this.bossBarFill.clear();
-        this.bossBarFill.fillStyle(4922653, 1);
-        this.bossBarFill.fillRoundedRect(bossX + barPad, barY, innerW, 9, 4);
-        if (ratio > 0) {
-          this.bossBarFill.fillStyle(16732754, 1);
-          this.bossBarFill.fillRoundedRect(bossX + barPad, barY, Math.max(8, innerW * ratio), 9, 4);
-          this.bossBarFill.fillStyle(16752256, 0.65);
-          this.bossBarFill.fillRoundedRect(bossX + barPad + 2, barY + 1, Math.max(4, innerW * ratio - 4), 3, 2);
-        }
-        this.bossNameText.setFontSize(compact ? "13px" : "15px");
         this.bossNameText.setText(this.hudState.bossName ?? t.bossName);
-        this.bossNameText.setPosition(bossX + barPad, bossY + 13);
-        this.bossHpText.setFontSize(compact ? "13px" : "15px");
-        this.bossHpText.setText(`${bossHp}/${bossMax}`);
-        this.bossHpText.setPosition(bossX + bossW - barPad, bossY + 13);
-        toastY = bossY + bossH + 8;
+      }
+      const measureRow = (scale) => {
+        const fontPx = Math.max(8, Math.round(baseFontPx * scale * 10) / 10);
+        const fontStr = `${fontPx}px`;
+        this.livesText.setFontSize(fontStr);
+        this.starsText.setFontSize(fontStr);
+        this.coinsText.setFontSize(fontStr);
+        const bossFontPx = Math.max(7.5, Math.round(baseBossFontPx * scale * 10) / 10);
+        this.bossNameText.setFontSize(`${bossFontPx}px`).setScale(1);
+        const lh2 = Math.max(24, Math.round(baseH * scale));
+        const outerScale2 = lh2 / OUTER_SRC_H;
+        const outerPadL = OUTER_VISUAL_PAD_L * outerScale2;
+        const outerPadR = OUTER_VISUAL_PAD_R * outerScale2;
+        const slotH = Math.max(13, Math.round(baseSlotH * scale));
+        const heartH = Math.max(13, baseHeartH * scale);
+        const heartW = heartH * (64 / 56);
+        const starH = Math.max(14, baseStarH * scale);
+        const starW = starH * (62 / 60);
+        const coinH = Math.max(14, baseCoinH * scale);
+        const coinW = coinH * (62 / 63);
+        const keyH = Math.max(14, baseKeyH * scale);
+        const keyW = keyH * (61 / 65);
+        const slotGap = Math.max(4, baseSlotGap * scale);
+        const slotPadR = Math.max(5, baseSlotPadR * scale);
+        const btnGap = Math.max(4, Math.round(baseBtnGap * scale));
+        const minGroupGap = Math.max(4, Math.round(baseMinGroupGap * scale));
+        const livesTextW = Math.max(14 * scale, Math.ceil(this.livesText.width));
+        const starsTextW = Math.max(28 * scale, Math.ceil(this.starsText.width));
+        const coinsTextW = Math.max(22 * scale, Math.ceil(this.coinsText.width));
+        const heartSlotW = Math.max(66 * scale, Math.ceil(heartW + 6 * scale + livesTextW + slotPadR));
+        const starSlotW = Math.max(86 * scale, Math.ceil(starW + 6 * scale + starsTextW + slotPadR));
+        const coinSlotW = Math.max(84 * scale, Math.ceil(coinW + 6 * scale + coinsTextW + slotPadR));
+        const keySlotW = Math.max(24, Math.round(baseKeySlotW * scale));
+        const lw2 = Math.ceil(
+          outerPadL + slotGap + heartSlotW + slotGap + starSlotW + slotGap + coinSlotW + slotGap + keySlotW + slotGap + outerPadR
+        );
+        const bossPadX = Math.max(8, baseBossPadX * scale);
+        const bossNameGap = Math.max(4, baseBossNameGap * scale);
+        const segW = Math.max(5, baseSegW * scale);
+        const segGap = Math.max(1.5, baseSegGap * scale);
+        const trackPad = Math.max(2, baseTrackPad * scale);
+        const bossNameW = showBoss ? Math.ceil(this.bossNameText.width) : 0;
+        const trackInnerW = BOSS_SEGMENTS * segW + (BOSS_SEGMENTS - 1) * segGap;
+        const trackW = trackInnerW + trackPad * 2;
+        const bossW = showBoss ? Math.ceil(bossPadX + bossNameW + bossNameGap + trackW + bossPadX) : 0;
+        const btnSize = Math.round(lh2 * 0.92);
+        const rightW = btnSize * 2 + btnGap;
+        const totalW = showBoss ? lw2 + bossW + rightW + minGroupGap * 2 : lw2 + rightW + minGroupGap;
+        return {
+          scale,
+          lh: lh2,
+          outerScale: outerScale2,
+          outerPadL,
+          outerPadR,
+          slotH,
+          heartW,
+          heartH,
+          starW,
+          starH,
+          coinW,
+          coinH,
+          keyW,
+          keyH,
+          slotGap,
+          slotPadR,
+          btnGap,
+          btnSize,
+          minGroupGap,
+          heartSlotW,
+          starSlotW,
+          coinSlotW,
+          keySlotW,
+          lw: lw2,
+          bossPadX,
+          bossNameGap,
+          bossNameW,
+          segW,
+          segGap,
+          trackPad,
+          trackW,
+          bossW,
+          rightW,
+          totalW
+        };
+      };
+      let m = measureRow(targetUiScale);
+      if (m.totalW > availW) {
+        let hudScale2 = Math.max(0.32, targetUiScale * (availW / m.totalW));
+        m = measureRow(hudScale2);
+        if (m.totalW > availW) {
+          hudScale2 = Math.max(0.28, hudScale2 * (availW / m.totalW) * 0.99);
+          m = measureRow(hudScale2);
+        }
+      }
+      const hudScale = m.scale;
+      const lh = m.lh;
+      this.topHudBottom = margin + lh;
+      const midY = margin + lh * 0.5;
+      const outerScale = m.outerScale;
+      const contentY = midY + (OUTER_VISUAL_MID_Y - OUTER_SRC_H * 0.5) * outerScale;
+      const slotScale = m.slotH / SLOT_SRC_H;
+      const placeSlot = (slot, x, widthPx) => {
+        const rawW = Math.max(40, Math.round(widthPx / slotScale));
+        slot.setPosition(x, contentY);
+        slot.setSize(rawW, SLOT_SRC_H);
+        slot.setScale(slotScale);
+      };
+      let cursorX = leftOffset + m.outerPadL + m.slotGap;
+      const heartSlotLeft = cursorX;
+      const heartSlotInset = m.heartW * 0.42;
+      placeSlot(this.heartSlot, heartSlotLeft + heartSlotInset, m.heartSlotW - heartSlotInset);
+      const heartCx = heartSlotLeft + m.heartW * 0.5;
+      this.heartIcon.setDisplaySize(m.heartW, m.heartH).setPosition(heartCx, contentY);
+      this.heartIcon.setData("baseScale", this.heartIcon.scaleX);
+      const livesAreaLeft = heartSlotLeft + m.heartW;
+      const livesAreaRight = heartSlotLeft + m.heartSlotW - m.slotPadR * 0.45;
+      this.livesText.setPosition((livesAreaLeft + livesAreaRight) * 0.5, contentY);
+      cursorX += m.heartSlotW + m.slotGap;
+      const starSlotLeft = cursorX;
+      const starSlotInset = m.starW * 0.44;
+      placeSlot(this.starSlot, starSlotLeft + starSlotInset, m.starSlotW - starSlotInset);
+      const starCx = starSlotLeft + m.starW * 0.5;
+      this.starIcon.setDisplaySize(m.starW, m.starH).setPosition(starCx, contentY);
+      this.starIcon.setData("baseScale", this.starIcon.scaleX);
+      const starsAreaLeft = starSlotLeft + m.starW;
+      const starsAreaRight = starSlotLeft + m.starSlotW - m.slotPadR * 0.45;
+      this.starsText.setPosition((starsAreaLeft + starsAreaRight) * 0.5, contentY);
+      cursorX += m.starSlotW + m.slotGap;
+      const coinSlotLeft = cursorX;
+      const coinSlotInset = m.coinW * 0.42;
+      placeSlot(this.coinSlot, coinSlotLeft + coinSlotInset, m.coinSlotW - coinSlotInset);
+      const coinCx = coinSlotLeft + m.coinW * 0.5;
+      this.coinIcon.setDisplaySize(m.coinW, m.coinH).setPosition(coinCx, contentY);
+      this.coinIcon.setData("baseScale", this.coinIcon.scaleX);
+      const coinsAreaLeft = coinSlotLeft + m.coinW;
+      const coinsAreaRight = coinSlotLeft + m.coinSlotW - m.slotPadR * 0.45;
+      this.coinsText.setPosition((coinsAreaLeft + coinsAreaRight) * 0.5, contentY);
+      cursorX += m.coinSlotW + m.slotGap;
+      const keySlotLeft = cursorX;
+      placeSlot(this.keySlot, keySlotLeft, m.keySlotW);
+      const keyCx = keySlotLeft + m.keySlotW * 0.5;
+      this.keyDisplayW = m.keyW;
+      this.keyDisplayH = m.keyH;
+      this.keyBadgeIcon.setPosition(keyCx, contentY);
+      this.syncKeyIconVisual();
+      cursorX += m.keySlotW + m.slotGap + m.outerPadR;
+      const lw = Math.ceil(cursorX - leftOffset);
+      this.leftPlate.setPosition(leftOffset, midY);
+      this.leftPlate.setSize(Math.max(80, Math.round(lw / outerScale)), OUTER_SRC_H);
+      this.leftPlate.setScale(outerScale);
+      const zoneH = Math.max(32, lh + 6);
+      const updateCheatZone = (zone, left, right) => {
+        const zw = Math.max(28, Math.ceil(right - left));
+        zone.setPosition((left + right) * 0.5, midY);
+        zone.setSize(zw, zoneH);
+        zone.input?.hitArea?.setSize?.(zw, zoneH);
+      };
+      updateCheatZone(this.heartCheatZone, heartSlotLeft - 4, heartSlotLeft + m.heartSlotW + 4);
+      updateCheatZone(this.starCheatZone, starSlotLeft - 4, starSlotLeft + m.starSlotW + 4);
+      updateCheatZone(this.coinCheatZone, coinSlotLeft - 4, coinSlotLeft + m.coinSlotW + 4);
+      this.topBtnSize = m.btnSize;
+      const rightX = vw - rightMargin;
+      const backCx = rightX - this.topBtnSize * 0.5;
+      const muteCx = backCx - this.topBtnSize - m.btnGap;
+      const btnHitSize = Math.max(32, this.topBtnSize);
+      this.backBtn.setPosition(backCx, midY);
+      this.backBtn.setSize(btnHitSize, btnHitSize);
+      this.backBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
+      this.muteBtn.setPosition(muteCx, midY);
+      this.muteBtn.setSize(btnHitSize, btnHitSize);
+      this.muteBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
+      this.redrawCircleButtons();
+      const toastY = showHud ? margin + lh + 10 : margin + 12;
+      if (showBoss) {
+        const freeLeft = leftOffset + lw;
+        const freeRight = muteCx - this.topBtnSize * 0.5;
+        const maxBossAvail = Math.max(60, freeRight - freeLeft - m.minGroupGap * 2);
+        const bossW = Math.min(m.bossW, maxBossAvail);
+        const bossH = lh;
+        const screenCenter = vw * 0.5;
+        const comfortGap = Math.max(m.minGroupGap, Math.round(18 * hudScale));
+        const canUseScreenCenter = screenCenter - bossW * 0.5 >= freeLeft + comfortGap && screenCenter + bossW * 0.5 <= freeRight - comfortGap;
+        const bossCx = canUseScreenCenter ? screenCenter : (freeLeft + freeRight) * 0.5;
+        const bossX = bossCx - bossW * 0.5;
+        this.bossBarPlate.setPosition(bossX, midY);
+        this.bossBarPlate.setSize(Math.max(80, Math.round(bossW / outerScale)), OUTER_SRC_H);
+        this.bossBarPlate.setScale(outerScale);
+        const nameX = bossX + m.bossPadX;
+        this.bossNameText.setPosition(nameX, contentY);
+        const trackX = nameX + m.bossNameW + m.bossNameGap;
+        const trackW = Math.max(40, bossX + bossW - m.bossPadX - trackX);
+        const trackH = Math.max(12, Math.round(bossH * 0.48));
+        const trackY = contentY - trackH * 0.5;
+        const trackRadius = Math.max(4, Math.round(trackH * 0.46));
+        this.bossBarFill.clear();
+        this.bossBarFill.fillStyle(4937825, 0.94);
+        this.bossBarFill.fillRoundedRect(trackX, trackY, trackW, trackH, trackRadius);
+        this.bossBarFill.lineStyle(Math.max(1, 1.2 * hudScale), 3489863, 0.7);
+        this.bossBarFill.strokeRoundedRect(trackX, trackY, trackW, trackH, trackRadius);
+        const innerPad = Math.max(2, Math.round(3 * hudScale));
+        const segGap = Math.max(1.5, 2.6 * hudScale);
+        const usableW = Math.max(20, trackW - innerPad * 2 - segGap * (BOSS_SEGMENTS - 1));
+        const segW = usableW / BOSS_SEGMENTS;
+        const segH = Math.max(6, trackH - innerPad * 2);
+        const segY = trackY + innerPad;
+        const segR = Math.max(1.5, Math.min(3.5, segH * 0.28));
+        const filledSegments = bossMax > 0 ? import_phaser4.default.Math.Clamp(Math.ceil(bossHp / bossMax * BOSS_SEGMENTS), 0, BOSS_SEGMENTS) : 0;
+        for (let i = 0; i < BOSS_SEGMENTS; i++) {
+          const sx = trackX + innerPad + i * (segW + segGap);
+          if (i < filledSegments) {
+            this.bossBarFill.fillStyle(15680580, 1);
+            this.bossBarFill.fillRoundedRect(sx, segY, segW, segH, segR);
+            const hiH = Math.max(1.5, segH * 0.32);
+            this.bossBarFill.fillStyle(16757922, 0.72);
+            this.bossBarFill.fillRoundedRect(
+              sx + Math.min(1, segW * 0.1),
+              segY + Math.min(1, segH * 0.1),
+              Math.max(1, segW - Math.min(2, segW * 0.2)),
+              hiH,
+              Math.max(1, segR * 0.6)
+            );
+          } else {
+            this.bossBarFill.fillStyle(3094591, 0.72);
+            this.bossBarFill.fillRoundedRect(sx, segY, segW, segH, segR);
+          }
+        }
       }
       const showDesktopFire = this.hudState.screen === "playing" && !this.touchModeActive;
       this.desktopFireContainer.setVisible(showDesktopFire);
       if (showDesktopFire) {
-        const dfMargin = compact ? 14 : 20;
+        this.desktopFireRadius = Math.round(38 * targetUiScale);
+        const dfDiameter = this.desktopFireRadius * 2;
+        this.desktopFireContainer.setSize(dfDiameter, dfDiameter);
+        this.desktopFireContainer.input?.hitArea?.setSize?.(dfDiameter, dfDiameter);
+        const dfMargin = compact ? 14 : Math.round(18 * Math.min(1.6, targetUiScale));
         this.desktopFireContainer.setPosition(
           vw - dfMargin - this.desktopFireRadius,
           vh - dfMargin - this.desktopFireRadius
         );
         this.redrawDesktopFireButton();
       }
-      this.toastText.setPosition(vw * 0.5, toastY);
+      const toastFontPx = Math.round(18 * Math.min(1.5, targetUiScale));
+      this.toastText.setFontSize(`${toastFontPx}px`);
+      this.toastText.setPosition(
+        vw * 0.5,
+        this.hudState.screen === "stories" ? vh - 56 : toastY
+      );
+      this.relayoutLevelIntro(vw, vh);
       this.relayoutTouchControls();
       if (this.overlayContainer.list.length > 0) {
         this.renderOverlay();
       }
     }
-    drawFireCircleButton(gfx, cx, cy, r, pressed, cooldownRem, cooldownMax) {
+    drawFireCooldownRing(gfx, cx, cy, r, cooldownRem, cooldownMax) {
       gfx.clear();
-      const onCooldown = cooldownRem > 1e-3 && cooldownMax > 0;
-      if (onCooldown) {
-        const progress = import_phaser3.default.Math.Clamp(1 - cooldownRem / cooldownMax, 0, 1);
-        gfx.fillStyle(2890520, 0.78);
-        gfx.fillCircle(cx, cy, r);
-        if (progress > 5e-3) {
-          const innerR = r - 2;
-          if (progress >= 0.995) {
-            gfx.fillStyle(13124898, 0.88);
-            gfx.fillCircle(cx, cy, innerR);
-          } else {
-            const fillTopY = cy + innerR - 2 * innerR * progress;
-            const dy = fillTopY - cy;
-            const theta = Math.asin(import_phaser3.default.Math.Clamp(dy / innerR, -1, 1));
-            const halfChord = Math.sqrt(Math.max(0, innerR * innerR - dy * dy));
-            gfx.fillStyle(14240546, 0.88);
-            gfx.beginPath();
-            gfx.arc(cx, cy, innerR, theta, Math.PI - theta, false);
-            gfx.closePath();
-            gfx.fillPath();
-            if (halfChord > 3) {
-              gfx.lineStyle(2, 16769154, 0.95);
-              gfx.lineBetween(cx - halfChord + 1, fillTopY, cx + halfChord - 1, fillTopY);
-            }
-          }
-        }
-        gfx.lineStyle(3, 9397852, 0.85);
-        gfx.strokeCircle(cx, cy, r);
-        const iconScale = r / 44;
-        gfx.fillStyle(16766287, 0.5);
-        gfx.fillTriangle(
-          cx,
-          cy - 22 * iconScale,
-          cx - 11 * iconScale,
-          cy - 2 * iconScale,
-          cx + 11 * iconScale,
-          cy - 2 * iconScale
-        );
-        gfx.fillCircle(cx, cy - 3 * iconScale, 9 * iconScale);
-        gfx.fillStyle(16775388, 0.45);
-        gfx.fillCircle(cx, cy - 2 * iconScale, 4.5 * iconScale);
-      } else {
-        const drawR = r * (pressed ? 0.94 : 1);
-        gfx.fillStyle(pressed ? 13124898 : 8727320, pressed ? 0.92 : 0.78);
-        gfx.fillCircle(cx, cy, drawR);
-        gfx.lineStyle(3, pressed ? 16771228 : 16751194, 0.95);
-        gfx.strokeCircle(cx, cy, drawR);
-        const iconScale = drawR / 44;
-        gfx.fillStyle(16766287, 0.95);
-        gfx.fillTriangle(
-          cx,
-          cy - 24 * iconScale,
-          cx - 12 * iconScale,
-          cy - 2 * iconScale,
-          cx + 12 * iconScale,
-          cy - 2 * iconScale
-        );
-        gfx.fillCircle(cx, cy - 3 * iconScale, 10 * iconScale);
-        gfx.fillStyle(16775388, 0.95);
-        gfx.fillCircle(cx, cy - 2 * iconScale, 5 * iconScale);
+      if (cooldownRem <= 1e-3 || cooldownMax <= 0) return;
+      const progress = import_phaser4.default.Math.Clamp(1 - cooldownRem / cooldownMax, 0, 1);
+      const ringThickness = Math.max(7, Math.round(r * 0.22));
+      const trackR = r - ringThickness * 0.5 - 1;
+      const innerR = Math.max(6, r - ringThickness - 1.5);
+      gfx.fillStyle(791576, 0.26);
+      gfx.fillCircle(cx, cy + 2, r + 1);
+      gfx.fillStyle(15266293, 0.42);
+      gfx.fillCircle(cx, cy, r);
+      gfx.fillStyle(5397862, 0.84);
+      gfx.fillCircle(cx, cy, innerR);
+      gfx.fillStyle(10406102, 0.22);
+      gfx.beginPath();
+      gfx.moveTo(cx, cy);
+      gfx.arc(cx, cy, innerR, -Math.PI * 0.5, 0, false);
+      gfx.closePath();
+      gfx.fillPath();
+      gfx.lineStyle(ringThickness, 13161692, 0.44);
+      gfx.strokeCircle(cx, cy, trackR);
+      if (progress > 5e-3) {
+        const startAngle = -Math.PI * 0.5;
+        const endAngle = startAngle + Math.PI * 2 * progress;
+        gfx.lineStyle(ringThickness, 15887894, 0.98);
+        gfx.beginPath();
+        gfx.arc(cx, cy, trackR, startAngle, endAngle, false);
+        gfx.strokePath();
+        gfx.lineStyle(Math.max(2.5, ringThickness * 0.42), 16756027, 0.92);
+        gfx.beginPath();
+        gfx.arc(cx, cy, trackR, startAngle, endAngle, false);
+        gfx.strokePath();
       }
+      gfx.lineStyle(1.5, 16777215, 0.55);
+      gfx.strokeCircle(cx, cy, r - 0.75);
     }
     redrawDesktopFireButton() {
       if (!this.desktopFireContainer?.visible) return;
       const rem = this.hudState.flameCooldown;
       const max = this.hudState.flameCooldownMax;
-      this.drawFireCircleButton(this.desktopFireGfx, 0, 0, this.desktopFireRadius, false, rem, max);
-      if (rem > 1e-3) {
-        this.desktopFireLabel.setText(`${rem.toFixed(1)}s`);
-        this.desktopFireLabel.setColor("#ffd4b8");
+      const onCooldown = rem > 1e-3 && max > 0;
+      const imgSize = this.desktopFireRadius * 2.08;
+      this.desktopFireImg.setDisplaySize(imgSize, imgSize);
+      this.desktopFireImg.setVisible(!onCooldown);
+      if (onCooldown) {
+        this.drawFireCooldownRing(this.desktopFireGfx, 0, 0, this.desktopFireRadius, rem, max);
+        const formatted = this.hudState.language === "ru" ? `${rem.toFixed(1).replace(".", ",")} s` : `${rem.toFixed(1)} s`;
+        const labelFontPx = Math.max(15, Math.round(this.desktopFireRadius * 0.47));
+        this.desktopFireLabel.setText(formatted);
+        this.desktopFireLabel.setFontSize(`${labelFontPx}px`);
+        this.desktopFireLabel.setPosition(0, 0);
+        this.desktopFireLabel.setVisible(true);
       } else {
-        this.desktopFireLabel.setText("[F]");
-        this.desktopFireLabel.setColor("#fff6e0");
+        this.desktopFireGfx.clear();
+        this.desktopFireLabel.setVisible(false);
       }
     }
     relayoutTouchControls() {
@@ -6049,20 +10252,21 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const visible = this.touchModeActive && this.hudState.screen === "playing";
       this.touchContainer.setVisible(visible);
       if (!visible) return;
-      const vw = this.scale.width;
-      const vh = this.scale.height;
-      const compact = vw < 700 || vh < 480;
-      const margin = compact ? 12 : 18;
-      this.joyRadius = compact ? 52 : 62;
-      this.knobRadius = compact ? 23 : 27;
-      this.joyRestX = margin + this.joyRadius + 14;
-      this.joyRestY = vh - margin - this.joyRadius - 12;
-      const maxAvailRightH = Math.max(150, vh - 104 - margin);
-      const jumpR = Math.min(compact ? 42 : 48, Math.max(32, Math.floor(maxAvailRightH * 0.21)));
-      const fireR = Math.min(compact ? 38 : 44, Math.max(30, Math.floor(maxAvailRightH * 0.19)));
-      const verticalGap = compact ? 16 : 22;
-      const btnX = vw - margin - Math.max(fireR, jumpR) - 10;
-      const jumpY = vh - margin - jumpR - 8;
+      const { width: vw, height: vh } = getLogicalSize(this);
+      const touchScale = this.computeLevelUiScale(vw, vh);
+      const margin = Math.round(12 * touchScale);
+      this.joyRadius = Math.round(54 * touchScale);
+      this.knobRadius = Math.round(25 * touchScale);
+      this.joyRestX = margin + this.joyRadius + Math.round(14 * touchScale);
+      this.joyRestY = vh - margin - this.joyRadius - Math.round(10 * touchScale);
+      const maxAvailRightH = Math.max(150, vh - (this.topHudBottom + 24) - margin);
+      const targetJumpR = Math.round(44 * touchScale);
+      const targetFireR = Math.round(40 * touchScale);
+      const jumpR = Math.min(targetJumpR, Math.max(34, Math.floor(maxAvailRightH * 0.23)));
+      const fireR = Math.min(targetFireR, Math.max(32, Math.floor(maxAvailRightH * 0.21)));
+      const verticalGap = Math.round(14 * touchScale);
+      const btnX = vw - margin - Math.max(fireR, jumpR) - Math.round(10 * touchScale);
+      const jumpY = vh - margin - jumpR - Math.round(8 * touchScale);
       const fireY = jumpY - jumpR - fireR - verticalGap;
       this.jumpBtnCenter = {
         x: Math.round(btnX),
@@ -6076,18 +10280,12 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       };
       this.touchSplitY = Math.round((this.fireBtnCenter.y + this.jumpBtnCenter.y) * 0.5);
       this.touchZoneTop = Math.max(
-        88,
-        Math.min(Math.round(vh * 0.38), this.fireBtnCenter.y - fireR - 32)
+        this.topHudBottom + 14,
+        Math.min(Math.round(vh * 0.38), this.fireBtnCenter.y - fireR - Math.round(28 * touchScale))
       );
-      this.joyHintLabel.setFontSize(compact ? "11px" : "12px");
-      this.joyHintLabel.setPosition(
-        this.joyRestX,
-        Math.max(this.touchZoneTop + 14, this.joyRestY - this.joyRadius - 14)
-      );
-      this.fireBtnLabel.setFontSize(compact ? "12px" : "14px");
-      this.fireBtnLabel.setPosition(this.fireBtnCenter.x, this.fireBtnCenter.y + 15);
-      this.jumpBtnLabel.setFontSize(compact ? "12px" : "14px");
-      this.jumpBtnLabel.setPosition(this.jumpBtnCenter.x, this.jumpBtnCenter.y + 16);
+      const fireLabelPx = Math.max(16, Math.round(fireR * 0.43));
+      this.fireBtnLabel.setFontSize(`${fireLabelPx}px`);
+      this.fireBtnLabel.setPosition(this.fireBtnCenter.x, this.fireBtnCenter.y);
       this.redrawTouchControls();
     }
     redrawTouchControls() {
@@ -6100,55 +10298,37 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       const jy = moveActive ? this.joyOriginY : this.joyRestY;
       const kx = moveActive ? this.joyKnobX : this.joyRestX;
       const ky = moveActive ? this.joyKnobY : this.joyRestY;
-      const moveDir = touchInputState.moveX;
-      this.joyGfx.clear();
-      this.joyGfx.fillStyle(1583905, moveActive ? 0.62 : 0.4);
-      this.joyGfx.fillCircle(jx, jy, this.joyRadius);
-      this.joyGfx.lineStyle(3, 15912830, moveActive ? 0.92 : 0.55);
-      this.joyGfx.strokeCircle(jx, jy, this.joyRadius);
-      const chevOff = this.joyRadius - 14;
-      const leftCol = moveDir < 0 ? 16771205 : 14019545;
-      const rightCol = moveDir > 0 ? 16771205 : 14019545;
-      this.joyGfx.lineStyle(3, leftCol, moveDir < 0 ? 1 : 0.55);
-      this.joyGfx.beginPath();
-      this.joyGfx.moveTo(jx - chevOff + 6, jy - 8);
-      this.joyGfx.lineTo(jx - chevOff - 4, jy);
-      this.joyGfx.lineTo(jx - chevOff + 6, jy + 8);
-      this.joyGfx.strokePath();
-      this.joyGfx.lineStyle(3, rightCol, moveDir > 0 ? 1 : 0.55);
-      this.joyGfx.beginPath();
-      this.joyGfx.moveTo(jx + chevOff - 6, jy - 8);
-      this.joyGfx.lineTo(jx + chevOff + 4, jy);
-      this.joyGfx.lineTo(jx + chevOff - 6, jy + 8);
-      this.joyGfx.strokePath();
-      this.joyGfx.fillStyle(moveActive ? 16771205 : 15912830, moveActive ? 0.92 : 0.65);
-      this.joyGfx.fillCircle(kx, ky, this.knobRadius);
-      this.joyGfx.lineStyle(2, 2759698, 0.85);
-      this.joyGfx.strokeCircle(kx, ky, this.knobRadius);
+      const dpadSize = this.joyRadius * 2.15;
+      const knobSize = this.knobRadius * 2.15;
+      this.joyBaseImg.setPosition(jx, jy).setDisplaySize(dpadSize, dpadSize).setAlpha(moveActive ? 1 : 0.88);
+      this.joyKnobImg.setPosition(kx, ky).setDisplaySize(knobSize, knobSize).setAlpha(moveActive ? 1 : 0.92);
       const fx = this.fireBtnCenter.x;
       const fy = this.fireBtnCenter.y;
+      const fr = this.fireBtnCenter.r;
       const rem = this.hudState.flameCooldown;
       const max = this.hudState.flameCooldownMax;
-      this.drawFireCircleButton(this.fireBtnGfx, fx, fy, this.fireBtnCenter.r, firePressed, rem, max);
-      if (rem > 1e-3) {
-        this.fireBtnLabel.setText(`${rem.toFixed(1)}s`);
-        this.fireBtnLabel.setColor("#ffd4b8");
+      const onCooldown = rem > 1e-3 && max > 0;
+      if (onCooldown) {
+        this.fireBtnImg.setVisible(false);
+        this.drawFireCooldownRing(this.fireCdGfx, fx, fy, fr, rem, max);
+        const formatted = this.hudState.language === "ru" ? `${rem.toFixed(1).replace(".", ",")} s` : `${rem.toFixed(1)} s`;
+        this.fireBtnLabel.setText(formatted);
+        this.fireBtnLabel.setPosition(fx, fy);
+        this.fireBtnLabel.setVisible(true);
       } else {
-        const t = getTranslations(this.hudState.language);
-        this.fireBtnLabel.setText(t.touchFire);
-        this.fireBtnLabel.setColor("#fff6e0");
+        this.fireCdGfx.clear();
+        this.fireBtnLabel.setVisible(false);
+        const drawSize = fr * 2.08 * (firePressed ? 0.93 : 1);
+        this.fireBtnImg.setVisible(true).setPosition(fx, fy).setDisplaySize(drawSize, drawSize).setAlpha(firePressed ? 1 : 0.95);
+        if (firePressed) this.fireBtnImg.setTint(16773336);
+        else this.fireBtnImg.clearTint();
       }
       const jpx = this.jumpBtnCenter.x;
       const jpy = this.jumpBtnCenter.y;
-      const jpr = this.jumpBtnCenter.r * (jumpPressed ? 0.94 : 1);
-      this.jumpBtnGfx.clear();
-      this.jumpBtnGfx.fillStyle(jumpPressed ? 3903317 : 2513977, jumpPressed ? 0.92 : 0.72);
-      this.jumpBtnGfx.fillCircle(jpx, jpy, jpr);
-      this.jumpBtnGfx.lineStyle(3, jumpPressed ? 16771228 : 10223544, 0.95);
-      this.jumpBtnGfx.strokeCircle(jpx, jpy, jpr);
-      this.jumpBtnGfx.fillStyle(16771205, 0.95);
-      this.jumpBtnGfx.fillTriangle(jpx, jpy - 25, jpx - 14, jpy - 7, jpx + 14, jpy - 7);
-      this.jumpBtnGfx.fillRect(jpx - 6, jpy - 8, 12, 12);
+      const jumpSize = this.jumpBtnCenter.r * 2.08 * (jumpPressed ? 0.93 : 1);
+      this.jumpBtnImg.setPosition(jpx, jpy).setDisplaySize(jumpSize, jumpSize).setAlpha(jumpPressed ? 1 : 0.94);
+      if (jumpPressed) this.jumpBtnImg.setTint(15269872);
+      else this.jumpBtnImg.clearTint();
     }
     makeGlossyMenuButton(textureKey, w, h, labelStr, onClick) {
       const c = this.add.container(0, 0);
@@ -6160,20 +10340,11 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         fontSize = Math.max(15, Math.round(h * 0.31));
       }
       const lbl = this.add.text(0, -1, labelStr, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
         fontSize: `${fontSize}px`,
         color: "#ffffff",
-        stroke: "#1f2924",
-        strokeThickness: 4,
-        padding: { x: 4, y: 4 },
-        shadow: {
-          offsetX: 0,
-          offsetY: 2,
-          color: "rgba(0, 0, 0, 0.5)",
-          blur: 3,
-          stroke: true,
-          fill: false
-        }
+        padding: { x: 4, y: 4 }
       }).setOrigin(0.5).setName("label");
       const maxLblW = w - 28;
       if (lbl.width > maxLblW && lbl.width > 0) {
@@ -6183,22 +10354,43 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       c.add([hitRect, bg, lbl]);
       c.setSize(w, h);
       c.setInteractive({ useHandCursor: true });
+      c.setData("hovered", false);
+      c.setData("pressed", false);
       c.on("pointerover", () => {
+        c.setData("hovered", true);
+        bg.setTint(16056312);
         this.tweens.killTweensOf(c);
-        this.tweens.add({ targets: c, scaleX: 1.04, scaleY: 1.04, duration: 90, ease: "Quad.easeOut" });
+        this.tweens.add({ targets: c, scaleX: 1.055, scaleY: 1.055, duration: 110, ease: "Quad.easeOut" });
       });
       c.on("pointerout", () => {
+        c.setData("hovered", false);
+        c.setData("pressed", false);
+        bg.clearTint();
         this.tweens.killTweensOf(c);
-        this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 90, ease: "Quad.easeOut" });
+        this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 130, ease: "Quad.easeOut" });
       });
       c.on("pointerdown", () => {
+        c.setData("pressed", true);
+        bg.setTint(14413540);
         this.tweens.killTweensOf(c);
         c.setScale(0.94);
         onClick();
       });
       c.on("pointerup", () => {
+        c.setData("pressed", false);
+        if (c.getData("hovered")) {
+          bg.setTint(16056312);
+        } else {
+          bg.clearTint();
+        }
         this.tweens.killTweensOf(c);
-        this.tweens.add({ targets: c, scaleX: 1.04, scaleY: 1.04, duration: 90, ease: "Back.easeOut" });
+        this.tweens.add({
+          targets: c,
+          scaleX: c.getData("hovered") ? 1.055 : 1,
+          scaleY: c.getData("hovered") ? 1.055 : 1,
+          duration: 120,
+          ease: "Back.easeOut"
+        });
       });
       return c;
     }
@@ -6235,33 +10427,163 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       }
     }
     renderOverlay() {
+      this.titleAnimState = null;
+      if (this.hudState.screen !== "stories") {
+        this.storiesController?.destroy();
+      }
       this.overlayContainer.removeAll(true);
       const s = this.hudState;
       if (s.screen === "playing") return;
       const t = getTranslations(s.language);
-      const vw = this.scale.width;
-      const vh = this.scale.height;
+      const { width: vw, height: vh } = syncUiCamera(this);
       const cx = vw * 0.5;
       const cy = vh * 0.5;
       const compact = vw < 640 || vh < 480;
+      if (s.screen === "stories") {
+        this.storiesController?.setLanguage(s.language);
+        this.storiesController?.render(s, vw, vh);
+        return;
+      }
       if (s.screen === "title") {
         const portrait = vw < vh;
         const baseBg = this.add.rectangle(cx, cy, vw, vh, 530462, 1);
         const children = [baseBg];
-        if (this.textures.exists("title_bg")) {
-          const bgImg = this.add.image(cx, cy, "title_bg");
-          const imgW = bgImg.width || 1376;
-          const imgH = bgImg.height || 768;
+        const hasSeparatedLogo = this.textures.exists("title_bg_nologo") && this.textures.exists("title_logo");
+        const bgKey = hasSeparatedLogo ? "title_bg_nologo" : "title_bg";
+        const sceneContainer = this.add.container(cx, cy);
+        let sceneBaseX = cx;
+        let sceneBaseY = cy;
+        let bgScale = 1;
+        let dispW = vw;
+        let dispH = vh;
+        let mistFar;
+        let mistNear;
+        const windowGlows = [];
+        let swordSheenImg;
+        let swordFlashImg;
+        let swordFlashBaseScale = 0.7;
+        if (this.textures.exists(bgKey)) {
+          const bgImg = this.add.image(0, 0, bgKey);
+          const imgW = bgImg.width || 1920;
+          const imgH = bgImg.height || 1080;
           if (portrait) {
-            const scale = Math.max(vw / imgW, vh * 0.55 / imgH);
-            const dispW = imgW * scale;
-            const dispH = imgH * scale;
+            const baseScale = Math.max(vw / imgW, vh * 0.55 / imgH);
+            bgScale = baseScale * 1.028;
+            dispW = imgW * bgScale;
+            dispH = imgH * bgScale;
             const desiredX = cx + (0.5 - 0.36) * dispW;
             const minX = vw - dispW * 0.5;
             const maxX = dispW * 0.5;
-            const clampedX = import_phaser3.default.Math.Clamp(desiredX, minX, maxX);
-            bgImg.setScale(scale).setPosition(clampedX, dispH * 0.5);
-            children.push(bgImg);
+            sceneBaseX = import_phaser4.default.Math.Clamp(desiredX, minX, maxX);
+            sceneBaseY = dispH * 0.5;
+          } else {
+            const baseScale = Math.max(vw / imgW, vh / imgH);
+            bgScale = baseScale * 1.032;
+            dispW = imgW * bgScale;
+            dispH = imgH * bgScale;
+            sceneBaseX = cx;
+            sceneBaseY = cy;
+          }
+          bgImg.setScale(bgScale);
+          sceneContainer.setPosition(sceneBaseX, sceneBaseY);
+          sceneContainer.add(bgImg);
+          if (this.textures.exists("checkpoint_glow")) {
+            const castleLights = [
+              // Main central arched window (brightest warm hearth glow)
+              { nx: 0.6207, ny: 0.4121, radiusPx: 92, alpha: 0.58, tint: 16768893, blinkable: true, winW: 30, winH: 44 },
+              // Lower castle gate archway (soft inviting warm pulse - not a window)
+              { nx: 0.6202, ny: 0.491, radiusPx: 74, alpha: 0.24, tint: 16758876, blinkable: false },
+              // Top spire window
+              { nx: 0.6204, ny: 0.2165, radiusPx: 44, alpha: 0.48, tint: 16770186, blinkable: true, winW: 14, winH: 18 },
+              // Upper center tower window
+              { nx: 0.6237, ny: 0.319, radiusPx: 42, alpha: 0.46, tint: 16768893, blinkable: true, winW: 12, winH: 17 },
+              // Mid-left tower window
+              { nx: 0.5899, ny: 0.3499, radiusPx: 36, alpha: 0.42, tint: 16767861, blinkable: true, winW: 10, winH: 14 },
+              // Mid-right tower window
+              { nx: 0.6511, ny: 0.3542, radiusPx: 36, alpha: 0.42, tint: 16767861, blinkable: true, winW: 9, winH: 13 },
+              // Far-left turret window
+              { nx: 0.5451, ny: 0.3595, radiusPx: 34, alpha: 0.4, tint: 16766315, blinkable: true, winW: 10, winH: 13 },
+              // Upper-right tower window
+              { nx: 0.6598, ny: 0.262, radiusPx: 30, alpha: 0.36, tint: 16770186, blinkable: true, winW: 6, winH: 9 },
+              // Inner-left & inner-right flanking windows
+              { nx: 0.6099, ny: 0.3662, radiusPx: 28, alpha: 0.34, tint: 16768893, blinkable: true, winW: 7, winH: 10 },
+              { nx: 0.6322, ny: 0.3663, radiusPx: 28, alpha: 0.34, tint: 16768893, blinkable: true, winW: 7, winH: 10 }
+            ];
+            castleLights.forEach((light, idx) => {
+              const lx = (light.nx - 0.5) * dispW;
+              const ly = (light.ny - 0.5) * dispH;
+              let dimOverlay;
+              if (light.blinkable && light.winW && light.winH) {
+                const ow = light.winW * bgScale;
+                const oh = light.winH * bgScale;
+                dimOverlay = this.add.graphics();
+                dimOverlay.fillStyle(1462108, 1);
+                dimOverlay.fillRoundedRect(
+                  lx - ow * 0.5,
+                  ly - oh * 0.5,
+                  ow,
+                  oh,
+                  { tl: ow * 0.5, tr: ow * 0.5, bl: ow * 0.12, br: ow * 0.12 }
+                );
+                dimOverlay.setAlpha(0);
+                sceneContainer.add(dimOverlay);
+              }
+              const baseGlowScale = light.radiusPx * bgScale / 128;
+              const glowImg = this.add.image(lx, ly, "checkpoint_glow").setScale(baseGlowScale).setTint(light.tint).setAlpha(light.alpha).setBlendMode(import_phaser4.default.BlendModes.ADD);
+              sceneContainer.add(glowImg);
+              windowGlows.push({
+                img: glowImg,
+                dimOverlay,
+                blinkable: light.blinkable,
+                baseAlpha: light.alpha,
+                baseScale: baseGlowScale,
+                phase: idx * 1.37,
+                speed1: 2.1 + idx % 4 * 0.45,
+                speed2: 4.3 + idx % 3 * 0.65
+              });
+            });
+          }
+          if (this.textures.exists("title_mist_tex")) {
+            const mistW = dispW * 1.15;
+            const farMistH = Math.max(110, Math.round(dispH * 0.34));
+            mistFar = this.add.tileSprite(0, dispH * 0.13, mistW, farMistH, "title_mist_tex").setTint(10287083).setAlpha(0.25).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
+            mistFar.tileScaleX = Math.max(0.75, dispW / 1280);
+            mistFar.tileScaleY = farMistH / 256;
+            sceneContainer.add(mistFar);
+            const nearMistH = Math.max(100, Math.round(dispH * 0.28));
+            mistNear = this.add.tileSprite(0, dispH * 0.26, mistW, nearMistH, "title_mist_tex").setTint(13172725).setAlpha(0.17).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
+            mistNear.tileScaleX = Math.max(0.95, dispW / 1024);
+            mistNear.tileScaleY = nearMistH / 256;
+            mistNear.tilePositionX = 180;
+            sceneContainer.add(mistNear);
+          }
+          if (!this.textures.exists("title_sword_sheen")) {
+            const swordTex = this.textures.createCanvas("title_sword_sheen", 256, 128);
+            if (swordTex) {
+              swordTex.setFilter(import_phaser4.default.Textures.FilterMode.LINEAR);
+            }
+          }
+          if (this.textures.exists("title_sword_sheen")) {
+            const swCenterNx = (800 + 132) / 1920;
+            const swCenterNy = (594 + 69) / 1080;
+            swordSheenImg = this.add.image(
+              (swCenterNx - 0.5) * dispW,
+              (swCenterNy - 0.5) * dispH,
+              "title_sword_sheen"
+            ).setOrigin(0.5).setDisplaySize(264 / 1920 * dispW, 138 / 1080 * dispH).setBlendMode(import_phaser4.default.BlendModes.ADD).setAlpha(0).setVisible(false);
+            sceneContainer.add(swordSheenImg);
+          }
+          const swordFlashKey = this.textures.exists("title_star_flash") ? "title_star_flash" : this.textures.exists("sparkle_px") ? "sparkle_px" : "";
+          if (swordFlashKey) {
+            const isStarTex = swordFlashKey === "title_star_flash";
+            swordFlashBaseScale = (isStarTex ? 0.88 : 1.35) * bgScale;
+            const tipNx = 1052 / 1920;
+            const tipNy = 604 / 1080;
+            swordFlashImg = this.add.image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey).setTint(15925247).setAlpha(0).setScale(swordFlashBaseScale).setBlendMode(import_phaser4.default.BlendModes.ADD).setVisible(false);
+            sceneContainer.add(swordFlashImg);
+          }
+          children.push(sceneContainer);
+          if (portrait) {
             const fadeH = Math.round(vh * 0.14);
             const fadeTop = dispH - fadeH;
             const fadeGfx = this.add.graphics();
@@ -6273,14 +10595,107 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
               fadeGfx.fillRect(0, y0, vw, Math.ceil(fadeH / steps) + 1);
             }
             children.push(fadeGfx);
-          } else {
-            const scale = Math.max(vw / imgW, vh / imgH);
-            bgImg.setScale(scale).setPosition(cx, cy);
-            children.push(bgImg);
           }
         }
+        let logoContainer;
+        const logoBaseX = sceneBaseX + (0.320312 - 0.5) * dispW;
+        const logoBaseY = sceneBaseY + (0.218981 - 0.5) * dispH;
+        let logoGlow;
+        let logoSheenImg;
+        const logoSparkles = [];
+        if (hasSeparatedLogo) {
+          logoContainer = this.add.container(logoBaseX, logoBaseY).setScale(bgScale);
+          if (this.textures.exists("checkpoint_glow")) {
+            logoGlow = this.add.image(0, 12, "checkpoint_glow").setDisplaySize(760, 420).setTint(16769405).setAlpha(0.11).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            logoContainer.add(logoGlow);
+          }
+          const logoImg = this.add.image(0, 0, "title_logo").setOrigin(0.5);
+          logoContainer.add(logoImg);
+          if (!this.textures.exists("title_logo_sheen")) {
+            const sheenTex = this.textures.createCanvas("title_logo_sheen", 256, 256);
+            if (sheenTex) {
+              sheenTex.setFilter(import_phaser4.default.Textures.FilterMode.LINEAR);
+            }
+          }
+          if (this.textures.exists("title_logo_sheen")) {
+            const logoW = logoImg.width || 638;
+            const logoH = logoImg.height || 361;
+            logoSheenImg = this.add.image(0, 0, "title_logo_sheen").setOrigin(0.5).setDisplaySize(logoW, logoH).setBlendMode(import_phaser4.default.BlendModes.ADD).setAlpha(0).setVisible(false);
+            logoContainer.add(logoSheenImg);
+          }
+          const flashKey = this.textures.exists("title_star_flash") ? "title_star_flash" : this.textures.exists("sparkle_px") ? "sparkle_px" : "";
+          if (flashKey) {
+            const isStarTex = flashKey === "title_star_flash";
+            const scaleUnit = isStarTex ? 0.72 : 1.15;
+            const flashSpots = [
+              // Top-left edge of "B"
+              { x: -206, y: -74, scale: 1.05 * scaleUnit, duration: 0.72, tint: 16776688, rotDir: 1 },
+              // Upper crown of "A" / "Z" in "BLAZZY"
+              { x: -28, y: -82, scale: 0.92 * scaleUnit, duration: 0.78, tint: 16774328, rotDir: -1 },
+              // Upper-right edge of "Y"
+              { x: 214, y: -64, scale: 1.12 * scaleUnit, duration: 0.75, tint: 16777215, rotDir: 1 },
+              // Golden "T" corner in "TALES"
+              { x: -124, y: 34, scale: 0.88 * scaleUnit, duration: 0.74, tint: 16771476, rotDir: -1 },
+              // Center-right of "E" / "S" in "TALES"
+              { x: 112, y: 66, scale: 0.96 * scaleUnit, duration: 0.8, tint: 16775116, rotDir: 1 },
+              // Top-right corner rivet gleam
+              { x: 268, y: -88, scale: 0.78 * scaleUnit, duration: 0.68, tint: 16777215, rotDir: -1 }
+            ];
+            for (const spot of flashSpots) {
+              const sp = this.add.image(spot.x, spot.y, flashKey).setTint(spot.tint).setAlpha(0).setScale(spot.scale).setBlendMode(import_phaser4.default.BlendModes.ADD).setVisible(false);
+              logoContainer.add(sp);
+              logoSparkles.push({
+                img: sp,
+                active: false,
+                elapsed: 0,
+                duration: spot.duration,
+                baseScale: spot.scale,
+                rotDir: spot.rotDir
+              });
+            }
+          }
+          children.push(logoContainer);
+        }
+        const fireflies = [];
+        if (this.textures.exists("title_firefly_tex")) {
+          const fireflyCount = portrait ? 20 : 28;
+          const maxY = portrait ? Math.min(vh * 0.62, dispH) : vh + 18;
+          const minY = -18;
+          const palette = [16771453, 8388584, 16765530, 11075574, 16774061];
+          for (let i = 0; i < fireflyCount; i++) {
+            const fracX = (i * 0.6180339887 + 0.07) % 1;
+            const fracY = (i * 0.3819660113 + 0.13) % 1;
+            const baseX = vw * (0.04 + fracX * 0.92);
+            const y = minY + fracY * (maxY - minY);
+            const baseScale = (compact ? 0.24 : 0.3) + i % 5 * 0.095;
+            const tint = palette[i % palette.length];
+            const maxAlpha = 0.52 + i % 4 * 0.11;
+            const img = this.add.image(baseX, y, "title_firefly_tex").setTint(tint).setScale(baseScale).setAlpha(maxAlpha * 0.7).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            children.push(img);
+            fireflies.push({
+              img,
+              x: baseX,
+              y,
+              baseX,
+              vy: 14 + i % 6 * 4.5,
+              swayAmp: 10 + i % 5 * 5.5,
+              swaySpeed: 0.75 + i % 4 * 0.28,
+              phase: i * 1.7,
+              pulseSpeed: 1.5 + i % 5 * 0.42,
+              pulsePhase: i * 2.1,
+              baseScale,
+              maxAlpha,
+              minY,
+              maxY
+            });
+          }
+        }
+        let playBtn;
+        let playGlow;
+        let playGlowBaseW = 0;
+        let playGlowBaseH = 0;
         if (portrait) {
-          const panelW = Math.min(vw - 36, 360);
+          const panelW = Math.min(vw - 24, 384);
           const panelH = Math.min(vh * 0.45, 340);
           const panelLeft = (vw - panelW) * 0.5;
           const panelTop = vh - panelH - 30;
@@ -6291,7 +10706,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           panel.lineStyle(1.5, 16777215, 0.45);
           panel.strokeRoundedRect(panelLeft, panelTop, panelW, panelH, 20);
           children.push(panel);
-          const btnW = Math.min(panelW - 44, 240);
+          const btnW = Math.min(panelW - 56, 240);
           const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor((panelH - 54) / 4));
           const adjW = Math.round(btnH * (431 / 160));
           const gap = Math.max(8, Math.floor((panelH - 24 - btnH * 4) / 3.4));
@@ -6301,21 +10716,28 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           });
           settingsBtn.setPosition(panelCx, startY);
           const storiesBtn = this.makeGlossyMenuButton("btn_menu_shop", adjW, btnH, t.menuStories, () => {
-            this.playUiClickOnly();
+            gameBus.emit("ui:open-stories");
           });
           storiesBtn.setPosition(panelCx, startY + (btnH + gap));
           const charBtn = this.makeGlossyMenuButton("btn_menu_map", adjW, btnH, t.menuCharacter, () => {
             this.playUiClickOnly();
           });
           charBtn.setPosition(panelCx, startY + 2 * (btnH + gap));
-          const playBtn = this.makeGlossyMenuButton("btn_menu_play", adjW, btnH, t.menuPlay, () => {
+          const playY = panelTop + panelH - 16 - btnH * 0.5;
+          if (this.textures.exists("title_play_glow")) {
+            playGlowBaseW = adjW * 1.24;
+            playGlowBaseH = btnH * 1.68;
+            playGlow = this.add.image(panelCx, playY, "title_play_glow").setDisplaySize(playGlowBaseW, playGlowBaseH).setAlpha(0.36).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            children.push(playGlow);
+          }
+          playBtn = this.makeGlossyMenuButton("btn_menu_play", adjW, btnH, t.menuPlay, () => {
             gameBus.emit("ui:open-selector");
           });
-          playBtn.setPosition(panelCx, panelTop + panelH - 16 - btnH * 0.5);
+          playBtn.setPosition(panelCx, playY);
           children.push(settingsBtn, storiesBtn, charBtn, playBtn);
         } else {
-          const panelW = import_phaser3.default.Math.Clamp(Math.round(vw * 0.285), 210, 350);
-          const rightMargin = Math.max(16, Math.round(vw * 0.058));
+          const panelW = import_phaser4.default.Math.Clamp(Math.round(vw * 0.325), 236, 406);
+          const rightMargin = Math.max(14, Math.round(vw * 0.044));
           const panelLeft = vw - rightMargin - panelW;
           const panelCx = panelLeft + panelW * 0.5;
           const panel = this.add.graphics();
@@ -6325,7 +10747,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           panel.lineBetween(panelLeft, 0, panelLeft, vh);
           panel.lineBetween(panelLeft + panelW, 0, panelLeft + panelW, vh);
           children.push(panel);
-          const btnW = Math.min(panelW - 36, 286);
+          const btnW = Math.min(panelW - 56, 286);
           const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor(vh * 0.145));
           const adjW = Math.round(btnH * (431 / 160));
           const topPad = Math.max(24, Math.round(vh * 0.075));
@@ -6335,7 +10757,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           });
           settingsBtn.setPosition(panelCx, topPad + btnH * 0.5);
           const storiesBtn = this.makeGlossyMenuButton("btn_menu_shop", adjW, btnH, t.menuStories, () => {
-            this.playUiClickOnly();
+            gameBus.emit("ui:open-stories");
           });
           storiesBtn.setPosition(panelCx, topPad + btnH * 0.5 + (btnH + gap));
           const charBtn = this.makeGlossyMenuButton("btn_menu_map", adjW, btnH, t.menuCharacter, () => {
@@ -6346,30 +10768,77 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
             topPad + btnH * 0.5 + 2 * (btnH + gap) + btnH + 22,
             vh - Math.max(26, Math.round(vh * 0.075)) - btnH * 0.5
           );
-          const playBtn = this.makeGlossyMenuButton("btn_menu_play", adjW, btnH, t.menuPlay, () => {
+          if (this.textures.exists("title_play_glow")) {
+            playGlowBaseW = adjW * 1.24;
+            playGlowBaseH = btnH * 1.68;
+            playGlow = this.add.image(panelCx, playY, "title_play_glow").setDisplaySize(playGlowBaseW, playGlowBaseH).setAlpha(0.36).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            children.push(playGlow);
+          }
+          playBtn = this.makeGlossyMenuButton("btn_menu_play", adjW, btnH, t.menuPlay, () => {
             gameBus.emit("ui:open-selector");
           });
           playBtn.setPosition(panelCx, playY);
           children.push(settingsBtn, storiesBtn, charBtn, playBtn);
         }
         const verFontSize = compact ? 13 : 15;
-        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.25", {
-          fontFamily: "'Tovari Sans', sans-serif",
+        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.59", {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
           fontSize: `${verFontSize}px`,
           color: "#eef9f4",
-          stroke: "#0b1e24",
-          strokeThickness: 4,
-          padding: { x: 4, y: 2 },
-          shadow: {
-            offsetX: 0,
-            offsetY: 2,
-            color: "rgba(0, 0, 0, 0.55)",
-            blur: 3,
-            stroke: true,
-            fill: false
-          }
+          padding: { x: 4, y: 2 }
         }).setOrigin(0, 1).setAlpha(0.92);
         children.push(versionLabel);
+        this.titleAnimState = {
+          elapsed: 0,
+          vw,
+          vh,
+          portrait,
+          mistFar,
+          mistNear,
+          windowGlows,
+          windowBlink: {
+            active: false,
+            windowIdx: -1,
+            lastWindowIdx: -1,
+            blinksRemaining: 0,
+            cycleElapsed: 0,
+            cycleDuration: 0.36,
+            cooldown: import_phaser4.default.Math.FloatBetween(7, 20)
+          },
+          swordSheenImg,
+          swordFlashImg,
+          swordFlashBaseScale,
+          swordSheen: {
+            active: false,
+            elapsed: 0,
+            duration: 0.78,
+            cooldown: import_phaser4.default.Math.FloatBetween(4, 10),
+            flashTriggered: false
+          },
+          swordFlash: {
+            active: false,
+            elapsed: 0,
+            duration: 0.66
+          },
+          logoContainer,
+          logoGlow,
+          logoSheenImg,
+          logoSheen: {
+            active: false,
+            elapsed: 0,
+            duration: 1.15,
+            cooldown: import_phaser4.default.Math.FloatBetween(4, 10)
+          },
+          logoSparkles,
+          logoSparkleCooldown: import_phaser4.default.Math.FloatBetween(3, 7),
+          lastLogoSparkleIdx: -1,
+          fireflies,
+          playBtn,
+          playGlow,
+          playGlowBaseW,
+          playGlowBaseH
+        };
         this.overlayContainer.add(children);
         return;
       }
@@ -6389,7 +10858,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         });
         children.push(backContainer);
         const cardW2 = Math.min(vw - 32, compact ? 380 : 480);
-        const cardH2 = Math.min(vh - 96, compact ? 350 : 410);
+        const cardH2 = Math.min(vh - 56, compact ? 420 : 520);
         const cardLeft = cx - cardW2 * 0.5;
         const cardTop2 = cy - cardH2 * 0.5;
         const cardGfx = this.add.graphics();
@@ -6397,7 +10866,7 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         cardGfx.fillRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
         cardGfx.lineStyle(2, 16777215, 0.72);
         cardGfx.strokeRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
-        const headerH = compact ? 46 : 56;
+        const headerH = compact ? 44 : 52;
         const headerW = Math.min(cardW2 - 44, Math.round(cardW2 * 0.78));
         cardGfx.fillStyle(16120826, 0.94);
         cardGfx.fillRoundedRect(cx - headerW * 0.5, cardTop2 + 2, headerW, headerH, {
@@ -6409,37 +10878,58 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         children.push(cardGfx);
         const headerFontPx = compact ? 20 : 26;
         const headerTitle = this.add.text(cx, cardTop2 + 2 + headerH * 0.5, t.settingsTitle, {
-          fontFamily: "'Tovari Sans', sans-serif",
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
           fontSize: `${headerFontPx}px`,
           color: "#6b502a"
         }).setOrigin(0.5);
         children.push(headerTitle);
-        const bodyTop = cardTop2 + headerH + 22;
-        const bodyH = cardTop2 + cardH2 - 22 - bodyTop;
+        const btnCount = 5;
+        const bodyTop = cardTop2 + headerH + 14;
+        const bodyH = cardTop2 + cardH2 - 16 - bodyTop;
         const btnMaxW = Math.min(cardW2 - 56, 320);
-        const btnH = Math.min(Math.round(btnMaxW * (160 / 431)), Math.floor((bodyH - 28) / 3));
-        const adjW = Math.min(btnMaxW, Math.round(btnH * (431 / 160)) + 36);
-        const gap = Math.max(12, Math.floor((bodyH - btnH * 3) / 2.6));
-        const totalStackH = btnH * 3 + gap * 2;
+        const gap = compact ? 8 : 10;
+        const btnH = Math.min(
+          Math.round(btnMaxW * (160 / 431)),
+          Math.floor((bodyH - gap * (btnCount - 1)) / btnCount)
+        );
+        const adjW = Math.min(btnMaxW, Math.round(btnH * (431 / 160)) + 48);
+        const totalStackH = btnH * btnCount + gap * (btnCount - 1);
         const firstY = bodyTop + (bodyH - totalStackH) * 0.5 + btnH * 0.5;
-        const resetBtn = this.makeGlossyMenuButton("btn_menu_settings", adjW, btnH, t.settingsReset, () => {
+        const resetBtn = this.makeGlossyMenuButton("btn_menu_shop", adjW, btnH, t.settingsReset, () => {
           gameBus.emit("ui:reset-progress");
         });
         resetBtn.setPosition(cx, firstY);
-        const unlockBtn = this.makeGlossyMenuButton("btn_menu_play", adjW, btnH, t.settingsUnlockAll, () => {
+        const unlockBtn = this.makeGlossyMenuButton("btn_menu_settings", adjW, btnH, t.settingsUnlockAll, () => {
           gameBus.emit("ui:unlock-all-levels");
         });
-        unlockBtn.setPosition(cx, firstY + btnH + gap);
-        const langBtn = this.makeGlossyMenuButton("btn_menu_map", adjW, btnH, t.settingsLanguageBtn, () => {
+        unlockBtn.setPosition(cx, firstY + (btnH + gap));
+        const completeAllBtn = this.makeGlossyMenuButton("btn_menu_settings", adjW, btnH, t.settingsCompleteAll, () => {
+          gameBus.emit("ui:complete-all-levels");
+        });
+        completeAllBtn.setPosition(cx, firstY + 2 * (btnH + gap));
+        const unlockOrbsBtn = this.makeGlossyMenuButton(
+          "btn_menu_settings",
+          adjW,
+          btnH,
+          t.settingsUnlockAllOrbs,
+          () => {
+            gameBus.emit("ui:unlock-all-orbs");
+          }
+        );
+        unlockOrbsBtn.setPosition(cx, firstY + 3 * (btnH + gap));
+        const langBtn = this.makeGlossyMenuButton("btn_menu_settings", adjW, btnH, t.settingsLanguageBtn, () => {
           gameBus.emit("ui:toggle-language");
         });
-        langBtn.setPosition(cx, firstY + 2 * (btnH + gap));
-        children.push(resetBtn, unlockBtn, langBtn);
+        langBtn.setPosition(cx, firstY + 4 * (btnH + gap));
+        children.push(resetBtn, unlockBtn, completeAllBtn, unlockOrbsBtn, langBtn);
         this.overlayContainer.add(children);
         return;
       }
       if (s.screen === "selector") {
         const portrait = vw < vh * 0.92;
+        const epDef = getEpisodeDef(s.episodeIndex);
+        const epCount = Math.max(1, s.episodeCount || EPISODE_COUNT);
         const baseBg = this.add.rectangle(cx, cy, vw, vh, 532518, 1);
         const children = [baseBg];
         if (this.textures.exists("selector_bg")) {
@@ -6450,37 +10940,92 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
           bgImg.setScale(scale).setPosition(cx, cy);
           children.push(bgImg);
         }
-        if (this.textures.exists("selector_guardian")) {
-          const guardImg = this.add.image(0, 0, "selector_guardian").setOrigin(0.5, 1);
-          const gH = guardImg.height || 649;
-          const targetH = portrait ? Math.min(vh * 0.22, vw * 0.34) : Math.min(vh * 0.48, vw * 0.29);
-          const gScale = targetH / gH;
-          const guardX = portrait ? vw * 0.8 : vw * 0.77;
-          const guardY = portrait ? vh - 12 : vh * 0.895;
-          guardImg.setScale(gScale).setPosition(guardX, guardY);
-          this.tweens.add({
-            targets: guardImg,
-            scaleY: gScale * 1.022,
-            scaleX: gScale * 0.988,
-            duration: 1400,
-            yoyo: true,
-            repeat: -1,
-            ease: "Sine.easeInOut"
-          });
-          children.push(guardImg);
-        }
         const backMargin = compact ? 12 : 20;
         const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
         const backContainer = this.makeRoundBlueBackButton(vw, vh, compact, () => {
           gameBus.emit("ui:back-to-title");
         });
         children.push(backContainer);
-        const cardW2 = portrait ? Math.min(vw - 28, 430) : Math.min(Math.round(vw * 0.45), Math.round(vh * 0.78), 520);
-        const cardH2 = portrait ? Math.min(Math.round(vh * 0.61), 460) : Math.min(Math.round(vh * 0.8), 535);
-        const cardCx = portrait ? vw * 0.5 : Math.max(cardW2 * 0.5 + 22, Math.round(vw * 0.355));
-        const cardCy = portrait ? Math.max(cardH2 * 0.5 + backMargin + backSize + 8, vh * 0.43) : vh * 0.5;
+        const arrowGutter = portrait ? Math.max(38, Math.round(vw * 0.11)) : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
+        const dotsBandH = compact ? 30 : 40;
+        const cardW2 = portrait ? Math.min(vw - arrowGutter * 2 - 12, 410) : Math.min(Math.round(vw * 0.43), Math.round(vh * 0.74), 500);
+        const cardH2 = portrait ? Math.min(Math.round(vh * 0.47), 390) : Math.min(Math.round(vh * 0.75), 500);
+        const cardCx = portrait ? vw * 0.5 : Math.max(arrowGutter + cardW2 * 0.5 + 10, Math.round(vw * 0.34));
+        const cardCy = portrait ? Math.max(cardH2 * 0.5 + backMargin + backSize + 4, vh * 0.34) : Math.round((vh - dotsBandH) * 0.5);
         const cardLeft = cardCx - cardW2 * 0.5;
         const cardTop2 = cardCy - cardH2 * 0.5;
+        const cardRight = cardLeft + cardW2;
+        const cardBottom = cardTop2 + cardH2;
+        const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 9;
+        const isBossDefeated = s.completedLevels.includes(bossLevelNum);
+        const bossTexKey = isBossDefeated && this.textures.exists(epDef.bossDefeatedKey) ? epDef.bossDefeatedKey : epDef.bossNormalKey;
+        const availRightW = Math.max(160, vw - arrowGutter - cardRight - 16);
+        const availBottomH = Math.max(110, vh - (cardBottom + dotsBandH) - 10);
+        const pedestalW = portrait ? Math.min(vw * 0.58, availBottomH * 1.15, 265) : Math.min(availRightW * 0.88, vh * 0.52, 400);
+        const pedestalH = pedestalW * (433 / 1122);
+        const pedestalCx = portrait ? vw * 0.5 : cardRight + (vw - arrowGutter - cardRight) * 0.5;
+        const pedestalBottomY = portrait ? vh - 10 : Math.min(vh - 18, vh * 0.91);
+        if (this.textures.exists("selector_pedestal")) {
+          const pedImg = this.add.image(pedestalCx, pedestalBottomY, "selector_pedestal").setOrigin(0.5, 1).setDisplaySize(pedestalW, pedestalH);
+          children.push(pedImg);
+        }
+        if (this.textures.exists(bossTexKey)) {
+          const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
+          const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+          const bW = bossImg.width || 584;
+          const bH = bossImg.height || 649;
+          const contentW = Math.max(1, bW * metrics.contentWidthRatio);
+          const contentH = Math.max(1, bH * metrics.contentHeightRatio);
+          const baseTargetVisibleH = portrait ? Math.max(76, (availBottomH - pedestalH * 0.42) * 0.94) : Math.min(vh * 0.46, pedestalW * 0.88);
+          const targetVisibleH = baseTargetVisibleH * metrics.visualHeightMult;
+          const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.76;
+          const clampedTargetH = Math.min(targetVisibleH, maxPortraitH);
+          const baseMaxVisibleW = portrait ? Math.max(92, vw * 0.5) : Math.max(130, Math.min(availRightW * 0.84, pedestalW * 0.94));
+          const maxVisibleW = baseMaxVisibleW * (metrics.maxWidthMult ?? 1);
+          const bScale = Math.min(clampedTargetH / contentH, maxVisibleW / contentW);
+          const renderedVisibleW = contentW * bScale;
+          const feetY = pedestalBottomY - pedestalH * 0.68;
+          const bossY = feetY + bH * bScale * metrics.feetBottomPadRatio;
+          const bossX = pedestalCx + bW * bScale * (metrics.offsetXRatio ?? 0);
+          const shadowW = Math.min(
+            pedestalW * 0.68,
+            Math.max(pedestalW * 0.3, renderedVisibleW * metrics.shadowWidthRatio)
+          );
+          const shadowH = Math.max(10, Math.round(pedestalH * 0.145));
+          const shadowGfx = this.add.graphics();
+          const outerAlpha = metrics.hasBakedShadow ? 0.15 : 0.24;
+          const innerAlpha = metrics.hasBakedShadow ? 0.26 : 0.4;
+          shadowGfx.fillStyle(467224, outerAlpha);
+          shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW, shadowH);
+          shadowGfx.fillStyle(333842, innerAlpha);
+          shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW * 0.72, shadowH * 0.66);
+          children.push(shadowGfx);
+          bossImg.setScale(bScale).setPosition(bossX, bossY);
+          this.tweens.add({
+            targets: bossImg,
+            scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
+            scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
+            duration: isBossDefeated ? 1900 : 1400,
+            yoyo: true,
+            repeat: -1,
+            ease: "Sine.easeInOut"
+          });
+          children.push(bossImg);
+        }
+        const plaqueY = pedestalBottomY - pedestalH * 0.285;
+        const plaqueFontPx = Math.max(13, Math.round(pedestalH * 0.2));
+        const bossPlaqueLabel = this.add.text(pedestalCx, plaqueY, epDef.bossName[s.language], {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
+          fontSize: `${plaqueFontPx}px`,
+          color: "#5b3e1e",
+          padding: { x: 4, y: 2 }
+        }).setOrigin(0.5);
+        const maxPlaqueW = pedestalW * 0.36;
+        if (bossPlaqueLabel.width > maxPlaqueW && bossPlaqueLabel.width > 0) {
+          bossPlaqueLabel.setScale(maxPlaqueW / bossPlaqueLabel.width);
+        }
+        children.push(bossPlaqueLabel);
         const cardGfx = this.add.graphics();
         cardGfx.fillStyle(15267571, 0.78);
         cardGfx.fillRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
@@ -6497,11 +11042,16 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
         });
         children.push(cardGfx);
         const headerFontPx = compact ? 17 : Math.min(25, Math.max(17, Math.round(cardW2 * 0.048)));
-        const headerTitle = this.add.text(cardCx, cardTop2 + 2 + headerH * 0.5, t.episodeHeader, {
-          fontFamily: "'Tovari Sans', sans-serif",
+        const headerTitle = this.add.text(cardCx, cardTop2 + 2 + headerH * 0.5, epDef.title[s.language], {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
           fontSize: `${headerFontPx}px`,
           color: "#6b502a"
         }).setOrigin(0.5);
+        const maxHeaderW = headerW - 24;
+        if (headerTitle.width > maxHeaderW && headerTitle.width > 0) {
+          headerTitle.setScale(maxHeaderW / headerTitle.width);
+        }
         children.push(headerTitle);
         const gridTop = cardTop2 + headerH + 14;
         const gridBottom = cardTop2 + cardH2 - 16;
@@ -6533,12 +11083,41 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
             const lockW = Math.round(lockH * (84 / 110));
             const lockIcon = this.add.image(0, 0, "lvl_button_lock").setDisplaySize(lockW, lockH);
             tile.add([bg, lockIcon]);
+            tile.setSize(tileW, tileH);
+            tile.setInteractive({ useHandCursor: true });
+            tile.on("pointerdown", () => {
+              this.playUiClickOnly();
+              this.tweens.killTweensOf(lockIcon);
+              this.tweens.killTweensOf(tile);
+              lockIcon.setPosition(0, 0).setAngle(0);
+              tile.setPosition(tx, ty);
+              const shakeAmpX = Math.max(5, Math.round(tileW * 0.065));
+              const tileAmpX = Math.max(2, Math.round(tileW * 0.022));
+              this.tweens.addCounter({
+                from: 0,
+                to: 1,
+                duration: 340,
+                ease: "Linear",
+                onUpdate: (tw) => {
+                  if (!lockIcon.active || !tile.active) return;
+                  const p = tw.getValue() ?? 0;
+                  const osc = Math.sin(p * Math.PI * 6) * (1 - p);
+                  lockIcon.setPosition(osc * shakeAmpX, 0).setAngle(osc * 12);
+                  tile.setPosition(tx + osc * tileAmpX, ty);
+                },
+                onComplete: () => {
+                  if (lockIcon.active) lockIcon.setPosition(0, 0).setAngle(0);
+                  if (tile.active) tile.setPosition(tx, ty);
+                }
+              });
+            });
           } else {
             const texKey = isCompleted && starsEarned >= 3 ? "lvl_button_01" : "lvl_button_02";
             const bg = this.add.image(0, 0, texKey).setDisplaySize(tileW, tileH);
             const numFontPx = Math.max(20, Math.round(tileH * 0.38));
             const numText = this.add.text(0, -tileH * 0.14, `${levelNum}`, {
-              fontFamily: "'Tovari Sans', sans-serif",
+              fontFamily: "'Balsamiq Sans', sans-serif",
+              fontStyle: "700",
               fontSize: `${numFontPx}px`,
               color: "#5c4119"
             }).setOrigin(0.5);
@@ -6563,11 +11142,108 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
             });
             tile.on("pointerdown", () => {
               tile.setScale(0.94);
+              this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
               gameBus.emit("ui:select-level", idx);
             });
           }
           children.push(tile);
         }
+        const dotsY = Math.min(vh - (compact ? 16 : 24), cardBottom + (compact ? 20 : 28));
+        const activeDotSize = compact ? 24 : Math.min(34, Math.max(24, Math.round(vh * 0.044)));
+        const inactiveDotSize = compact ? 19 : Math.min(27, Math.max(19, Math.round(vh * 0.035)));
+        const dotSpacing = Math.min(
+          compact ? 32 : 48,
+          Math.max(activeDotSize + 8, (cardW2 - 28) / Math.max(1, epCount - 1))
+        );
+        const dotsStartX = cardCx - (epCount - 1) * dotSpacing * 0.5;
+        for (let epIdx = 0; epIdx < epCount; epIdx++) {
+          const isCurrent = epIdx === s.episodeIndex;
+          const dx = dotsStartX + epIdx * dotSpacing;
+          const dotSize = isCurrent ? activeDotSize : inactiveDotSize;
+          const dotContainer = this.add.container(dx, dotsY);
+          const dotKey = isCurrent ? "selector_dot_active" : "selector_dot_inactive";
+          if (this.textures.exists(dotKey)) {
+            const dotImg = this.add.image(0, 0, dotKey).setDisplaySize(dotSize, dotSize);
+            dotContainer.add(dotImg);
+          } else {
+            const r = dotSize * 0.5;
+            const dotGfx = this.add.graphics();
+            dotGfx.fillStyle(isCurrent ? 5036388 : 16775388, 1);
+            dotGfx.fillCircle(0, 0, r);
+            dotGfx.lineStyle(isCurrent ? 3 : 2.5, 1452828, 0.95);
+            dotGfx.strokeCircle(0, 0, r);
+            dotContainer.add(dotGfx);
+          }
+          const hitSize = Math.max(30, activeDotSize + 10);
+          const dotHit = this.add.circle(0, 0, hitSize * 0.5, 0, 0);
+          dotContainer.addAt(dotHit, 0);
+          dotContainer.setSize(hitSize, hitSize);
+          dotContainer.setInteractive({ useHandCursor: true });
+          dotContainer.on("pointerover", () => {
+            if (!isCurrent) {
+              this.tweens.killTweensOf(dotContainer);
+              this.tweens.add({ targets: dotContainer, scaleX: 1.2, scaleY: 1.2, duration: 85 });
+            }
+          });
+          dotContainer.on("pointerout", () => {
+            this.tweens.killTweensOf(dotContainer);
+            this.tweens.add({ targets: dotContainer, scaleX: 1, scaleY: 1, duration: 85 });
+          });
+          dotContainer.on("pointerdown", () => {
+            gameBus.emit("ui:select-episode", epIdx);
+          });
+          children.push(dotContainer);
+        }
+        const makeEpisodeArrow = (dir, ax, ay) => {
+          const arrowTexKey = dir < 0 ? "selector_arrow_left" : "selector_arrow_right";
+          const arrowH = portrait ? 62 : compact ? 74 : Math.min(126, Math.round(vh * 0.19));
+          const arrowW = Math.round(arrowH * (99 / 186));
+          const hitW = Math.max(50, arrowW + 22);
+          const hitH = Math.max(72, arrowH + 24);
+          const arrowContainer = this.add.container(ax, ay);
+          const hitRect = this.add.rectangle(0, 0, hitW, hitH, 0, 0);
+          arrowContainer.add(hitRect);
+          if (this.textures.exists(arrowTexKey)) {
+            const arrowImg = this.add.image(0, 0, arrowTexKey).setDisplaySize(arrowW, arrowH);
+            arrowContainer.add(arrowImg);
+          } else {
+            const gfx = this.add.graphics();
+            const halfH = arrowH * 0.44;
+            const halfW = arrowW * 0.36;
+            gfx.lineStyle(Math.max(7, Math.round(arrowH * 0.12)), 16775388, 0.98);
+            gfx.beginPath();
+            if (dir < 0) {
+              gfx.moveTo(halfW, -halfH);
+              gfx.lineTo(-halfW, 0);
+              gfx.lineTo(halfW, halfH);
+            } else {
+              gfx.moveTo(-halfW, -halfH);
+              gfx.lineTo(halfW, 0);
+              gfx.lineTo(-halfW, halfH);
+            }
+            gfx.strokePath();
+            arrowContainer.add(gfx);
+          }
+          arrowContainer.setSize(hitW, hitH);
+          arrowContainer.setInteractive({ useHandCursor: true });
+          arrowContainer.on("pointerover", () => {
+            this.tweens.killTweensOf(arrowContainer);
+            this.tweens.add({ targets: arrowContainer, scaleX: 1.1, scaleY: 1.1, duration: 90, ease: "Quad.easeOut" });
+          });
+          arrowContainer.on("pointerout", () => {
+            this.tweens.killTweensOf(arrowContainer);
+            this.tweens.add({ targets: arrowContainer, scaleX: 1, scaleY: 1, duration: 90, ease: "Quad.easeOut" });
+          });
+          arrowContainer.on("pointerdown", () => {
+            arrowContainer.setScale(0.9);
+            gameBus.emit("ui:change-episode", dir);
+          });
+          return arrowContainer;
+        };
+        const arrowY = portrait ? cardCy : vh * 0.5;
+        const leftArrow = makeEpisodeArrow(-1, arrowGutter * 0.5, arrowY);
+        const rightArrow = makeEpisodeArrow(1, vw - arrowGutter * 0.5, arrowY);
+        children.push(leftArrow, rightArrow);
         this.overlayContainer.add(children);
         return;
       }
@@ -6588,33 +11264,39 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
       if (s.screen === "level_clear") {
         headingText = t.modalClearTitle;
         headingColor = "#a8ffbe";
-        bodyText = t.modalClearBody(s.levelBonus ?? 500, s.score, s.starsCollected, s.starsTotal);
+        bodyText = t.modalClearBody(s.starsCollected, s.starsTotal);
         btnLabel = t.modalClearBtn;
         btnAction = () => gameBus.emit("ui:next-level");
       } else if (s.screen === "gameover") {
         headingText = t.modalGameOverTitle;
         headingColor = "#ff9e9e";
-        bodyText = t.modalGameOverBody(s.levelIndex + 1, s.score, s.highScore);
+        bodyText = t.modalGameOverBody(`${s.episodeIndex + 1}-${s.levelIndex + 1}`);
         btnLabel = t.modalGameOverBtn;
         btnAction = () => gameBus.emit("ui:restart-game");
       } else if (s.screen === "victory") {
+        const hasNextEpisode = s.episodeIndex + 1 < (s.episodeCount || EPISODE_COUNT);
         headingText = t.modalVictoryTitle;
         headingColor = "#ffe885";
-        bodyText = t.modalVictoryBody(s.levelCount, s.score, s.starsCollected, s.starsTotal, s.highScore);
-        btnLabel = t.modalVictoryBtn;
-        btnAction = () => gameBus.emit("ui:restart-game");
+        bodyText = t.modalVictoryBody(s.levelCount, s.starsCollected, s.starsTotal);
+        if (hasNextEpisode) {
+          btnLabel = t.modalNextEpisodeBtn;
+          btnAction = () => gameBus.emit("ui:next-level");
+        } else {
+          btnLabel = t.modalVictoryBtn;
+          btnAction = () => gameBus.emit("ui:restart-game");
+        }
       }
       const heading = this.add.text(cx, cardTop + (compact ? 36 : 44), headingText, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
         fontSize: compact ? "22px" : "28px",
         color: headingColor,
-        stroke: "#24160e",
-        strokeThickness: 5,
         padding: { x: 4, y: 4 },
         align: "center"
       }).setOrigin(0.5);
       const body = this.add.text(cx, cardTop + (compact ? 104 : 120), bodyText, {
-        fontFamily: "'Tovari Sans', sans-serif",
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: "700",
         fontSize: compact ? "16px" : "19px",
         color: "#ebfff0",
         align: "center",
@@ -6644,88 +11326,196 @@ Score: ${score}  \u2022  Stars: ${stars}/${total}  \u2022  Best: ${highScore}`,
   };
 
   // src/main.ts
-  var textProto = import_phaser4.default.GameObjects.Text.prototype;
+  var textProto = import_phaser5.default.GameObjects.Text.prototype;
   if (!textProto._crispPatched) {
     textProto._crispPatched = true;
     const origUpdateText = textProto.updateText;
     textProto.updateText = function() {
-      if (this.style && this.style.resolution === 1) {
-        this.style.resolution = 2;
+      const targetRes = getTextResolution();
+      if (this.style && this.style.resolution < targetRes) {
+        this.style.resolution = targetRes;
+      }
+      const ctx = this.context;
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
       }
       const res = origUpdateText.call(this);
       if (this.texture) {
-        this.texture.setFilter(import_phaser4.default.Textures.FilterMode.LINEAR);
+        this.texture.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
       }
       return res;
     };
   }
-  var config = {
-    type: import_phaser4.default.AUTO,
-    parent: "game-container",
-    width: window.innerWidth,
-    height: window.innerHeight,
-    backgroundColor: "#a6e3d3",
-    antialias: true,
-    antialiasGL: true,
-    pixelArt: false,
-    roundPixels: false,
-    scale: {
-      mode: import_phaser4.default.Scale.RESIZE,
-      autoCenter: import_phaser4.default.Scale.CENTER_BOTH
-    },
-    input: {
-      activePointers: 5
-    },
-    physics: {
-      default: "arcade",
-      arcade: {
-        gravity: { x: 0, y: 1280 },
-        debug: false
+  function enableTileSpriteHardwareRepeat(game) {
+    const renderer = game.renderer;
+    const nodes = renderer?.renderNodes;
+    const submitter = nodes?.getNode?.("SubmitterTileSprite");
+    const texturer = nodes?.getNode?.("TexturerTileSprite");
+    if (!submitter || !texturer || texturer._hwRepeatPatched) return;
+    texturer._hwRepeatPatched = true;
+    const origRun = texturer.run;
+    texturer.run = function(ctx, go, el) {
+      origRun.call(this, ctx, go, el);
+      const f = this.frame;
+      const glTex = f?.source?.glTexture;
+      const hwRepeat = !go.isCropped && glTex?.wrapS === import_phaser5.default.Textures.WrapMode.REPEAT && glTex?.wrapT === import_phaser5.default.Textures.WrapMode.REPEAT && f?.u0 === 0 && f?.v0 === 1 && f?.u1 === 1 && f?.v1 === 0;
+      submitter._renderOptions.wrapFrame = !hwRepeat;
+      if (hwRepeat) {
+        const q = this.uvMatrix.quad;
+        q[1] = 1 - q[1];
+        q[3] = 1 - q[3];
+        q[5] = 1 - q[5];
+        q[7] = 1 - q[7];
       }
-    },
-    scene: [BootScene, GameScene, HudScene]
-  };
+    };
+  }
+  function measureViewport() {
+    const container = document.getElementById("game-container");
+    const cssW = Math.max(1, Math.round(container?.clientWidth || window.innerWidth || 1280));
+    const cssH = Math.max(1, Math.round(container?.clientHeight || window.innerHeight || 720));
+    const dpr = computeRenderDpr();
+    return {
+      cssW,
+      cssH,
+      dpr,
+      backingW: Math.max(1, Math.round(cssW * dpr)),
+      backingH: Math.max(1, Math.round(cssH * dpr))
+    };
+  }
   var phaserGame = null;
+  var lastBackingW = 0;
+  var lastBackingH = 0;
+  var lastCssW = 0;
+  var lastCssH = 0;
+  var lastDpr = 0;
   var orientationGate = document.getElementById("orientation-gate");
   var gameContainer = document.getElementById("game-container");
   var buildInfo = document.getElementById("build-info");
   if (buildInfo) {
-    buildInfo.textContent = `Build ${"2"}`;
+    buildInfo.textContent = `Build ${"3"}`;
   }
-  var isLandscape = () => window.innerWidth >= window.innerHeight;
-  var startGame = () => {
-    const game = new import_phaser4.default.Game({
-      ...config,
-      width: window.innerWidth,
-      height: window.innerHeight
-    });
+  function isLandscape() {
+    return window.innerWidth >= window.innerHeight;
+  }
+  function startGame() {
+    const initial = measureViewport();
+    setDisplayMetrics(initial.cssW, initial.cssH, initial.dpr);
+    lastBackingW = initial.backingW;
+    lastBackingH = initial.backingH;
+    lastCssW = initial.cssW;
+    lastCssH = initial.cssH;
+    lastDpr = initial.dpr;
+    const config = {
+      type: import_phaser5.default.AUTO,
+      parent: "game-container",
+      width: initial.backingW,
+      height: initial.backingH,
+      backgroundColor: "#a6e3d3",
+      pixelArt: false,
+      antialias: true,
+      antialiasGL: true,
+      roundPixels: false,
+      render: {
+        antialias: true,
+        antialiasGL: true,
+        pixelArt: false,
+        roundPixels: false,
+        mipmapFilter: "LINEAR_MIPMAP_LINEAR",
+        powerPreference: "high-performance"
+      },
+      scale: {
+        mode: import_phaser5.default.Scale.NONE,
+        autoCenter: import_phaser5.default.Scale.NO_CENTER,
+        width: initial.backingW,
+        height: initial.backingH,
+        zoom: 1 / initial.dpr
+      },
+      callbacks: {
+        postBoot: (game2) => {
+          enableTileSpriteHardwareRepeat(game2);
+          const ctx2d = game2.renderer?.gameContext;
+          if (ctx2d) {
+            ctx2d.imageSmoothingEnabled = true;
+            ctx2d.imageSmoothingQuality = "high";
+          }
+          if (game2.canvas) {
+            game2.canvas.style.imageRendering = "auto";
+            game2.canvas.style.width = `${initial.cssW}px`;
+            game2.canvas.style.height = `${initial.cssH}px`;
+          }
+          game2.scale.updateBounds();
+        }
+      },
+      input: {
+        activePointers: 5
+      },
+      physics: {
+        default: "arcade",
+        arcade: {
+          gravity: { x: 0, y: 1280 },
+          debug: false
+        }
+      },
+      scene: [BootScene, GameScene, HudScene]
+    };
+    const game = new import_phaser5.default.Game(config);
     window.__phaserGame = game;
-    console.info(`[Blazzy Tales] Build ${"2"}`);
+    console.info(`[Blazzy Tales] Build ${"3"}`);
     return game;
-  };
-  var applyOrientation = () => {
+  }
+  function syncCanvasResolution() {
+    if (!phaserGame) return;
+    const m = measureViewport();
+    if (m.backingW === lastBackingW && m.backingH === lastBackingH && m.cssW === lastCssW && m.cssH === lastCssH && m.dpr === lastDpr) {
+      return;
+    }
+    lastBackingW = m.backingW;
+    lastBackingH = m.backingH;
+    lastCssW = m.cssW;
+    lastCssH = m.cssH;
+    lastDpr = m.dpr;
+    setDisplayMetrics(m.cssW, m.cssH, m.dpr);
+    phaserGame.scale.zoom = 1 / m.dpr;
+    phaserGame.scale.resize(m.backingW, m.backingH);
+    if (phaserGame.canvas) {
+      phaserGame.canvas.style.width = `${m.cssW}px`;
+      phaserGame.canvas.style.height = `${m.cssH}px`;
+    }
+    phaserGame.scale.updateBounds();
+  }
+  function applyOrientation() {
     const landscape = isLandscape();
     document.body.classList.toggle("portrait-blocked", !landscape);
     orientationGate?.setAttribute("aria-hidden", String(landscape));
     gameContainer?.setAttribute("aria-hidden", String(!landscape));
     if (!landscape) {
       phaserGame?.loop.sleep();
-      phaserGame?.sound.pauseAll();
+      phaserGame?.sound?.pauseAll();
       return;
     }
     if (!phaserGame) {
       phaserGame = startGame();
       return;
     }
-    phaserGame.scale.resize(window.innerWidth, window.innerHeight);
     phaserGame.loop.wake();
-    phaserGame.sound.resumeAll();
-  };
-  window.addEventListener("orientationchange", applyOrientation);
-  window.addEventListener("resize", applyOrientation);
+    phaserGame.sound?.resumeAll();
+  }
+  function handleViewportChange() {
+    applyOrientation();
+    if (isLandscape()) syncCanvasResolution();
+  }
+  window.addEventListener("resize", handleViewportChange);
+  window.addEventListener("orientationchange", handleViewportChange);
+  if (typeof ResizeObserver !== "undefined") {
+    const container = document.getElementById("game-container");
+    if (container) {
+      const ro = new ResizeObserver(() => handleViewportChange());
+      ro.observe(container);
+    }
+  }
   applyOrientation();
   window.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
   });
-  var main_default = phaserGame;
 })();
