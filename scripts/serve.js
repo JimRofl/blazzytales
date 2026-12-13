@@ -8,6 +8,8 @@ const port = Number(process.env.PORT || 8080);
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
   '.jpg': 'image/jpeg',
   '.js': 'application/javascript; charset=utf-8',
   '.mp3': 'audio/mpeg',

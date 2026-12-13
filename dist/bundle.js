@@ -12579,7 +12579,7 @@ Stars: ${stars}/${total}`,
   var gameContainer = document.getElementById("game-container");
   var buildInfo = document.getElementById("build-info");
   if (buildInfo) {
-    buildInfo.textContent = `Build ${"4"}`;
+    buildInfo.textContent = `Build ${"5"}`;
   }
   function isLandscape() {
     return window.innerWidth >= window.innerHeight;
@@ -12647,7 +12647,7 @@ Stars: ${stars}/${total}`,
     };
     const game = new import_phaser5.default.Game(config);
     window.__phaserGame = game;
-    console.info(`[Blazzy Tales] Build ${"4"}`);
+    console.info(`[Blazzy Tales] Build ${"5"}`);
     return game;
   }
   function syncCanvasResolution() {
