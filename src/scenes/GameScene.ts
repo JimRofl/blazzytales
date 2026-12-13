@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import { AudioManager } from '../audio';
-import { getLogicalSize, getRenderDpr } from '../display';
+import { computeSafeZoneCoverScale, getLogicalSize, getRenderDpr } from '../display';
 import { gameBus } from '../events';
-import { countStarMaskBits, EPISODE_COUNT, getLevelName, getTranslations, type Translations } from '../i18n';
+import { countStarMaskBits, EPISODE_COUNT, getEpisodeDef, getLevelName, getTranslations, type Translations } from '../i18n';
 import { LEVELS, type LevelDef, type PointDef } from '../levels';
 import {
   createDefaultEpisodeProgress,
   createDefaultEpisodes,
   DEFAULT_SAVE,
+  EPISODE_STARS_TOTAL,
+  getEpisodeCollectedStars,
   isEpisodeCompleted,
   persistSaveData,
   registerAutoSave,
@@ -261,6 +263,7 @@ export class GameScene extends Phaser.Scene {
   private baseZoom = 1.65;
   private zoomPulseActive = false;
   private activeCheckpoint: PointDef | null = null;
+  private pendingChestOpenEpisode: number | null = null;
 
   // Player & motion helpers
   private player!: Phaser.Physics.Arcade.Sprite;
@@ -405,6 +408,7 @@ export class GameScene extends Phaser.Scene {
               completedLevels: [...(rawEp.completedLevels ?? [])],
               levelStars: { ...(rawEp.levelStars ?? {}) },
               levelStarMasks: { ...(rawEp.levelStarMasks ?? {}) },
+              chestOpened: Boolean(rawEp.chestOpened),
             };
           }
         }
@@ -414,6 +418,7 @@ export class GameScene extends Phaser.Scene {
           completedLevels: [...(data.save.completedLevels ?? [])],
           levelStars: { ...(data.save.levelStars ?? {}) },
           levelStarMasks: { ...(data.save.levelStarMasks ?? {}) },
+          chestOpened: false,
         };
       }
       this.saveData = {
@@ -443,6 +448,7 @@ export class GameScene extends Phaser.Scene {
     this.invulnTimer = 0;
     this.respawnTimer = 0;
     this.activeCheckpoint = null;
+    this.pendingChestOpenEpisode = null;
     this.facingDir = 1;
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
@@ -615,7 +621,7 @@ export class GameScene extends Phaser.Scene {
   private createParallaxBackground(): void {
     const w = this.scale.width;
     const h = this.scale.height;
-    this.bgImage = this.add.image(w * 0.5, h * 0.5, 'bg_forest_green').setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(-20);
+    this.bgImage = this.add.image(w * 0.5, h * 0.5, 'bg_level_1').setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(-20);
     this.bgSky = this.add.tileSprite(0, 0, w, h, 'forest_sky').setOrigin(0, 0).setScrollFactor(0).setDepth(-20).setVisible(false);
     this.bgMid = this.add.tileSprite(0, 0, w, h, 'forest_mid').setOrigin(0, 0).setScrollFactor(0).setDepth(-10).setVisible(false);
     this.bgOverlay = this.add.rectangle(w * 0.5, h * 0.5, w, h, 0x000000, 0).setScrollFactor(0).setDepth(-5).setVisible(false);
@@ -626,7 +632,24 @@ export class GameScene extends Phaser.Scene {
     const bg = level.background;
     if (bg.type === 'image') {
       if (this.bgImage) {
-        this.bgImage.setTexture(bg.key);
+        if (this.textures.exists(bg.key)) {
+          this.bgImage.setTexture(bg.key);
+        } else if (bg.key.startsWith('bg_level_')) {
+          const buildSnapshot = this.levelBuildId;
+          this.load.once(`filecomplete-image-${bg.key}`, () => {
+            if (this.textures.exists(bg.key)) {
+              this.textures.get(bg.key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+            }
+            if (this.bgImage?.active && this.levelBuildId === buildSnapshot) {
+              this.bgImage.setTexture(bg.key);
+              this.layoutParallax();
+            }
+          });
+          this.load.image(bg.key, `assets/backgrounds/${bg.key}.jpg`);
+          if (!this.load.isLoading()) {
+            this.load.start();
+          }
+        }
         if (bg.tint !== undefined) {
           this.bgImage.setTint(bg.tint);
         } else {
@@ -680,9 +703,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.bgImage && this.bgImage.visible) {
-      const texW = this.bgImage.width || 1376;
-      const texH = this.bgImage.height || 768;
-      const coverScale = Math.max(visW / texW, visH / texH) * 1.14;
+      const texW = this.bgImage.width || 2600;
+      const texH = this.bgImage.height || 1440;
+      const coverScale = computeSafeZoneCoverScale(visW, visH, texW, texH);
       this.bgImage.setScale(coverScale);
       this.bgAvailX = Math.max(0, (texW * coverScale - visW) * 0.5);
       this.bgAvailY = Math.max(0, (texH * coverScale - visH) * 0.5);
@@ -923,6 +946,9 @@ export class GameScene extends Phaser.Scene {
           ...epProg.levelStarMasks,
           [key]: mask,
         };
+        if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+          this.pendingChestOpenEpisode = this.episodeIndex;
+        }
         this.syncLegacySaveFields();
         persistSaveData(this.saveData);
         changed = true;
@@ -944,6 +970,16 @@ export class GameScene extends Phaser.Scene {
       }
       this.emitHudState();
     }
+  };
+
+  private onUiChestOpened = (epIdx: number): void => {
+    const epProg = this.getEpisodeProgress(epIdx);
+    epProg.chestOpened = true;
+    if (this.pendingChestOpenEpisode === epIdx) {
+      this.pendingChestOpenEpisode = null;
+    }
+    this.syncLegacySaveFields();
+    persistSaveData(this.saveData);
   };
 
   private bindUiEvents(): void {
@@ -969,6 +1005,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:unlock-audio', this.onUiUnlockAudio);
     gameBus.on('ui:fire-flame', this.onUiFireFlame);
     gameBus.on('ui:cheat-delta', this.onUiCheatDelta);
+    gameBus.on('ui:chest-opened', this.onUiChestOpened);
   }
 
   private unbindUiEvents(): void {
@@ -994,6 +1031,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:unlock-audio', this.onUiUnlockAudio);
     gameBus.off('ui:fire-flame', this.onUiFireFlame);
     gameBus.off('ui:cheat-delta', this.onUiCheatDelta);
+    gameBus.off('ui:chest-opened', this.onUiChestOpened);
   }
 
   private handleMenuConfirm(): void {
@@ -1075,6 +1113,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openSelector(): void {
+    const epProg = this.getEpisodeProgress();
+    if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+      this.pendingChestOpenEpisode = this.episodeIndex;
+    }
     this.setScreen('selector');
   }
 
@@ -1102,6 +1144,7 @@ export class GameScene extends Phaser.Scene {
 
   private resetProgress(): void {
     this.episodeIndex = 0;
+    this.pendingChestOpenEpisode = null;
     this.saveData = {
       ...DEFAULT_SAVE,
       completedLevels: [],
@@ -1179,6 +1222,10 @@ export class GameScene extends Phaser.Scene {
     this.enemiesDefeated = 0;
     this.celebrating = false;
     this.activeCheckpoint = null;
+    const epProg = this.getEpisodeProgress();
+    if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+      this.pendingChestOpenEpisode = this.episodeIndex;
+    }
     this.buildLevel(0);
     this.setScreen('selector');
   }
@@ -1223,6 +1270,9 @@ export class GameScene extends Phaser.Scene {
       ...epProg.levelStars,
       [key]: this.starsCollected,
     };
+    if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+      this.pendingChestOpenEpisode = this.episodeIndex;
+    }
     if (levelNum < LEVELS.length) {
       epProg.unlockedLevel = Math.max(epProg.unlockedLevel, levelNum + 1);
     }
@@ -4917,6 +4967,14 @@ export class GameScene extends Phaser.Scene {
     const level = LEVELS[this.levelIndex] ?? LEVELS[0];
     const lang = this.saveData.language;
     const epProg = this.getEpisodeProgress();
+    const episodeStars = getEpisodeCollectedStars(epProg);
+    const episodeStarsTotal = LEVELS.length * 3;
+    const episodeChestOpened = Boolean(epProg.chestOpened);
+    const shouldPlayChestOpen =
+      this.screen === 'selector' &&
+      this.pendingChestOpenEpisode === this.episodeIndex &&
+      episodeStars >= episodeStarsTotal &&
+      !episodeChestOpened;
     const payload: HudState = {
       screen: this.screen,
       language: lang,
@@ -4932,6 +4990,10 @@ export class GameScene extends Phaser.Scene {
       starsCollected: this.starsCollected,
       starsTotal: this.starsTotal,
       totalCollectedStars: this.getTotalCollectedStars(),
+      episodeStars,
+      episodeStarsTotal,
+      episodeChestOpened,
+      shouldPlayChestOpen,
       orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
       muted: this.audio?.isMuted() ?? false,
       unlockedLevel: epProg.unlockedLevel,
@@ -4940,7 +5002,7 @@ export class GameScene extends Phaser.Scene {
       levelStarMasks: { ...epProg.levelStarMasks },
       flameCooldown: this.flameCooldown,
       flameCooldownMax: this.flameStats.cooldown,
-      bossName: level.boss ? this.t.bossName : undefined,
+      bossName: level.boss ? getEpisodeDef(this.episodeIndex).bossName[lang] : undefined,
       bossHp: this.boss ? this.boss.hp : 0,
       bossMaxHp: level.boss?.maxHp ?? 0,
       checkpointsActivated: this.checkpoints.filter((c) => c.activated).length,
@@ -4971,6 +5033,9 @@ export class GameScene extends Phaser.Scene {
           starsCollected: scene.starsCollected,
           starsTotal: scene.starsTotal,
           totalCollectedStars: scene.getTotalCollectedStars(),
+          episodeStars: getEpisodeCollectedStars(epProg),
+          episodeStarsTotal: LEVELS.length * 3,
+          episodeChestOpened: Boolean(epProg.chestOpened),
           orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
           levelStars: { ...epProg.levelStars },
           levelStarMasks: { ...epProg.levelStarMasks },

@@ -34,6 +34,7 @@ export interface EpisodeProgress {
   completedLevels: number[];
   levelStars: Record<string, number>;
   levelStarMasks: Record<string, number>;
+  chestOpened?: boolean;
 }
 
 export interface HudState {
@@ -51,6 +52,10 @@ export interface HudState {
   starsCollected: number;
   starsTotal: number;
   totalCollectedStars: number;
+  episodeStars: number;
+  episodeStarsTotal: number;
+  episodeChestOpened: boolean;
+  shouldPlayChestOpen: boolean;
   orbsUnlockedCheat: boolean;
   muted: boolean;
   unlockedLevel: number;
@@ -81,6 +86,9 @@ export interface GameHandle {
     starsCollected: number;
     starsTotal: number;
     totalCollectedStars: number;
+    episodeStars: number;
+    episodeStarsTotal: number;
+    episodeChestOpened: boolean;
     orbsUnlockedCheat: boolean;
     levelStars: Record<string, number>;
     levelStarMasks: Record<string, number>;

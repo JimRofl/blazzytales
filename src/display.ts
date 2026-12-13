@@ -46,3 +46,29 @@ export function syncUiCamera(scene: Phaser.Scene): { width: number; height: numb
   }
   return { width, height, dpr };
 }
+
+export const BG_SAFE_WIDTH = 1920;
+export const BG_SAFE_HEIGHT = 1080;
+
+/**
+ * Computes the uniform scale for a 2600x1440 background designed around a
+ * central 1920x1080 safe zone so that:
+ * - The background always covers the entire viewport with zero black bars.
+ * - On any landscape aspect ratio (4:3 iPad, 16:9 desktop, 20:9 mobile, etc.),
+ *   the central 1920x1080 safe zone remains visible inside the viewport.
+ */
+export function computeSafeZoneCoverScale(
+  vw: number,
+  vh: number,
+  imgW: number,
+  imgH: number
+): number {
+  const safeImgW = Math.max(1, imgW);
+  const safeImgH = Math.max(1, imgH);
+  const coverScale = Math.max(vw / safeImgW, vh / safeImgH);
+  if (safeImgW > BG_SAFE_WIDTH && safeImgH > BG_SAFE_HEIGHT) {
+    const safeContainScale = Math.min(vw / BG_SAFE_WIDTH, vh / BG_SAFE_HEIGHT);
+    return Math.max(coverScale, safeContainScale);
+  }
+  return coverScale;
+}

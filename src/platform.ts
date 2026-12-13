@@ -2,7 +2,8 @@ import { countStarMaskBits, EPISODE_COUNT, type Language } from './i18n';
 import type { EpisodeProgress, SaveData } from './types';
 
 const SAVE_KEY = 'puggy_leap_save_v1';
-const MAX_LEVELS = 9;
+export const MAX_LEVELS = 15;
+export const EPISODE_STARS_TOTAL = MAX_LEVELS * 3;
 const memoryFallback = new Map<string, unknown>();
 
 export function isEpisodeCompleted(ep: EpisodeProgress | null | undefined): boolean {
@@ -13,12 +14,25 @@ export function isEpisodeCompleted(ep: EpisodeProgress | null | undefined): bool
   return true;
 }
 
+export function getEpisodeCollectedStars(ep: EpisodeProgress | null | undefined): number {
+  if (!ep || !ep.levelStars) return 0;
+  let total = 0;
+  for (let lvl = 1; lvl <= MAX_LEVELS; lvl++) {
+    const count = ep.levelStars[String(lvl)];
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+      total += Math.min(3, Math.floor(count));
+    }
+  }
+  return Math.min(EPISODE_STARS_TOTAL, total);
+}
+
 export function createDefaultEpisodeProgress(unlockedLevel = 1): EpisodeProgress {
   return {
     unlockedLevel,
     completedLevels: [],
     levelStars: {},
     levelStarMasks: {},
+    chestOpened: false,
   };
 }
 
@@ -31,7 +45,7 @@ export function createDefaultEpisodes(): Record<string, EpisodeProgress> {
 }
 
 export const DEFAULT_SAVE: SaveData = {
-  schemaVersion: 6,
+  schemaVersion: 7,
   coins: 0,
   bestLevel: 1,
   unlockedLevel: 1,
@@ -101,6 +115,7 @@ function sanitizeEpisodeProgress(
     completedLevels: Array.from(completedSet).sort((a, b) => a - b),
     levelStars,
     levelStarMasks,
+    chestOpened: Boolean(src.chestOpened),
   };
 }
 

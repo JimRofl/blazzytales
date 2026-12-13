@@ -129,7 +129,7 @@ function startGame(): Phaser.Game {
     parent: 'game-container',
     width: initial.backingW,
     height: initial.backingH,
-    backgroundColor: '#a6e3d3',
+    backgroundColor: '#000000',
     pixelArt: false,
     antialias: true,
     antialiasGL: true,

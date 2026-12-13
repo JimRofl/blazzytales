@@ -6,6 +6,7 @@ import type { SaveData } from '../types';
 
 export class BootScene extends Phaser.Scene {
   private loadingElements: Phaser.GameObjects.GameObject[] = [];
+  private loadingResizeHandler?: () => void;
   private savePromise?: Promise<SaveData | undefined>;
 
   constructor() {
@@ -13,27 +14,111 @@ export class BootScene extends Phaser.Scene {
   }
 
   public preload(): void {
-    const { width: vw, height: vh } = syncUiCamera(this);
-    const barW = Math.min(320, vw - 60);
-    const box = this.add.graphics();
-    box.fillStyle(0x23382b, 0.9);
-    box.fillRoundedRect(vw * 0.5 - barW * 0.5 - 8, vh * 0.5 - 24, barW + 16, 48, 10);
-    box.lineStyle(2, 0xe8c47c, 1);
-    box.strokeRoundedRect(vw * 0.5 - barW * 0.5 - 8, vh * 0.5 - 24, barW + 16, 48, 10);
+    this.cameras.main.setBackgroundColor('#000000');
 
-    const fill = this.add.graphics();
+    let progressValue = 0;
+    const bgRect = this.add.rectangle(0, 0, 1, 1, 0x000000, 1).setOrigin(0, 0).setDepth(0);
+    const box = this.add.graphics().setDepth(2);
+    const fill = this.add.graphics().setDepth(3);
+
     const initialLang = getInitialLanguage();
     const label = this.add
-      .text(vw * 0.5, vh * 0.5 - 44, getTranslations(initialLang).loadingForest, {
+      .text(0, 0, getTranslations(initialLang).loadingForest, {
         fontFamily: "'Balsamiq Sans', sans-serif",
         fontStyle: '700',
         fontSize: '20px',
-        color: '#23382b',
-        padding: { x: 6, y: 4 },
+        color: '#f4f1e6',
+        padding: { x: 8, y: 4 },
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5, 1)
+      .setDepth(3);
 
-    this.loadingElements = [box, fill, label];
+    let logoImg: Phaser.GameObjects.Image | undefined;
+    let barLeft = 0;
+    let barTop = 0;
+    let barW = 320;
+    let barH = 20;
+    let lastLabelFontSize = 0;
+
+    const drawProgressFill = (): void => {
+      if (!fill.active) return;
+      fill.clear();
+      if (progressValue > 0) {
+        fill.fillStyle(0xffffff, 1);
+        fill.fillRoundedRect(barLeft, barTop, Math.max(8, barW * progressValue), barH, 6);
+      }
+    };
+
+    const layoutLoadingUi = (): void => {
+      if (!bgRect.active || !this.cameras?.main) return;
+      const { width: vw, height: vh } = syncUiCamera(this);
+      const compact = Math.min(vw, vh) < 520;
+
+      bgRect.setPosition(0, 0).setSize(vw, vh);
+
+      barW = Math.min(compact ? 300 : 380, Math.max(180, vw - 56));
+      barH = compact ? 16 : 20;
+      const boxPad = compact ? 6 : 8;
+      const boxW = barW + boxPad * 2;
+      const boxH = barH + boxPad * 2;
+      const bottomMargin = compact ? 22 : 40;
+      const barCenterY = vh - bottomMargin - boxH * 0.5;
+      barLeft = vw * 0.5 - barW * 0.5;
+      barTop = barCenterY - barH * 0.5;
+      const boxTop = barCenterY - boxH * 0.5;
+
+      box.clear();
+      box.fillStyle(0x000000, 1);
+      box.fillRoundedRect(vw * 0.5 - boxW * 0.5, boxTop, boxW, boxH, 10);
+      box.lineStyle(2, 0xffffff, 1);
+      box.strokeRoundedRect(vw * 0.5 - boxW * 0.5, boxTop, boxW, boxH, 10);
+
+      drawProgressFill();
+
+      const labelFontSize = compact ? 16 : 20;
+      if (labelFontSize !== lastLabelFontSize) {
+        lastLabelFontSize = labelFontSize;
+        label.setFontSize(labelFontSize);
+      }
+      label.setPosition(vw * 0.5, boxTop - (compact ? 10 : 14));
+
+      if (logoImg && logoImg.active) {
+        const labelTopY = label.y - label.displayHeight;
+        const availableH = Math.max(80, labelTopY - (compact ? 24 : 44));
+        const maxLogoW = Math.min(vw * (compact ? 0.56 : 0.48), 440);
+        const maxLogoH = Math.min(availableH * 0.72, 290);
+        const scale = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
+        logoImg.setScale(scale);
+        logoImg.setPosition(vw * 0.5, Math.round(labelTopY * 0.52));
+      }
+    };
+
+    const showLogo = (): void => {
+      if (!bgRect.active || logoImg || !this.textures.exists('jb_games_logo')) return;
+      this.textures.get('jb_games_logo').setFilter(Phaser.Textures.FilterMode.LINEAR);
+      logoImg = this.add.image(0, 0, 'jb_games_logo').setOrigin(0.5).setDepth(1);
+      this.loadingElements.push(logoImg);
+      layoutLoadingUi();
+    };
+
+    this.loadingElements = [bgRect, box, fill, label];
+    layoutLoadingUi();
+
+    this.loadingResizeHandler = () => layoutLoadingUi();
+    this.scale.on('resize', this.loadingResizeHandler);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (this.loadingResizeHandler) {
+        this.scale.off('resize', this.loadingResizeHandler);
+        this.loadingResizeHandler = undefined;
+      }
+    });
+
+    if (this.textures.exists('jb_games_logo')) {
+      showLogo();
+    } else {
+      this.load.once('filecomplete-image-jb_games_logo', showLogo);
+      this.load.image('jb_games_logo', 'assets/ui/jb_games_logo.png');
+    }
 
     this.savePromise = Promise.race([
       loadSaveData(),
@@ -42,6 +127,7 @@ export class BootScene extends Phaser.Scene {
     void this.savePromise.then((save) => {
       if (save && label.active && save.language !== initialLang) {
         label.setText(getTranslations(save.language).loadingForest);
+        layoutLoadingUi();
       }
     });
 
@@ -53,26 +139,22 @@ export class BootScene extends Phaser.Scene {
       ]).then(() => {
         if (label.active) {
           label.updateText();
+          layoutLoadingUi();
         }
       });
     }
 
     this.load.on('progress', (val: number) => {
-      fill.clear();
-      fill.fillStyle(0xffd95e, 1);
-      fill.fillRoundedRect(vw * 0.5 - barW * 0.5, vh * 0.5 - 12, Math.max(8, barW * val), 24, 6);
+      progressValue = Phaser.Math.Clamp(val, 0, 1);
+      drawProgressFill();
     });
 
-    // Backgrounds
-    this.load.image('title_bg_nologo', 'assets/backgrounds/title_bg_nologo.png');
+    // Backgrounds (bg_level_2..8 lazy-load immediately after boot for instant startup)
+    this.load.image('title_bg_nologo', 'assets/backgrounds/title_bg_nologo.jpg');
     this.load.image('selector_bg', 'assets/backgrounds/selector_bg.jpg');
     this.load.image('forest_sky', 'assets/backgrounds/forest_sky.png');
     this.load.image('forest_mid', 'assets/backgrounds/forest_mid.png');
-    this.load.image('bg_forest_green', 'assets/backgrounds/bg_forest_green.jpg');
-    this.load.image('bg_forest_waterfall', 'assets/backgrounds/bg_forest_waterfall.jpg');
-    this.load.image('bg_forest_autumn', 'assets/backgrounds/bg_forest_autumn.jpg');
-    this.load.image('bg_forest_twilight', 'assets/backgrounds/bg_forest_twilight.jpg');
-    this.load.image('bg_forest_storm', 'assets/backgrounds/bg_forest_storm.jpg');
+    this.load.image('bg_level_1', 'assets/backgrounds/bg_level_1.jpg');
 
     // Menu & Selector UI assets
     this.load.image('title_logo', 'assets/ui/title_logo.png');
@@ -81,10 +163,15 @@ export class BootScene extends Phaser.Scene {
     this.load.image('btn_menu_map', 'assets/ui/btn_menu_map.png');
     this.load.image('btn_menu_play', 'assets/ui/btn_menu_play.png');
     this.load.image('btn_exit2', 'assets/ui/btn_exit2.png');
-    this.load.image('lvl_button_01', 'assets/ui/lvl_button_01.png');
-    this.load.image('lvl_button_02', 'assets/ui/lvl_button_02.png');
-    this.load.image('lvl_button_03', 'assets/ui/lvl_button_03.png');
-    this.load.image('lvl_button_lock', 'assets/ui/lvl_button_lock.png');
+    this.load.image('selector_panel', 'assets/ui/selector_panel.png');
+    this.load.image('lvl_btn_gold', 'assets/ui/lvl_btn_gold.png');
+    this.load.image('lvl_btn_open', 'assets/ui/lvl_btn_open.png');
+    this.load.image('lvl_btn_locked', 'assets/ui/lvl_btn_locked.png');
+    this.load.image('lvl_btn_padlock', 'assets/ui/lvl_btn_padlock.png');
+    this.load.image('selector_star_gold', 'assets/ui/selector_star_gold.png');
+    this.load.image('selector_star_gray', 'assets/ui/selector_star_gray.png');
+    this.load.image('selector_chest_closed', 'assets/ui/selector_chest_closed.png');
+    this.load.image('selector_chest_open', 'assets/ui/selector_chest_open.png');
     this.load.image('selector_guardian', 'assets/ui/selector_guardian.png');
     this.load.image('selector_guardian_defeated', 'assets/ui/selector_guardian_defeated.png');
     this.load.image('selector_pedestal', 'assets/ui/selector_pedestal.png');
@@ -215,7 +302,7 @@ export class BootScene extends Phaser.Scene {
             document.fonts.load("700 32px 'Balsamiq Sans'", 'Приключения Играть'),
             document.fonts.ready,
           ]),
-          new Promise((resolve) => setTimeout(resolve, 1000)),
+          new Promise((resolve) => setTimeout(resolve, 200)),
         ]);
       }
     } catch {
@@ -225,7 +312,7 @@ export class BootScene extends Phaser.Scene {
     const save = await (this.savePromise ??
       Promise.race([
         loadSaveData(),
-        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 150)),
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 100)),
       ]));
 
     for (const el of this.loadingElements) {

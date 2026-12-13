@@ -78,7 +78,13 @@ export const LEVEL_SUBTITLES: Record<number, { en: string; ru: string }> = {
   6: { en: 'Amber Grove', ru: 'Огненная роща' },
   7: { en: 'Misty Pass', ru: 'Туманный перевал' },
   8: { en: 'Castle Outskirts', ru: 'Предместье замка' },
-  9: { en: 'Thunderhorn', ru: 'Громорог' },
+  9: { en: 'Mossy Ruins', ru: 'Мшистые руины' },
+  10: { en: 'Whispering Spire', ru: 'Шепчущий шпиль' },
+  11: { en: 'Shadow Ravine', ru: 'Теневое ущелье' },
+  12: { en: 'Crystal Ascent', ru: 'Хрустальный подъём' },
+  13: { en: 'Obsidian Bridge', ru: 'Обсидиановый мост' },
+  14: { en: 'Citadel Steps', ru: 'Ступени цитадели' },
+  15: { en: 'Thunderhorn', ru: 'Громорог' },
 };
 
 export interface Translations {
@@ -89,6 +95,8 @@ export interface Translations {
   menuCharacter: string;
   menuPlay: string;
   episodeHeader: string;
+  selectorOpenChest: string;
+  selectorChestOpened: string;
   settingsTitle: string;
   settingsReset: string;
   settingsUnlockAll: string;
@@ -150,6 +158,8 @@ const EN: Translations = {
   menuCharacter: 'Character',
   menuPlay: 'Play',
   episodeHeader: 'Episode 1: Dark Forest',
+  selectorOpenChest: 'Open chest',
+  selectorChestOpened: 'Chest opened!',
   settingsTitle: 'Settings',
   settingsReset: 'Reset',
   settingsUnlockAll: 'Unlock All Levels',
@@ -205,13 +215,15 @@ const EN: Translations = {
 };
 
 const RU: Translations = {
-  gameTitle: 'Прыг-Дракоша',
+  gameTitle: 'Dragon Leap',
   loadingForest: 'Приключения загружаются',
   menuSettings: 'Настройки',
   menuStories: 'Истории',
   menuCharacter: 'Персонаж',
   menuPlay: 'Играть',
   episodeHeader: 'Эпизод 1: Тёмный лес',
+  selectorOpenChest: 'Открыть сундук',
+  selectorChestOpened: 'Сундук открыт!',
   settingsTitle: 'Настройки',
   settingsReset: 'Обнуление',
   settingsUnlockAll: 'Открыть все уровни',
@@ -272,8 +284,12 @@ export function getTranslations(lang: Language): Translations {
 }
 
 export function getLevelName(levelId: number, lang: Language, episodeNum = 1): string {
-  const entry = LEVEL_SUBTITLES[levelId];
   const code = `${episodeNum}-${levelId}`;
+  if (levelId === 15) {
+    const epDef = getEpisodeDef(episodeNum - 1);
+    return `${code} ${epDef.bossName[lang]}`;
+  }
+  const entry = LEVEL_SUBTITLES[levelId];
   if (!entry) return lang === 'ru' ? `Уровень ${code}` : `Level ${code}`;
   return `${code} ${entry[lang]}`;
 }
@@ -284,7 +300,10 @@ export function getLevelIntroLines(
   episodeNum = 1
 ): { line1: string; line2: string } {
   const code = `${episodeNum}-${levelId}`;
-  const title = LEVEL_SUBTITLES[levelId]?.[lang] ?? '';
+  const title =
+    levelId === 15
+      ? getEpisodeDef(episodeNum - 1).bossName[lang]
+      : LEVEL_SUBTITLES[levelId]?.[lang] ?? '';
   return {
     line1: lang === 'ru' ? `Уровень ${code}` : `Level ${code}`,
     line2: title,

@@ -1,5 +1,11 @@
 import Phaser from 'phaser';
-import { getLogicalSize, syncUiCamera } from '../display';
+import {
+  BG_SAFE_HEIGHT,
+  BG_SAFE_WIDTH,
+  computeSafeZoneCoverScale,
+  getLogicalSize,
+  syncUiCamera,
+} from '../display';
 import { gameBus } from '../events';
 import { EPISODE_COUNT, getEpisodeDef, getLevelIntroLines, getTranslations } from '../i18n';
 import { LEVELS } from '../levels';
@@ -171,6 +177,10 @@ export class HudScene extends Phaser.Scene {
     starsCollected: 0,
     starsTotal: 3,
     totalCollectedStars: 0,
+    episodeStars: 0,
+    episodeStarsTotal: LEVELS.length * 3,
+    episodeChestOpened: false,
+    shouldPlayChestOpen: false,
     orbsUnlockedCheat: false,
     muted: false,
     unlockedLevel: 1,
@@ -893,6 +903,14 @@ export class HudScene extends Phaser.Scene {
     for (const [key, path] of storiesAssets) {
       if (!this.textures.exists(key)) {
         this.load.image(key, path);
+        queued++;
+      }
+    }
+
+    for (let i = 2; i <= 8; i++) {
+      const bgKey = `bg_level_${i}`;
+      if (!this.textures.exists(bgKey)) {
+        this.load.image(bgKey, `assets/backgrounds/${bgKey}.jpg`);
         queued++;
       }
     }
@@ -2615,22 +2633,22 @@ export class HudScene extends Phaser.Scene {
 
       if (this.textures.exists(bgKey)) {
         const bgImg = this.add.image(0, 0, bgKey);
-        const imgW = bgImg.width || 1920;
-        const imgH = bgImg.height || 1080;
+        const imgW = bgImg.width || 2600;
+        const imgH = bgImg.height || 1440;
 
         if (portrait) {
-          const baseScale = Math.max(vw / imgW, (vh * 0.55) / imgH);
-          bgScale = baseScale * 1.028;
+          const baseScale = Math.max(vw / BG_SAFE_WIDTH, (vh * 0.55) / BG_SAFE_HEIGHT);
+          bgScale = Math.max(baseScale, vw / imgW, (vh * 0.55) / imgH);
           dispW = imgW * bgScale;
           dispH = imgH * bgScale;
-          const desiredX = cx + (0.5 - 0.36) * dispW;
+          const safeW = imgW > BG_SAFE_WIDTH ? BG_SAFE_WIDTH * bgScale : dispW;
+          const desiredX = cx + (0.5 - 0.36) * safeW;
           const minX = vw - dispW * 0.5;
           const maxX = dispW * 0.5;
           sceneBaseX = Phaser.Math.Clamp(desiredX, minX, maxX);
-          sceneBaseY = dispH * 0.5;
+          sceneBaseY = Math.min(dispH * 0.5, vh * 0.32);
         } else {
-          const baseScale = Math.max(vw / imgW, vh / imgH);
-          bgScale = baseScale * 1.032;
+          bgScale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
           dispW = imgW * bgScale;
           dispH = imgH * bgScale;
           sceneBaseX = cx;
@@ -2655,24 +2673,22 @@ export class HudScene extends Phaser.Scene {
             winH?: number;
           }> = [
             // Main central arched window (brightest warm hearth glow)
-            { nx: 0.6207, ny: 0.4121, radiusPx: 92, alpha: 0.58, tint: 0xffdf7d, blinkable: true, winW: 30, winH: 44 },
+            { nx: 0.5858, ny: 0.4428, radiusPx: 92, alpha: 0.58, tint: 0xffdf7d, blinkable: true, winW: 28, winH: 42 },
             // Lower castle gate archway (soft inviting warm pulse - not a window)
-            { nx: 0.6202, ny: 0.491, radiusPx: 74, alpha: 0.24, tint: 0xffb85c, blinkable: false },
+            { nx: 0.5855, ny: 0.502, radiusPx: 72, alpha: 0.24, tint: 0xffb85c, blinkable: false },
             // Top spire window
-            { nx: 0.6204, ny: 0.2165, radiusPx: 44, alpha: 0.48, tint: 0xffe48a, blinkable: true, winW: 14, winH: 18 },
+            { nx: 0.5857, ny: 0.3025, radiusPx: 42, alpha: 0.48, tint: 0xffe48a, blinkable: true, winW: 12, winH: 18 },
             // Upper center tower window
-            { nx: 0.6237, ny: 0.319, radiusPx: 42, alpha: 0.46, tint: 0xffdf7d, blinkable: true, winW: 12, winH: 17 },
+            { nx: 0.5878, ny: 0.3765, radiusPx: 40, alpha: 0.46, tint: 0xffdf7d, blinkable: true, winW: 11, winH: 15 },
             // Mid-left tower window
-            { nx: 0.5899, ny: 0.3499, radiusPx: 36, alpha: 0.42, tint: 0xffdb75, blinkable: true, winW: 10, winH: 14 },
+            { nx: 0.5639, ny: 0.3987, radiusPx: 34, alpha: 0.42, tint: 0xffdb75, blinkable: true, winW: 8, winH: 12 },
             // Mid-right tower window
-            { nx: 0.6511, ny: 0.3542, radiusPx: 36, alpha: 0.42, tint: 0xffdb75, blinkable: true, winW: 9, winH: 13 },
+            { nx: 0.6072, ny: 0.4013, radiusPx: 34, alpha: 0.42, tint: 0xffdb75, blinkable: true, winW: 7, winH: 13 },
             // Far-left turret window
-            { nx: 0.5451, ny: 0.3595, radiusPx: 34, alpha: 0.4, tint: 0xffd56b, blinkable: true, winW: 10, winH: 13 },
-            // Upper-right tower window
-            { nx: 0.6598, ny: 0.262, radiusPx: 30, alpha: 0.36, tint: 0xffe48a, blinkable: true, winW: 6, winH: 9 },
+            { nx: 0.5323, ny: 0.4049, radiusPx: 32, alpha: 0.4, tint: 0xffd56b, blinkable: true, winW: 9, winH: 13 },
             // Inner-left & inner-right flanking windows
-            { nx: 0.6099, ny: 0.3662, radiusPx: 28, alpha: 0.34, tint: 0xffdf7d, blinkable: true, winW: 7, winH: 10 },
-            { nx: 0.6322, ny: 0.3663, radiusPx: 28, alpha: 0.34, tint: 0xffdf7d, blinkable: true, winW: 7, winH: 10 },
+            { nx: 0.5784, ny: 0.4101, radiusPx: 26, alpha: 0.34, tint: 0xffdf7d, blinkable: true, winW: 6, winH: 8 },
+            { nx: 0.5938, ny: 0.4099, radiusPx: 26, alpha: 0.34, tint: 0xffdf7d, blinkable: true, winW: 6, winH: 10 },
           ];
 
           castleLights.forEach((light, idx) => {
@@ -2720,9 +2736,9 @@ export class HudScene extends Phaser.Scene {
         // Soft drifting forest mist/fog layers moving gently across valley and castle base
         if (this.textures.exists('title_mist_tex')) {
           const mistW = dispW * 1.15;
-          const farMistH = Math.max(110, Math.round(dispH * 0.34));
+          const farMistH = Math.max(110, Math.round(dispH * 0.3));
           mistFar = this.add
-            .tileSprite(0, dispH * 0.13, mistW, farMistH, 'title_mist_tex')
+            .tileSprite(0, dispH * 0.11, mistW, farMistH, 'title_mist_tex')
             .setTint(0x9cf7eb)
             .setAlpha(0.25)
             .setBlendMode(Phaser.BlendModes.SCREEN);
@@ -2730,9 +2746,9 @@ export class HudScene extends Phaser.Scene {
           mistFar.tileScaleY = farMistH / 256;
           sceneContainer.add(mistFar);
 
-          const nearMistH = Math.max(100, Math.round(dispH * 0.28));
+          const nearMistH = Math.max(100, Math.round(dispH * 0.24));
           mistNear = this.add
-            .tileSprite(0, dispH * 0.26, mistW, nearMistH, 'title_mist_tex')
+            .tileSprite(0, dispH * 0.22, mistW, nearMistH, 'title_mist_tex')
             .setTint(0xc8fff5)
             .setAlpha(0.17)
             .setBlendMode(Phaser.BlendModes.SCREEN);
@@ -2750,9 +2766,9 @@ export class HudScene extends Phaser.Scene {
           }
         }
         if (this.textures.exists('title_sword_sheen')) {
-          // Matches sword blade bounding box [800..1064] x [594..732] in 1920x1080 image space
-          const swCenterNx = (800 + 132) / 1920;
-          const swCenterNy = (594 + 69) / 1080;
+          // Matches sword blade bounding box [1140..1392] x [789..921] in 2600x1440 image space
+          const swCenterNx = 1266 / 2600;
+          const swCenterNy = 855 / 1440;
           swordSheenImg = this.add
             .image(
               (swCenterNx - 0.5) * dispW,
@@ -2760,7 +2776,7 @@ export class HudScene extends Phaser.Scene {
               'title_sword_sheen'
             )
             .setOrigin(0.5)
-            .setDisplaySize((264 / 1920) * dispW, (138 / 1080) * dispH)
+            .setDisplaySize((252 / 2600) * dispW, (132 / 1440) * dispH)
             .setBlendMode(Phaser.BlendModes.ADD)
             .setAlpha(0)
             .setVisible(false);
@@ -2775,8 +2791,8 @@ export class HudScene extends Phaser.Scene {
         if (swordFlashKey) {
           const isStarTex = swordFlashKey === 'title_star_flash';
           swordFlashBaseScale = (isStarTex ? 0.88 : 1.35) * bgScale;
-          const tipNx = 1052 / 1920;
-          const tipNy = 604 / 1080;
+          const tipNx = 1392 / 2600;
+          const tipNy = 790 / 1440;
           swordFlashImg = this.add
             .image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey)
             .setTint(0xf2ffff)
@@ -2791,7 +2807,7 @@ export class HudScene extends Phaser.Scene {
 
         if (portrait) {
           const fadeH = Math.round(vh * 0.14);
-          const fadeTop = dispH - fadeH;
+          const fadeTop = sceneBaseY + dispH * 0.5 - fadeH;
           const fadeGfx = this.add.graphics();
           const steps = 12;
           for (let i = 0; i < steps; i++) {
@@ -2804,10 +2820,12 @@ export class HudScene extends Phaser.Scene {
         }
       }
 
-      // Stationary "BLAZZY TALES" wooden logo with randomized diagonal light sheen & star-like glints/flashes
+      // Stationary "BLAZZY TALES" wooden logo anchored to the central 1920x1080 safe zone
+      const safeDispW = dispW > BG_SAFE_WIDTH * bgScale ? BG_SAFE_WIDTH * bgScale : dispW;
+      const safeDispH = dispH > BG_SAFE_HEIGHT * bgScale ? BG_SAFE_HEIGHT * bgScale : dispH;
       let logoContainer: Phaser.GameObjects.Container | undefined;
-      const logoBaseX = sceneBaseX + (0.320312 - 0.5) * dispW;
-      const logoBaseY = sceneBaseY + (0.218981 - 0.5) * dispH;
+      const logoBaseX = sceneBaseX + (0.320312 - 0.5) * safeDispW;
+      const logoBaseY = sceneBaseY + (0.218981 - 0.5) * safeDispH;
       let logoGlow: Phaser.GameObjects.Image | undefined;
       let logoSheenImg: Phaser.GameObjects.Image | undefined;
       const logoSparkles: Array<{
@@ -3085,7 +3103,7 @@ export class HudScene extends Phaser.Scene {
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.59', {
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.63', {
           fontFamily: "'Balsamiq Sans', sans-serif",
           fontStyle: '700',
           fontSize: `${verFontSize}px`,
@@ -3157,9 +3175,9 @@ export class HudScene extends Phaser.Scene {
 
       if (this.textures.exists('selector_bg')) {
         const bgImg = this.add.image(cx, cy, 'selector_bg');
-        const imgW = bgImg.width || 1920;
-        const imgH = bgImg.height || 1080;
-        const scale = Math.max(vw / imgW, vh / imgH);
+        const imgW = bgImg.width || 2600;
+        const imgH = bgImg.height || 1440;
+        const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
         bgImg.setScale(scale).setPosition(cx, cy);
         children.push(bgImg);
       }
@@ -3264,59 +3282,136 @@ export class HudScene extends Phaser.Scene {
 
       if (this.textures.exists('selector_bg')) {
         const bgImg = this.add.image(cx, cy, 'selector_bg');
-        const imgW = bgImg.width || 1920;
-        const imgH = bgImg.height || 1080;
-        const scale = Math.max(vw / imgW, vh / imgH);
+        const imgW = bgImg.width || 2600;
+        const imgH = bgImg.height || 1440;
+        const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
         bgImg.setScale(scale).setPosition(cx, cy);
         children.push(bgImg);
       }
 
       // Top-right round blue back button (btn_exit2) -> returns to Start Screen
       const backMargin = compact ? 12 : 20;
-      const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
+      const backSize = compact ? 48 : Math.min(72, Math.round(Math.min(vw, vh) * 0.10));
       const backContainer = this.makeRoundBlueBackButton(vw, vh, compact, () => {
         gameBus.emit('ui:back-to-title');
       });
+      // Sync backContainer size/pos explicitly with backSize
+      const backBtnX = vw - backMargin - backSize * 0.5;
+      const backBtnY = backMargin + backSize * 0.5;
+      backContainer.setPosition(backBtnX, backBtnY);
       children.push(backContainer);
 
-      // Reserve side gutters for Left/Right episode arrows and bottom band for page indicator dots
-      const arrowGutter = portrait
-        ? Math.max(38, Math.round(vw * 0.11))
-        : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
-      const dotsBandH = compact ? 30 : 40;
+      // Coin counter pill immediately to the left of the blue back button
+      const coinBarGap = compact ? 10 : 14;
+      const coinPillH = Math.round(backSize * 0.64);
+      const coinIconSize = Math.round(backSize * 0.88);
+      const coinFontPx = Math.max(16, Math.round(coinPillH * 0.58));
+      const coinCountText = this.add
+        .text(0, 0, `${s.coins}`, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
+          fontSize: `${coinFontPx}px`,
+          color: '#ffffff',
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setShadow(0, 1, 'rgba(0, 0, 0, 0.45)', 3, false, true);
 
-      // Left/center semi-transparent rounded card with episode header + 3x3 level grid
-      const cardW = portrait
-        ? Math.min(vw - arrowGutter * 2 - 12, 410)
-        : Math.min(Math.round(vw * 0.43), Math.round(vh * 0.74), 500);
-      const cardH = portrait
-        ? Math.min(Math.round(vh * 0.47), 390)
-        : Math.min(Math.round(vh * 0.75), 500);
+      const coinPillW = Math.max(
+        Math.round(backSize * 1.95),
+        Math.ceil(coinIconSize * 0.72 + coinCountText.width + coinPillH * 0.85)
+      );
+      const coinPillRight = backBtnX - backSize * 0.5 - coinBarGap;
+      const coinPillLeft = coinPillRight - coinPillW;
+      const coinPillCy = backBtnY;
+
+      const coinPillGfx = this.add.graphics();
+      // Subtle drop shadow
+      coinPillGfx.fillStyle(0x0b161c, 0.34);
+      coinPillGfx.fillRoundedRect(
+        coinPillLeft + coinIconSize * 0.32,
+        coinPillCy - coinPillH * 0.5 + 2,
+        coinPillW - coinIconSize * 0.32,
+        coinPillH,
+        coinPillH * 0.5
+      );
+      // Translucent dark-slate pill body matching mockup
+      coinPillGfx.fillStyle(0x47555f, 0.88);
+      coinPillGfx.fillRoundedRect(
+        coinPillLeft + coinIconSize * 0.32,
+        coinPillCy - coinPillH * 0.5,
+        coinPillW - coinIconSize * 0.32,
+        coinPillH,
+        coinPillH * 0.5
+      );
+      coinPillGfx.lineStyle(1.5, 0xffffff, 0.24);
+      coinPillGfx.strokeRoundedRect(
+        coinPillLeft + coinIconSize * 0.32,
+        coinPillCy - coinPillH * 0.5,
+        coinPillW - coinIconSize * 0.32,
+        coinPillH,
+        coinPillH * 0.5
+      );
+      children.push(coinPillGfx);
+
+      const coinIconCx = coinPillLeft + coinIconSize * 0.48;
+      if (this.textures.exists('hud_coin')) {
+        const coinImg = this.add
+          .image(coinIconCx, coinPillCy, 'hud_coin')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(coinIconSize, coinIconSize);
+        children.push(coinImg);
+      }
+      const coinTextAreaLeft = coinIconCx + coinIconSize * 0.44;
+      const coinTextAreaRight = coinPillRight - coinPillH * 0.28;
+      coinCountText.setPosition((coinTextAreaLeft + coinTextAreaRight) * 0.5, coinPillCy);
+      children.push(coinCountText);
+
+      // Reserve side gutters for Left/Right episode arrows
+      const arrowGutter = portrait
+        ? Math.max(36, Math.round(vw * 0.10))
+        : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
+
+      // Main frosted rounded panel (735x569 aspect ~1.2917) with header notch, 5x3 grid, dots, and bottom chest bar
+      const PANEL_RATIO = 735 / 569;
+      let cardW: number;
+      let cardH: number;
+      if (portrait) {
+        const maxW = Math.min(vw - arrowGutter * 2 - 8, 430);
+        const maxH = Math.min(Math.round(vh * 0.50), 390);
+        cardW = Math.min(maxW, Math.round(maxH * PANEL_RATIO));
+        cardH = Math.round(cardW / PANEL_RATIO);
+      } else {
+        const maxH = Math.min(Math.round(vh * 0.85), 565);
+        const maxW = Math.min(Math.round(vw * 0.535), Math.round(maxH * PANEL_RATIO));
+        cardW = maxW;
+        cardH = Math.round(cardW / PANEL_RATIO);
+      }
       const cardCx = portrait
         ? vw * 0.5
-        : Math.max(arrowGutter + cardW * 0.5 + 10, Math.round(vw * 0.34));
+        : Math.max(arrowGutter + cardW * 0.5 + 10, Math.round(vw * 0.375));
       const cardCy = portrait
-        ? Math.max(cardH * 0.5 + backMargin + backSize + 4, vh * 0.34)
-        : Math.round((vh - dotsBandH) * 0.5);
+        ? Math.max(cardH * 0.5 + backMargin + backSize + 8, vh * 0.36)
+        : Math.round(vh * 0.51);
       const cardLeft = cardCx - cardW * 0.5;
       const cardTop = cardCy - cardH * 0.5;
       const cardRight = cardLeft + cardW;
       const cardBottom = cardTop + cardH;
 
-      // Pedestal + Boss character on the right (or below the dots in portrait)
-      const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 9;
+      // Pedestal + Boss character on the right (or below the panel in portrait)
+      const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 15;
       const isBossDefeated = s.completedLevels.includes(bossLevelNum);
       const bossTexKey =
         isBossDefeated && this.textures.exists(epDef.bossDefeatedKey)
           ? epDef.bossDefeatedKey
           : epDef.bossNormalKey;
 
-      const availRightW = Math.max(160, vw - arrowGutter - cardRight - 16);
-      const availBottomH = Math.max(110, vh - (cardBottom + dotsBandH) - 10);
+      const availRightW = Math.max(150, vw - arrowGutter - cardRight - 14);
+      const availBottomH = Math.max(110, vh - cardBottom - 10);
 
       const pedestalW = portrait
-        ? Math.min(vw * 0.58, availBottomH * 1.15, 265)
-        : Math.min(availRightW * 0.88, vh * 0.52, 400);
+        ? Math.min(vw * 0.56, availBottomH * 1.15, 255)
+        : Math.min(availRightW * 0.88, vh * 0.48, 370);
       const pedestalH = pedestalW * (433 / 1122);
       const pedestalCx = portrait
         ? vw * 0.5
@@ -3341,27 +3436,24 @@ export class HudScene extends Phaser.Scene {
         const contentW = Math.max(1, bW * metrics.contentWidthRatio);
         const contentH = Math.max(1, bH * metrics.contentHeightRatio);
 
-        // Unified target visible height matching Episode 1 Thunderhorn as reference
         const baseTargetVisibleH = portrait
           ? Math.max(76, (availBottomH - pedestalH * 0.42) * 0.94)
-          : Math.min(vh * 0.46, pedestalW * 0.88);
+          : Math.min(vh * 0.44, pedestalW * 0.88);
         const targetVisibleH = baseTargetVisibleH * metrics.visualHeightMult;
-        const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.76;
+        const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.68;
         const clampedTargetH = Math.min(targetVisibleH, maxPortraitH);
         const baseMaxVisibleW = portrait
           ? Math.max(92, vw * 0.50)
-          : Math.max(130, Math.min(availRightW * 0.84, pedestalW * 0.94));
+          : Math.max(120, Math.min(availRightW * 0.84, pedestalW * 0.94));
         const maxVisibleW = baseMaxVisibleW * (metrics.maxWidthMult ?? 1);
 
         const bScale = Math.min(clampedTargetH / contentH, maxVisibleW / contentW);
         const renderedVisibleW = contentW * bScale;
 
-        // Place boss feet directly on the green grass top surface of the pedestal
         const feetY = pedestalBottomY - pedestalH * 0.68;
         const bossY = feetY + bH * bScale * metrics.feetBottomPadRatio;
         const bossX = pedestalCx + bW * bScale * (metrics.offsetXRatio ?? 0);
 
-        // Ground contact shadow aligned cleanly with the boss's feet on the pedestal top
         const shadowW = Math.min(
           pedestalW * 0.68,
           Math.max(pedestalW * 0.30, renderedVisibleW * metrics.shadowWidthRatio)
@@ -3391,7 +3483,7 @@ export class HudScene extends Phaser.Scene {
 
       // Boss name plaque text centered on the pedestal's cream front oval
       const plaqueY = pedestalBottomY - pedestalH * 0.285;
-      const plaqueFontPx = Math.max(13, Math.round(pedestalH * 0.20));
+      const plaqueFontPx = Math.max(12, Math.round(pedestalH * 0.20));
       const bossPlaqueLabel = this.add
         .text(pedestalCx, plaqueY, epDef.bossName[s.language], {
           fontFamily: "'Balsamiq Sans', sans-serif",
@@ -3407,72 +3499,104 @@ export class HudScene extends Phaser.Scene {
       }
       children.push(bossPlaqueLabel);
 
-      const cardGfx = this.add.graphics();
-      cardGfx.fillStyle(0xe8f6f3, 0.78);
-      cardGfx.fillRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
-      cardGfx.lineStyle(2, 0xffffff, 0.65);
-      cardGfx.strokeRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
+      // Panel backdrop using the uploaded selector_panel PNG (with crisp vector fallback)
+      const headerH = Math.round(cardH * 0.122);
+      const headerW = Math.round(cardW * 0.56);
+      const bottomBarTop = cardTop + Math.round(cardH * 0.80);
+      const bottomBarH = cardBottom - bottomBarTop;
 
-      const headerH = compact ? 42 : 52;
-      const headerW = Math.min(cardW - 40, Math.round(cardW * 0.82));
-      cardGfx.fillStyle(0xf5fbfa, 0.92);
-      cardGfx.fillRoundedRect(cardCx - headerW * 0.5, cardTop + 2, headerW, headerH, {
-        tl: 0,
-        tr: 0,
-        bl: 22,
-        br: 22,
-      });
-      children.push(cardGfx);
+      if (this.textures.exists('selector_panel')) {
+        const panelImg = this.add
+          .image(cardCx, cardCy, 'selector_panel')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(cardW, cardH);
+        children.push(panelImg);
+      } else {
+        const cardGfx = this.add.graphics();
+        cardGfx.fillStyle(0xd2ebf5, 0.90);
+        cardGfx.fillRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
+        cardGfx.fillStyle(0xf5fcff, 0.96);
+        cardGfx.fillRoundedRect(cardLeft + 2, bottomBarTop, cardW - 4, bottomBarH - 2, {
+          tl: 0,
+          tr: 0,
+          bl: 26,
+          br: 26,
+        });
+        cardGfx.fillStyle(0xf5fcff, 0.96);
+        cardGfx.fillRoundedRect(cardCx - headerW * 0.5, cardTop + 2, headerW, headerH, {
+          tl: 0,
+          tr: 0,
+          bl: 20,
+          br: 20,
+        });
+        cardGfx.lineStyle(2, 0xffffff, 0.85);
+        cardGfx.strokeRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
+        children.push(cardGfx);
+      }
 
-      const headerFontPx = compact ? 17 : Math.min(25, Math.max(17, Math.round(cardW * 0.048)));
+      // Episode Title inside top white notch
+      const headerFontPx = Math.max(15, Math.min(26, Math.round(headerH * 0.44)));
       const headerTitle = this.add
-        .text(cardCx, cardTop + 2 + headerH * 0.5, epDef.title[s.language], {
+        .text(cardCx, cardTop + headerH * 0.50, epDef.title[s.language], {
           fontFamily: "'Balsamiq Sans', sans-serif",
           fontStyle: '700',
           fontSize: `${headerFontPx}px`,
-          color: '#6b502a',
+          color: '#6e1b1b',
+          padding: { x: 4, y: 2 },
         })
         .setOrigin(0.5);
-      const maxHeaderW = headerW - 24;
+      const maxHeaderW = headerW - 22;
       if (headerTitle.width > maxHeaderW && headerTitle.width > 0) {
         headerTitle.setScale(maxHeaderW / headerTitle.width);
       }
       children.push(headerTitle);
 
-      // 3x3 Grid for 9 levels
-      const gridTop = cardTop + headerH + 14;
-      const gridBottom = cardTop + cardH - 16;
-      const availW = cardW - 44;
-      const availH = gridBottom - gridTop;
-      const gapX = compact ? 10 : 18;
-      const gapY = compact ? 10 : 14;
-      const maxTileW = (availW - gapX * 2) / 3;
-      const maxTileH = (availH - gapY * 2) / 3;
-      const tileH = Math.floor(Math.min(maxTileH, maxTileW / (212 / 192)));
-      const tileW = Math.round(tileH * (212 / 192));
+      // 5x3 Grid for 15 levels inside the frosted-blue body above the dots
+      const dotsY = bottomBarTop - Math.round(cardH * 0.055);
+      const gridTop = cardTop + headerH + Math.round(cardH * 0.025);
+      const gridBottom = dotsY - Math.round(cardH * 0.048);
+      const padX = Math.round(cardW * 0.055);
+      const availGridW = cardW - padX * 2;
+      const availGridH = Math.max(80, gridBottom - gridTop);
+      const cols = 5;
+      const rows = 3;
+      const gapX = Math.max(6, Math.round(cardW * 0.022));
+      const gapY = Math.max(6, Math.round(cardH * 0.022));
+      const BTN_RATIO = 220 / 177;
+      const maxTileW = (availGridW - gapX * (cols - 1)) / cols;
+      const maxTileH = (availGridH - gapY * (rows - 1)) / rows;
+      const tileH = Math.floor(Math.min(maxTileH, maxTileW / BTN_RATIO));
+      const tileW = Math.round(tileH * BTN_RATIO);
 
-      const totalGridW = tileW * 3 + gapX * 2;
-      const totalGridH = tileH * 3 + gapY * 2;
+      const totalGridW = tileW * cols + gapX * (cols - 1);
+      const totalGridH = tileH * rows + gapY * (rows - 1);
       const startX = cardCx - totalGridW * 0.5 + tileW * 0.5;
-      const startY = gridTop + (availH - totalGridH) * 0.5 + tileH * 0.5;
+      const startY = gridTop + (availGridH - totalGridH) * 0.5 + tileH * 0.5;
+
+      const lockedTex = this.textures.exists('lvl_btn_locked') ? 'lvl_btn_locked' : 'lvl_button_03';
+      const openTex = this.textures.exists('lvl_btn_open') ? 'lvl_btn_open' : 'lvl_button_02';
+      const goldTex = this.textures.exists('lvl_btn_gold') ? 'lvl_btn_gold' : 'lvl_button_01';
+      const padlockTex = this.textures.exists('lvl_btn_padlock') ? 'lvl_btn_padlock' : 'lvl_button_lock';
+      const starGoldTex = this.textures.exists('selector_star_gold') ? 'selector_star_gold' : 'ui_star_filled';
+      const starGrayTex = this.textures.exists('selector_star_gray') ? 'selector_star_gray' : 'ui_star_empty';
 
       for (let idx = 0; idx < LEVELS.length; idx++) {
         const levelNum = idx + 1;
-        const col = idx % 3;
-        const row = Math.floor(idx / 3);
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
         const tx = startX + col * (tileW + gapX);
         const ty = startY + row * (tileH + gapY);
 
         const isUnlocked = levelNum <= s.unlockedLevel;
-        const isCompleted = s.completedLevels.includes(levelNum);
-        const starsEarned = s.levelStars[String(levelNum)] ?? 0;
+        const starsEarned = Math.min(3, Math.max(0, s.levelStars[String(levelNum)] ?? 0));
 
         const tile = this.add.container(tx, ty);
         if (!isUnlocked) {
-          const bg = this.add.image(0, 0, 'lvl_button_03').setDisplaySize(tileW, tileH);
-          const lockH = Math.round(tileH * 0.46);
-          const lockW = Math.round(lockH * (84 / 110));
-          const lockIcon = this.add.image(0, 0, 'lvl_button_lock').setDisplaySize(lockW, lockH);
+          // State 1: Locked — clicking triggers padlock shake animation
+          const bg = this.add.image(0, 0, lockedTex).setDisplaySize(tileW, tileH);
+          const lockH = Math.round(tileH * 0.48);
+          const lockW = Math.round(lockH * (73 / 86));
+          const lockIcon = this.add.image(0, 0, padlockTex).setDisplaySize(lockW, lockH);
           tile.add([bg, lockIcon]);
           tile.setSize(tileW, tileH);
           tile.setInteractive({ useHandCursor: true });
@@ -3482,8 +3606,8 @@ export class HudScene extends Phaser.Scene {
             this.tweens.killTweensOf(tile);
             lockIcon.setPosition(0, 0).setAngle(0);
             tile.setPosition(tx, ty);
-            const shakeAmpX = Math.max(5, Math.round(tileW * 0.065));
-            const tileAmpX = Math.max(2, Math.round(tileW * 0.022));
+            const shakeAmpX = Math.max(5, Math.round(tileW * 0.075));
+            const tileAmpX = Math.max(2, Math.round(tileW * 0.024));
             this.tweens.addCounter({
               from: 0,
               to: 1,
@@ -3493,7 +3617,7 @@ export class HudScene extends Phaser.Scene {
                 if (!lockIcon.active || !tile.active) return;
                 const p = tw.getValue() ?? 0;
                 const osc = Math.sin(p * Math.PI * 6) * (1 - p);
-                lockIcon.setPosition(osc * shakeAmpX, 0).setAngle(osc * 12);
+                lockIcon.setPosition(osc * shakeAmpX, 0).setAngle(osc * 14);
                 tile.setPosition(tx + osc * tileAmpX, ty);
               },
               onComplete: () => {
@@ -3503,26 +3627,29 @@ export class HudScene extends Phaser.Scene {
             });
           });
         } else {
-          const texKey = isCompleted && starsEarned >= 3 ? 'lvl_button_01' : 'lvl_button_02';
+          // State 2 (0-2 stars): open gray button | State 3 (3 stars): golden button
+          const isThreeStar = starsEarned >= 3;
+          const texKey = isThreeStar ? goldTex : openTex;
           const bg = this.add.image(0, 0, texKey).setDisplaySize(tileW, tileH);
-          const numFontPx = Math.max(20, Math.round(tileH * 0.38));
+          const numFontPx = Math.max(16, Math.round(tileH * 0.41));
           const numText = this.add
-            .text(0, -tileH * 0.14, `${levelNum}`, {
+            .text(0, -tileH * 0.16, `${levelNum}`, {
               fontFamily: "'Balsamiq Sans', sans-serif",
               fontStyle: '700',
               fontSize: `${numFontPx}px`,
-              color: '#5c4119',
+              color: '#7a1c1c',
+              padding: { x: 2, y: 2 },
             })
             .setOrigin(0.5);
 
           tile.add([bg, numText]);
 
           // 3 stars row in lower portion of unlocked level tile
-          const starSize = Math.max(12, Math.round(tileH * 0.23));
-          const starGap = Math.round(starSize * 1.06);
-          const starY = tileH * 0.24;
+          const starSize = Math.max(11, Math.round(tileH * 0.25));
+          const starGap = Math.round(starSize * 1.05);
+          const starY = tileH * 0.23;
           for (let st = 0; st < 3; st++) {
-            const starTex = st < starsEarned ? 'ui_star_filled' : 'ui_star_empty';
+            const starTex = st < starsEarned ? starGoldTex : starGrayTex;
             const starImg = this.add
               .image((st - 1) * starGap, starY, starTex)
               .setDisplaySize(starSize, starSize);
@@ -3548,13 +3675,12 @@ export class HudScene extends Phaser.Scene {
         children.push(tile);
       }
 
-      // Page indicator dots under the 9-level block (7 episodes: larger green active dot, cream-white inactive dots)
-      const dotsY = Math.min(vh - (compact ? 16 : 24), cardBottom + (compact ? 20 : 28));
-      const activeDotSize = compact ? 24 : Math.min(34, Math.max(24, Math.round(vh * 0.044)));
-      const inactiveDotSize = compact ? 19 : Math.min(27, Math.max(19, Math.round(vh * 0.035)));
+      // Episode page indicator dots inside the lower blue area of the panel (matching mockup)
+      const activeDotSize = Math.max(15, Math.min(24, Math.round(cardH * 0.044)));
+      const inactiveDotSize = Math.max(13, Math.min(20, Math.round(cardH * 0.037)));
       const dotSpacing = Math.min(
-        compact ? 32 : 48,
-        Math.max(activeDotSize + 8, (cardW - 28) / Math.max(1, epCount - 1))
+        Math.round(cardW * 0.072),
+        Math.max(activeDotSize + 8, (cardW * 0.65) / Math.max(1, epCount - 1))
       );
       const dotsStartX = cardCx - ((epCount - 1) * dotSpacing) * 0.5;
 
@@ -3571,14 +3697,14 @@ export class HudScene extends Phaser.Scene {
         } else {
           const r = dotSize * 0.5;
           const dotGfx = this.add.graphics();
-          dotGfx.fillStyle(isCurrent ? 0x4cd964 : 0xfff8dc, 1);
+          dotGfx.fillStyle(isCurrent ? 0x4cd964 : 0xffffff, 1);
           dotGfx.fillCircle(0, 0, r);
-          dotGfx.lineStyle(isCurrent ? 3 : 2.5, 0x162b1c, 0.95);
+          dotGfx.lineStyle(2, 0x243440, 0.9);
           dotGfx.strokeCircle(0, 0, r);
           dotContainer.add(dotGfx);
         }
 
-        const hitSize = Math.max(30, activeDotSize + 10);
+        const hitSize = Math.max(26, activeDotSize + 10);
         const dotHit = this.add.circle(0, 0, hitSize * 0.5, 0x000000, 0);
         dotContainer.addAt(dotHit, 0);
         dotContainer.setSize(hitSize, hitSize);
@@ -3599,13 +3725,123 @@ export class HudScene extends Phaser.Scene {
         children.push(dotContainer);
       }
 
-      // Left & Right side navigation arrows for switching episodes (extracted from reference mockup)
+      // Bottom white bar: Chest & 45-Star Counter
+      const epStars = Math.min(s.episodeStarsTotal || 45, Math.max(0, s.episodeStars ?? 0));
+      const epStarsTotal = s.episodeStarsTotal || 45;
+      const playChestAnimNow = Boolean(s.shouldPlayChestOpen);
+      const chestAlreadyOpen = Boolean(s.episodeChestOpened) && !playChestAnimNow;
+
+      const infoCx = cardCx - cardW * 0.105;
+      const labelFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.21)));
+      const chestLabel = this.add
+        .text(infoCx, bottomBarTop + bottomBarH * 0.30, chestAlreadyOpen ? t.selectorChestOpened : t.selectorOpenChest, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
+          fontSize: `${labelFontPx}px`,
+          color: '#1e2a32',
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5);
+      children.push(chestLabel);
+
+      // Star counter badge ("0 / 45" .. "45 / 45")
+      const starBadgeY = bottomBarTop + bottomBarH * 0.68;
+      const starBadgeFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.22)));
+      const starBadgeH = Math.max(22, Math.round(bottomBarH * 0.30));
+      const starBadgeIconSize = Math.round(starBadgeH * 1.18);
+      const starCountText = this.add
+        .text(0, 0, `${epStars} / ${epStarsTotal}`, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
+          fontSize: `${starBadgeFontPx}px`,
+          color: '#182b47',
+          padding: { x: 4, y: 2 },
+        })
+        .setOrigin(0.5, 0.5);
+      const starPillW = Math.max(Math.round(cardW * 0.14), Math.ceil(starCountText.width + starBadgeH * 0.95));
+      const starGroupW = starBadgeIconSize * 0.55 + starPillW;
+      const starIconX = infoCx - starGroupW * 0.5 + starBadgeIconSize * 0.45;
+      const starPillLeft = starIconX + starBadgeIconSize * 0.12;
+
+      const starPillGfx = this.add.graphics();
+      starPillGfx.fillStyle(0xdbeeff, 0.95);
+      starPillGfx.fillRoundedRect(
+        starPillLeft,
+        starBadgeY - starBadgeH * 0.5,
+        starPillW,
+        starBadgeH,
+        starBadgeH * 0.5
+      );
+      starPillGfx.lineStyle(1.5, 0xb2d8f7, 0.9);
+      starPillGfx.strokeRoundedRect(
+        starPillLeft,
+        starBadgeY - starBadgeH * 0.5,
+        starPillW,
+        starBadgeH,
+        starBadgeH * 0.5
+      );
+      children.push(starPillGfx);
+
+      const badgeStarImg = this.add
+        .image(starIconX, starBadgeY, starGoldTex)
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(starBadgeIconSize, starBadgeIconSize);
+      children.push(badgeStarImg);
+
+      starCountText.setPosition(starPillLeft + starPillW * 0.54, starBadgeY);
+      children.push(starCountText);
+
+      // Treasure Chest on the right side of the bottom bar (anchored bottom-center)
+      const chestCx = cardCx + cardW * 0.145;
+      const chestBottomY = cardBottom - Math.round(cardH * 0.015);
+      const chestTargetH = Math.round(cardH * 0.168);
+      const chestClosedKey = this.textures.exists('selector_chest_closed')
+        ? 'selector_chest_closed'
+        : 'hud_star';
+      const chestOpenKey = this.textures.exists('selector_chest_open')
+        ? 'selector_chest_open'
+        : chestClosedKey;
+
+      // Persistent gentle golden glow behind an already-opened chest
+      if (chestAlreadyOpen && this.textures.exists('checkpoint_glow')) {
+        const openGlow = this.add
+          .image(chestCx, chestBottomY - chestTargetH * 0.52, 'checkpoint_glow')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(chestTargetH * 1.9, chestTargetH * 1.6)
+          .setTint(0xffe178)
+          .setAlpha(0.32)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.add({
+          targets: openGlow,
+          alpha: { from: 0.24, to: 0.44 },
+          scaleX: { from: openGlow.scaleX * 0.94, to: openGlow.scaleX * 1.06 },
+          scaleY: { from: openGlow.scaleY * 0.94, to: openGlow.scaleY * 1.06 },
+          duration: 1600,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        children.push(openGlow);
+      }
+
+      const initialChestKey = chestAlreadyOpen ? chestOpenKey : chestClosedKey;
+      const chestImg = this.add
+        .image(chestCx, chestBottomY, initialChestKey)
+        .setOrigin(0.5, 1);
+      const chestNaturalH = chestImg.height || 277;
+      const chestNaturalW = chestImg.width || 336;
+      const chestScale = chestTargetH / chestNaturalH;
+      chestImg.setScale(chestScale);
+      const chestDisplayW = chestNaturalW * chestScale;
+      children.push(chestImg);
+
+      // Left & Right side navigation arrows for switching episodes
       const makeEpisodeArrow = (dir: -1 | 1, ax: number, ay: number) => {
         const arrowTexKey = dir < 0 ? 'selector_arrow_left' : 'selector_arrow_right';
-        const arrowH = portrait ? 62 : compact ? 74 : Math.min(126, Math.round(vh * 0.19));
+        const arrowH = portrait ? 58 : compact ? 70 : Math.min(122, Math.round(vh * 0.185));
         const arrowW = Math.round(arrowH * (99 / 186));
-        const hitW = Math.max(50, arrowW + 22);
-        const hitH = Math.max(72, arrowH + 24);
+        const hitW = Math.max(48, arrowW + 22);
+        const hitH = Math.max(70, arrowH + 24);
 
         const arrowContainer = this.add.container(ax, ay);
         const hitRect = this.add.rectangle(0, 0, hitW, hitH, 0x000000, 0);
@@ -3656,6 +3892,23 @@ export class HudScene extends Phaser.Scene {
       children.push(leftArrow, rightArrow);
 
       this.overlayContainer.add(children);
+
+      // Trigger high-quality chest opening animation when returning with 45/45 stars!
+      if (playChestAnimNow) {
+        this.hudState.shouldPlayChestOpen = false;
+        this.hudState.episodeChestOpened = true;
+        gameBus.emit('ui:chest-opened', s.episodeIndex);
+        this.playChestOpenAnimation(
+          chestImg,
+          chestCx,
+          chestBottomY,
+          chestDisplayW,
+          chestTargetH,
+          chestOpenKey,
+          chestLabel,
+          t.selectorChestOpened
+        );
+      }
       return;
     }
 
@@ -3747,5 +4000,272 @@ export class HudScene extends Phaser.Scene {
     toSelectorBtn.setPosition(cx, cardTop + cardH - (compact ? 44 : 50));
 
     this.overlayContainer.add([dim, card, heading, body, actionBtn, toSelectorBtn]);
+  }
+
+  private playChestOpenAnimation(
+    chestImg: Phaser.GameObjects.Image,
+    chestCx: number,
+    chestBottomY: number,
+    chestDisplayW: number,
+    chestTargetH: number,
+    openTexKey: string,
+    chestLabel: Phaser.GameObjects.Text,
+    openedLabelStr: string
+  ): void {
+    const chestMidY = chestBottomY - chestTargetH * 0.48;
+    const baseScaleX = chestImg.scaleX;
+    const baseScaleY = chestImg.scaleY;
+
+    const playSfx = (key: string, volume: number, rate = 1) => {
+      if (!this.hudState.muted && this.cache.audio.exists(key)) {
+        try {
+          this.sound.play(key, { volume, rate });
+        } catch {
+          // Ignore before audio unlock
+        }
+      }
+    };
+
+    // 1. Rotating golden sunbeam rays behind the chest
+    const raysGfx = this.add.graphics().setPosition(chestCx, chestMidY).setAlpha(0);
+    const rayCount = 12;
+    const rayOuterR = Math.max(chestDisplayW, chestTargetH) * 0.96;
+    for (let i = 0; i < rayCount; i++) {
+      const a0 = (i / rayCount) * Math.PI * 2;
+      const a1 = a0 + (Math.PI * 2) / (rayCount * 2.5);
+      raysGfx.fillStyle(i % 2 === 0 ? 0xffe478 : 0xfff6c2, 0.36);
+      raysGfx.beginPath();
+      raysGfx.moveTo(0, 0);
+      raysGfx.lineTo(Math.cos(a0) * rayOuterR, Math.sin(a0) * rayOuterR);
+      raysGfx.lineTo(Math.cos(a1) * rayOuterR, Math.sin(a1) * rayOuterR);
+      raysGfx.closePath();
+      raysGfx.fillPath();
+    }
+    raysGfx.setBlendMode(Phaser.BlendModes.ADD);
+    const chestIndex = this.overlayContainer.getIndex(chestImg);
+    this.overlayContainer.addAt(raysGfx, Math.max(0, chestIndex));
+
+    // 2. Soft golden radial aura behind the chest
+    let auraGlow: Phaser.GameObjects.Image | undefined;
+    if (this.textures.exists('checkpoint_glow')) {
+      auraGlow = this.add
+        .image(chestCx, chestMidY, 'checkpoint_glow')
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(chestTargetH * 1.6, chestTargetH * 1.4)
+        .setTint(0xffdf6b)
+        .setAlpha(0)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.overlayContainer.addAt(auraGlow, Math.max(0, this.overlayContainer.getIndex(chestImg)));
+    }
+
+    // Continuous gentle ray rotation
+    this.tweens.add({
+      targets: raysGfx,
+      angle: 360,
+      duration: 8500,
+      repeat: -1,
+      ease: 'Linear',
+    });
+
+    // Stage 1 (0..540ms): Anticipation — glow builds & chest rattles with accelerating excitement
+    playSfx('sfx_gem', 0.45, 0.85);
+    if (auraGlow) {
+      this.tweens.add({
+        targets: auraGlow,
+        alpha: 0.62,
+        scaleX: auraGlow.scaleX * 1.25,
+        scaleY: auraGlow.scaleY * 1.25,
+        duration: 540,
+        ease: 'Quad.easeIn',
+      });
+    }
+    this.tweens.add({
+      targets: raysGfx,
+      alpha: 0.55,
+      scaleX: { from: 0.35, to: 0.95 },
+      scaleY: { from: 0.35, to: 0.95 },
+      duration: 540,
+      ease: 'Quad.easeOut',
+    });
+
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 520,
+      ease: 'Quad.easeIn',
+      onUpdate: (tw) => {
+        if (!chestImg.active) return;
+        const p = tw.getValue() ?? 0;
+        const shake = Math.sin(p * Math.PI * 10) * (3 + p * 7);
+        const tilt = Math.sin(p * Math.PI * 10) * (3 + p * 7);
+        chestImg.setPosition(chestCx + shake, chestBottomY);
+        chestImg.setAngle(tilt);
+        chestImg.setScale(baseScaleX * (1 + p * 0.08), baseScaleY * (1 - p * 0.09));
+      },
+      onComplete: () => {
+        if (!chestImg.active) return;
+        chestImg.setPosition(chestCx, chestBottomY).setAngle(0);
+
+        // Stage 2 (520..660ms): Squash down then explosive pop-open!
+        this.tweens.add({
+          targets: chestImg,
+          scaleX: baseScaleX * 1.18,
+          scaleY: baseScaleY * 0.82,
+          duration: 100,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            if (!chestImg.active) return;
+
+            // Layered celebratory chimes!
+            playSfx('sfx_key', 0.65, 1.0);
+            playSfx('sfx_door', 0.52, 1.12);
+
+            // Swap texture to open chest at the exact pop moment, preserving visual width
+            chestImg.setTexture(openTexKey);
+            const openNaturalW = chestImg.width || 326;
+            const openScale = chestDisplayW / openNaturalW;
+
+            chestImg.setScale(openScale * 0.88, openScale * 1.24);
+            chestImg.setPosition(chestCx, chestBottomY - 14);
+
+            if (chestLabel.active) {
+              chestLabel.setText(openedLabelStr);
+              this.tweens.add({
+                targets: chestLabel,
+                scaleX: { from: 1.18, to: 1 },
+                scaleY: { from: 1.18, to: 1 },
+                duration: 280,
+                ease: 'Back.easeOut',
+              });
+            }
+
+            // Bright flash burst + expanding golden shockwave ring
+            const flashRing = this.add.graphics().setPosition(chestCx, chestMidY);
+            flashRing.lineStyle(5, 0xfff8cc, 0.95);
+            flashRing.strokeCircle(0, 0, chestTargetH * 0.35);
+            flashRing.setBlendMode(Phaser.BlendModes.ADD);
+            this.overlayContainer.add(flashRing);
+            this.tweens.add({
+              targets: flashRing,
+              scaleX: 3.1,
+              scaleY: 3.1,
+              alpha: 0,
+              duration: 540,
+              ease: 'Cubic.easeOut',
+              onComplete: () => {
+                if (flashRing.active) flashRing.destroy();
+              },
+            });
+
+            if (this.textures.exists('checkpoint_glow')) {
+              const burstFlash = this.add
+                .image(chestCx, chestMidY - chestTargetH * 0.08, 'checkpoint_glow')
+                .setOrigin(0.5, 0.5)
+                .setDisplaySize(chestTargetH * 2.6, chestTargetH * 2.2)
+                .setTint(0xfffbe0)
+                .setAlpha(0.95)
+                .setBlendMode(Phaser.BlendModes.ADD);
+              this.overlayContainer.add(burstFlash);
+              this.tweens.add({
+                targets: burstFlash,
+                scaleX: burstFlash.scaleX * 1.45,
+                scaleY: burstFlash.scaleY * 1.45,
+                alpha: 0,
+                duration: 520,
+                ease: 'Cubic.easeOut',
+                onComplete: () => {
+                  if (burstFlash.active) burstFlash.destroy();
+                },
+              });
+            }
+
+            // Stage 3: Fountain of 28 golden sparkles & star glints (pure light, no item flying out)
+            const sparkKey = this.textures.exists('sparkle_px') ? 'sparkle_px' : 'selector_star_gold';
+            const starKey = this.textures.exists('selector_star_gold') ? 'selector_star_gold' : sparkKey;
+            const sparkTints = [0xfffdf0, 0xffe46b, 0xffc83d, 0xfff2a6];
+            for (let i = 0; i < 28; i++) {
+              const useStar = i % 5 === 0;
+              const px = chestCx + Phaser.Math.FloatBetween(-chestDisplayW * 0.28, chestDisplayW * 0.28);
+              const py = chestMidY - Phaser.Math.FloatBetween(0, chestTargetH * 0.16);
+              const pImg = this.add
+                .image(px, py, useStar ? starKey : sparkKey)
+                .setOrigin(0.5, 0.5)
+                .setTint(sparkTints[i % sparkTints.length])
+                .setBlendMode(useStar ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
+              const startSize = useStar
+                ? Phaser.Math.FloatBetween(11, 18)
+                : Phaser.Math.FloatBetween(10, 22);
+              pImg.setDisplaySize(startSize, startSize);
+              this.overlayContainer.add(pImg);
+
+              const angleRad = Phaser.Math.FloatBetween(-Math.PI * 0.92, -Math.PI * 0.08);
+              const dist = Phaser.Math.FloatBetween(chestTargetH * 0.65, chestTargetH * 1.85);
+              const targetX = px + Math.cos(angleRad) * dist;
+              const targetY = py + Math.sin(angleRad) * dist - Phaser.Math.FloatBetween(6, 26);
+              const dur = Phaser.Math.Between(620, 1180);
+              const delay = Phaser.Math.Between(0, 140);
+
+              this.tweens.add({
+                targets: pImg,
+                x: targetX,
+                y: targetY,
+                angle: Phaser.Math.Between(-160, 160),
+                alpha: { from: 1, to: 0 },
+                scaleX: pImg.scaleX * 0.22,
+                scaleY: pImg.scaleY * 0.22,
+                delay,
+                duration: dur,
+                ease: 'Cubic.easeOut',
+                onComplete: () => {
+                  if (pImg.active) pImg.destroy();
+                },
+              });
+            }
+
+            // Stage 4: Bouncy settle of the opened chest & soften rays into cozy ongoing glow
+            this.tweens.add({
+              targets: chestImg,
+              y: chestBottomY,
+              scaleX: openScale,
+              scaleY: openScale,
+              duration: 460,
+              ease: 'Bounce.easeOut',
+            });
+
+            this.tweens.add({
+              targets: raysGfx,
+              alpha: 0,
+              scaleX: 0.72,
+              scaleY: 0.72,
+              duration: 950,
+              ease: 'Sine.easeInOut',
+              onComplete: () => {
+                if (raysGfx.active) raysGfx.destroy();
+              },
+            });
+
+            if (auraGlow?.active) {
+              this.tweens.add({
+                targets: auraGlow,
+                alpha: 0.36,
+                duration: 750,
+                ease: 'Sine.easeOut',
+                onComplete: () => {
+                  if (!auraGlow?.active) return;
+                  this.tweens.add({
+                    targets: auraGlow,
+                    alpha: { from: 0.26, to: 0.44 },
+                    duration: 1500,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut',
+                  });
+                },
+              });
+            }
+          },
+        });
+      },
+    });
   }
 }

@@ -30,6 +30,7 @@ export interface GameEvents {
   'ui:unlock-audio': () => void;
   'ui:fire-flame': () => void;
   'ui:cheat-delta': (kind: 'heart' | 'star' | 'coin', delta: number) => void;
+  'ui:chest-opened': (episodeIndex: number) => void;
 }
 
 export const gameBus = new EventEmitter<GameEvents>();

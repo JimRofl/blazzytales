@@ -233,6 +233,18 @@
     }
     return { width, height, dpr };
   }
+  var BG_SAFE_WIDTH = 1920;
+  var BG_SAFE_HEIGHT = 1080;
+  function computeSafeZoneCoverScale(vw, vh, imgW, imgH) {
+    const safeImgW = Math.max(1, imgW);
+    const safeImgH = Math.max(1, imgH);
+    const coverScale = Math.max(vw / safeImgW, vh / safeImgH);
+    if (safeImgW > BG_SAFE_WIDTH && safeImgH > BG_SAFE_HEIGHT) {
+      const safeContainScale = Math.min(vw / BG_SAFE_WIDTH, vh / BG_SAFE_HEIGHT);
+      return Math.max(coverScale, safeContainScale);
+    }
+    return coverScale;
+  }
 
   // src/scenes/BootScene.ts
   var import_phaser = __toESM(require_phaser_global());
@@ -304,7 +316,13 @@
     6: { en: "Amber Grove", ru: "\u041E\u0433\u043D\u0435\u043D\u043D\u0430\u044F \u0440\u043E\u0449\u0430" },
     7: { en: "Misty Pass", ru: "\u0422\u0443\u043C\u0430\u043D\u043D\u044B\u0439 \u043F\u0435\u0440\u0435\u0432\u0430\u043B" },
     8: { en: "Castle Outskirts", ru: "\u041F\u0440\u0435\u0434\u043C\u0435\u0441\u0442\u044C\u0435 \u0437\u0430\u043C\u043A\u0430" },
-    9: { en: "Thunderhorn", ru: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433" }
+    9: { en: "Mossy Ruins", ru: "\u041C\u0448\u0438\u0441\u0442\u044B\u0435 \u0440\u0443\u0438\u043D\u044B" },
+    10: { en: "Whispering Spire", ru: "\u0428\u0435\u043F\u0447\u0443\u0449\u0438\u0439 \u0448\u043F\u0438\u043B\u044C" },
+    11: { en: "Shadow Ravine", ru: "\u0422\u0435\u043D\u0435\u0432\u043E\u0435 \u0443\u0449\u0435\u043B\u044C\u0435" },
+    12: { en: "Crystal Ascent", ru: "\u0425\u0440\u0443\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043E\u0434\u044A\u0451\u043C" },
+    13: { en: "Obsidian Bridge", ru: "\u041E\u0431\u0441\u0438\u0434\u0438\u0430\u043D\u043E\u0432\u044B\u0439 \u043C\u043E\u0441\u0442" },
+    14: { en: "Citadel Steps", ru: "\u0421\u0442\u0443\u043F\u0435\u043D\u0438 \u0446\u0438\u0442\u0430\u0434\u0435\u043B\u0438" },
+    15: { en: "Thunderhorn", ru: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433" }
   };
   var EN = {
     gameTitle: "Dragon Leap",
@@ -314,6 +332,8 @@
     menuCharacter: "Character",
     menuPlay: "Play",
     episodeHeader: "Episode 1: Dark Forest",
+    selectorOpenChest: "Open chest",
+    selectorChestOpened: "Chest opened!",
     settingsTitle: "Settings",
     settingsReset: "Reset",
     settingsUnlockAll: "Unlock All Levels",
@@ -370,13 +390,15 @@ Stars: ${stars}/${total}`,
     toastRespawnStart: "Oops! Try again!"
   };
   var RU = {
-    gameTitle: "\u041F\u0440\u044B\u0433-\u0414\u0440\u0430\u043A\u043E\u0448\u0430",
+    gameTitle: "Dragon Leap",
     loadingForest: "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u044E\u0442\u0441\u044F",
     menuSettings: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438",
     menuStories: "\u0418\u0441\u0442\u043E\u0440\u0438\u0438",
     menuCharacter: "\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u0436",
     menuPlay: "\u0418\u0433\u0440\u0430\u0442\u044C",
     episodeHeader: "\u042D\u043F\u0438\u0437\u043E\u0434 1: \u0422\u0451\u043C\u043D\u044B\u0439 \u043B\u0435\u0441",
+    selectorOpenChest: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u0443\u043D\u0434\u0443\u043A",
+    selectorChestOpened: "\u0421\u0443\u043D\u0434\u0443\u043A \u043E\u0442\u043A\u0440\u044B\u0442!",
     settingsTitle: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438",
     settingsReset: "\u041E\u0431\u043D\u0443\u043B\u0435\u043D\u0438\u0435",
     settingsUnlockAll: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u0441\u0435 \u0443\u0440\u043E\u0432\u043D\u0438",
@@ -436,14 +458,18 @@ Stars: ${stars}/${total}`,
     return lang === "ru" ? RU : EN;
   }
   function getLevelName(levelId, lang, episodeNum = 1) {
-    const entry = LEVEL_SUBTITLES[levelId];
     const code = `${episodeNum}-${levelId}`;
+    if (levelId === 15) {
+      const epDef = getEpisodeDef(episodeNum - 1);
+      return `${code} ${epDef.bossName[lang]}`;
+    }
+    const entry = LEVEL_SUBTITLES[levelId];
     if (!entry) return lang === "ru" ? `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${code}` : `Level ${code}`;
     return `${code} ${entry[lang]}`;
   }
   function getLevelIntroLines(levelId, lang, episodeNum = 1) {
     const code = `${episodeNum}-${levelId}`;
-    const title = LEVEL_SUBTITLES[levelId]?.[lang] ?? "";
+    const title = levelId === 15 ? getEpisodeDef(episodeNum - 1).bossName[lang] : LEVEL_SUBTITLES[levelId]?.[lang] ?? "";
     return {
       line1: lang === "ru" ? `\u0423\u0440\u043E\u0432\u0435\u043D\u044C ${code}` : `Level ${code}`,
       line2: title
@@ -461,7 +487,8 @@ Stars: ${stars}/${total}`,
 
   // src/platform.ts
   var SAVE_KEY = "puggy_leap_save_v1";
-  var MAX_LEVELS = 9;
+  var MAX_LEVELS = 15;
+  var EPISODE_STARS_TOTAL = MAX_LEVELS * 3;
   var memoryFallback = /* @__PURE__ */ new Map();
   function isEpisodeCompleted(ep) {
     if (!ep || !Array.isArray(ep.completedLevels)) return false;
@@ -470,12 +497,24 @@ Stars: ${stars}/${total}`,
     }
     return true;
   }
+  function getEpisodeCollectedStars(ep) {
+    if (!ep || !ep.levelStars) return 0;
+    let total = 0;
+    for (let lvl = 1; lvl <= MAX_LEVELS; lvl++) {
+      const count = ep.levelStars[String(lvl)];
+      if (typeof count === "number" && Number.isFinite(count) && count > 0) {
+        total += Math.min(3, Math.floor(count));
+      }
+    }
+    return Math.min(EPISODE_STARS_TOTAL, total);
+  }
   function createDefaultEpisodeProgress(unlockedLevel = 1) {
     return {
       unlockedLevel,
       completedLevels: [],
       levelStars: {},
-      levelStarMasks: {}
+      levelStarMasks: {},
+      chestOpened: false
     };
   }
   function createDefaultEpisodes() {
@@ -486,7 +525,7 @@ Stars: ${stars}/${total}`,
     return episodes;
   }
   var DEFAULT_SAVE = {
-    schemaVersion: 6,
+    schemaVersion: 7,
     coins: 0,
     bestLevel: 1,
     unlockedLevel: 1,
@@ -541,7 +580,8 @@ Stars: ${stars}/${total}`,
       unlockedLevel,
       completedLevels: Array.from(completedSet).sort((a, b) => a - b),
       levelStars,
-      levelStarMasks
+      levelStarMasks,
+      chestOpened: Boolean(src.chestOpened)
     };
   }
   function sanitizeSaveData(raw) {
@@ -677,23 +717,93 @@ Stars: ${stars}/${total}`,
       this.loadingElements = [];
     }
     preload() {
-      const { width: vw, height: vh } = syncUiCamera(this);
-      const barW = Math.min(320, vw - 60);
-      const box = this.add.graphics();
-      box.fillStyle(2308139, 0.9);
-      box.fillRoundedRect(vw * 0.5 - barW * 0.5 - 8, vh * 0.5 - 24, barW + 16, 48, 10);
-      box.lineStyle(2, 15254652, 1);
-      box.strokeRoundedRect(vw * 0.5 - barW * 0.5 - 8, vh * 0.5 - 24, barW + 16, 48, 10);
-      const fill = this.add.graphics();
+      this.cameras.main.setBackgroundColor("#000000");
+      let progressValue = 0;
+      const bgRect = this.add.rectangle(0, 0, 1, 1, 0, 1).setOrigin(0, 0).setDepth(0);
+      const box = this.add.graphics().setDepth(2);
+      const fill = this.add.graphics().setDepth(3);
       const initialLang = getInitialLanguage();
-      const label = this.add.text(vw * 0.5, vh * 0.5 - 44, getTranslations(initialLang).loadingForest, {
+      const label = this.add.text(0, 0, getTranslations(initialLang).loadingForest, {
         fontFamily: "'Balsamiq Sans', sans-serif",
         fontStyle: "700",
         fontSize: "20px",
-        color: "#23382b",
-        padding: { x: 6, y: 4 }
-      }).setOrigin(0.5);
-      this.loadingElements = [box, fill, label];
+        color: "#f4f1e6",
+        padding: { x: 8, y: 4 }
+      }).setOrigin(0.5, 1).setDepth(3);
+      let logoImg;
+      let barLeft = 0;
+      let barTop = 0;
+      let barW = 320;
+      let barH = 20;
+      let lastLabelFontSize = 0;
+      const drawProgressFill = () => {
+        if (!fill.active) return;
+        fill.clear();
+        if (progressValue > 0) {
+          fill.fillStyle(16777215, 1);
+          fill.fillRoundedRect(barLeft, barTop, Math.max(8, barW * progressValue), barH, 6);
+        }
+      };
+      const layoutLoadingUi = () => {
+        if (!bgRect.active || !this.cameras?.main) return;
+        const { width: vw, height: vh } = syncUiCamera(this);
+        const compact = Math.min(vw, vh) < 520;
+        bgRect.setPosition(0, 0).setSize(vw, vh);
+        barW = Math.min(compact ? 300 : 380, Math.max(180, vw - 56));
+        barH = compact ? 16 : 20;
+        const boxPad = compact ? 6 : 8;
+        const boxW = barW + boxPad * 2;
+        const boxH = barH + boxPad * 2;
+        const bottomMargin = compact ? 22 : 40;
+        const barCenterY = vh - bottomMargin - boxH * 0.5;
+        barLeft = vw * 0.5 - barW * 0.5;
+        barTop = barCenterY - barH * 0.5;
+        const boxTop = barCenterY - boxH * 0.5;
+        box.clear();
+        box.fillStyle(0, 1);
+        box.fillRoundedRect(vw * 0.5 - boxW * 0.5, boxTop, boxW, boxH, 10);
+        box.lineStyle(2, 16777215, 1);
+        box.strokeRoundedRect(vw * 0.5 - boxW * 0.5, boxTop, boxW, boxH, 10);
+        drawProgressFill();
+        const labelFontSize = compact ? 16 : 20;
+        if (labelFontSize !== lastLabelFontSize) {
+          lastLabelFontSize = labelFontSize;
+          label.setFontSize(labelFontSize);
+        }
+        label.setPosition(vw * 0.5, boxTop - (compact ? 10 : 14));
+        if (logoImg && logoImg.active) {
+          const labelTopY = label.y - label.displayHeight;
+          const availableH = Math.max(80, labelTopY - (compact ? 24 : 44));
+          const maxLogoW = Math.min(vw * (compact ? 0.56 : 0.48), 440);
+          const maxLogoH = Math.min(availableH * 0.72, 290);
+          const scale = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
+          logoImg.setScale(scale);
+          logoImg.setPosition(vw * 0.5, Math.round(labelTopY * 0.52));
+        }
+      };
+      const showLogo = () => {
+        if (!bgRect.active || logoImg || !this.textures.exists("jb_games_logo")) return;
+        this.textures.get("jb_games_logo").setFilter(import_phaser.default.Textures.FilterMode.LINEAR);
+        logoImg = this.add.image(0, 0, "jb_games_logo").setOrigin(0.5).setDepth(1);
+        this.loadingElements.push(logoImg);
+        layoutLoadingUi();
+      };
+      this.loadingElements = [bgRect, box, fill, label];
+      layoutLoadingUi();
+      this.loadingResizeHandler = () => layoutLoadingUi();
+      this.scale.on("resize", this.loadingResizeHandler);
+      this.events.once(import_phaser.default.Scenes.Events.SHUTDOWN, () => {
+        if (this.loadingResizeHandler) {
+          this.scale.off("resize", this.loadingResizeHandler);
+          this.loadingResizeHandler = void 0;
+        }
+      });
+      if (this.textures.exists("jb_games_logo")) {
+        showLogo();
+      } else {
+        this.load.once("filecomplete-image-jb_games_logo", showLogo);
+        this.load.image("jb_games_logo", "assets/ui/jb_games_logo.png");
+      }
       this.savePromise = Promise.race([
         loadSaveData(),
         new Promise((resolve) => setTimeout(() => resolve(void 0), 150))
@@ -701,6 +811,7 @@ Stars: ${stars}/${total}`,
       void this.savePromise.then((save) => {
         if (save && label.active && save.language !== initialLang) {
           label.setText(getTranslations(save.language).loadingForest);
+          layoutLoadingUi();
         }
       });
       if (document.fonts) {
@@ -711,33 +822,34 @@ Stars: ${stars}/${total}`,
         ]).then(() => {
           if (label.active) {
             label.updateText();
+            layoutLoadingUi();
           }
         });
       }
       this.load.on("progress", (val) => {
-        fill.clear();
-        fill.fillStyle(16767326, 1);
-        fill.fillRoundedRect(vw * 0.5 - barW * 0.5, vh * 0.5 - 12, Math.max(8, barW * val), 24, 6);
+        progressValue = import_phaser.default.Math.Clamp(val, 0, 1);
+        drawProgressFill();
       });
-      this.load.image("title_bg_nologo", "assets/backgrounds/title_bg_nologo.png");
+      this.load.image("title_bg_nologo", "assets/backgrounds/title_bg_nologo.jpg");
       this.load.image("selector_bg", "assets/backgrounds/selector_bg.jpg");
       this.load.image("forest_sky", "assets/backgrounds/forest_sky.png");
       this.load.image("forest_mid", "assets/backgrounds/forest_mid.png");
-      this.load.image("bg_forest_green", "assets/backgrounds/bg_forest_green.jpg");
-      this.load.image("bg_forest_waterfall", "assets/backgrounds/bg_forest_waterfall.jpg");
-      this.load.image("bg_forest_autumn", "assets/backgrounds/bg_forest_autumn.jpg");
-      this.load.image("bg_forest_twilight", "assets/backgrounds/bg_forest_twilight.jpg");
-      this.load.image("bg_forest_storm", "assets/backgrounds/bg_forest_storm.jpg");
+      this.load.image("bg_level_1", "assets/backgrounds/bg_level_1.jpg");
       this.load.image("title_logo", "assets/ui/title_logo.png");
       this.load.image("btn_menu_settings", "assets/ui/btn_menu_settings.png");
       this.load.image("btn_menu_shop", "assets/ui/btn_menu_shop.png");
       this.load.image("btn_menu_map", "assets/ui/btn_menu_map.png");
       this.load.image("btn_menu_play", "assets/ui/btn_menu_play.png");
       this.load.image("btn_exit2", "assets/ui/btn_exit2.png");
-      this.load.image("lvl_button_01", "assets/ui/lvl_button_01.png");
-      this.load.image("lvl_button_02", "assets/ui/lvl_button_02.png");
-      this.load.image("lvl_button_03", "assets/ui/lvl_button_03.png");
-      this.load.image("lvl_button_lock", "assets/ui/lvl_button_lock.png");
+      this.load.image("selector_panel", "assets/ui/selector_panel.png");
+      this.load.image("lvl_btn_gold", "assets/ui/lvl_btn_gold.png");
+      this.load.image("lvl_btn_open", "assets/ui/lvl_btn_open.png");
+      this.load.image("lvl_btn_locked", "assets/ui/lvl_btn_locked.png");
+      this.load.image("lvl_btn_padlock", "assets/ui/lvl_btn_padlock.png");
+      this.load.image("selector_star_gold", "assets/ui/selector_star_gold.png");
+      this.load.image("selector_star_gray", "assets/ui/selector_star_gray.png");
+      this.load.image("selector_chest_closed", "assets/ui/selector_chest_closed.png");
+      this.load.image("selector_chest_open", "assets/ui/selector_chest_open.png");
       this.load.image("selector_guardian", "assets/ui/selector_guardian.png");
       this.load.image("selector_guardian_defeated", "assets/ui/selector_guardian_defeated.png");
       this.load.image("selector_pedestal", "assets/ui/selector_pedestal.png");
@@ -855,14 +967,14 @@ Stars: ${stars}/${total}`,
               document.fonts.load("700 32px 'Balsamiq Sans'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0418\u0433\u0440\u0430\u0442\u044C"),
               document.fonts.ready
             ]),
-            new Promise((resolve) => setTimeout(resolve, 1e3))
+            new Promise((resolve) => setTimeout(resolve, 200))
           ]);
         }
       } catch {
       }
       const save = await (this.savePromise ?? Promise.race([
         loadSaveData(),
-        new Promise((resolve) => setTimeout(() => resolve(void 0), 150))
+        new Promise((resolve) => setTimeout(() => resolve(void 0), 100))
       ]));
       for (const el of this.loadingElements) {
         if (el.active) el.destroy();
@@ -2278,7 +2390,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u041A\u043B\u0430\u0441\u0441\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0443\u0442\u044C \u0441\u043B\u0435\u0432\u0430 \u043D\u0430\u043F\u0440\u0430\u0432\u043E: \u0441\u043E\u0431\u0435\u0440\u0438 \u043A\u043B\u044E\u0447 \u0438 \u043E\u0442\u043A\u0440\u043E\u0439 \u0434\u0432\u0435\u0440\u044C",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_green" },
+      background: { type: "image", key: "bg_level_1" },
       spawn: { x: 160, y: p0.y },
       spawnFacing: 1,
       keyPos: { x: pKey.x, y: pKey.y - 58 },
@@ -2339,7 +2451,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043E\u0434\u044A\u0451\u043C \u0432\u0432\u0435\u0440\u0445 \u043F\u043E \u0434\u0440\u0435\u0432\u043D\u0438\u043C \u0432\u0435\u0442\u0432\u044F\u043C \u043A \u0432\u0435\u0440\u0448\u0438\u043D\u0435 \u043A\u0440\u043E\u043D\u044B!",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_green" },
+      background: { type: "image", key: "bg_level_1" },
       spawn: { x: 780, y: p0.y },
       spawnFacing: -1,
       keyPos: { x: pKey.x, y: pKey.y - 58 },
@@ -2438,7 +2550,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u041F\u043E\u0445\u043E\u0434 \u0441\u043F\u0440\u0430\u0432\u0430 \u043D\u0430\u043B\u0435\u0432\u043E \u043F\u043E \u0433\u043E\u0440\u043D\u044B\u043C \u043E\u0441\u0442\u0440\u043E\u0432\u0430\u043C \u043D\u0430\u0434 \u0432\u043E\u0434\u043E\u043F\u0430\u0434\u043E\u043C!",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_waterfall" },
+      background: { type: "image", key: "bg_level_2" },
       spawn: { x: 4600, y: p0.y },
       spawnFacing: -1,
       keyPos: { x: pKey.x, y: pKey.y - 58 },
@@ -2531,7 +2643,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u041E\u0441\u0442\u043E\u0440\u043E\u0436\u043D\u044B\u0439 \u0441\u043F\u0443\u0441\u043A \u0441\u0432\u0435\u0440\u0445\u0443 \u0432\u043D\u0438\u0437 \u0432 \u0433\u043B\u0443\u0431\u043E\u043A\u043E\u0435 \u0443\u0449\u0435\u043B\u044C\u0435 \u0432\u043E\u0434\u043E\u043F\u0430\u0434\u0430!",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_waterfall" },
+      background: { type: "image", key: "bg_level_2" },
       spawn: { x: 840, y: p0.y },
       spawnFacing: -1,
       keyPos: { x: 380, y: p11.y - 58 },
@@ -2653,7 +2765,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u0417\u0438\u0433\u0437\u0430\u0433\u043E\u043E\u0431\u0440\u0430\u0437\u043D\u044B\u0439 \u043F\u043E\u0434\u044A\u0451\u043C \u0441\u0435\u0440\u043F\u0430\u043D\u0442\u0438\u043D\u043E\u043C \u043F\u043E \u044F\u0440\u0443\u0441\u0430\u043C \u043E\u0441\u0435\u043D\u043D\u0435\u0433\u043E \u043A\u0430\u043D\u044C\u043E\u043D\u0430!",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_autumn" },
+      background: { type: "image", key: "bg_level_3" },
       spawn: { x: 170, y: p0.y },
       spawnFacing: 1,
       keyPos: { x: 2360, y: p19.y - 58 },
@@ -2783,7 +2895,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u0411\u043E\u043B\u044C\u0448\u0430\u044F \u043F\u0435\u0442\u043B\u044F: \u0441\u043F\u0443\u0441\u0442\u0438\u0441\u044C \u043F\u043E \u043A\u043E\u0440\u043D\u044F\u043C, \u043F\u043E\u0434\u043D\u0438\u043C\u0438\u0441\u044C \u0437\u0430 \u043A\u043B\u044E\u0447\u043E\u043C \u0438 \u0432\u0435\u0440\u043D\u0438\u0441\u044C \u043F\u043E \u043A\u0440\u043E\u043D\u0430\u043C!",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_autumn" },
+      background: { type: "image", key: "bg_level_3" },
       spawn: { x: 190, y: p0.y },
       spawnFacing: 1,
       keyPos: { x: 2990, y: pKey.y - 58 },
@@ -2905,7 +3017,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u041A\u0440\u0443\u0442\u043E\u0439 \u0432\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043E\u0434\u044A\u0451\u043C \u043F\u043E \u0432\u043E\u0437\u0434\u0443\u0448\u043D\u044B\u043C \u043B\u0438\u0444\u0442\u0430\u043C \u0432\u044B\u0441\u043E\u043A\u043E \u0432 \u0433\u043E\u0440\u044B!",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_twilight" },
+      background: { type: "image", key: "bg_level_4" },
       spawn: { x: 240, y: p0.y },
       spawnFacing: 1,
       keyPos: { x: 1590, y: pKey.y - 58 },
@@ -3037,7 +3149,7 @@ Stars: ${stars}/${total}`,
       subtitle: "\u0413\u0440\u0430\u043D\u0434-\u0438\u0441\u043F\u044B\u0442\u0430\u043D\u0438\u0435 \u0432\u043E \u0432\u0441\u0435\u0445 \u043D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F\u0445 \u043F\u0435\u0440\u0435\u0434 \u0431\u0438\u0442\u0432\u043E\u0439 \u0441\u043E \u0421\u0442\u0440\u0430\u0436\u0435\u043C!",
       worldWidth,
       worldHeight,
-      background: { type: "image", key: "bg_forest_twilight" },
+      background: { type: "image", key: "bg_level_4" },
       spawn: { x: 170, y: p0.y },
       spawnFacing: 1,
       keyPos: { x: 300, y: p20.y - 58 },
@@ -3151,15 +3263,619 @@ Stars: ${stars}/${total}`,
       ]
     };
   }
-  var LEVEL_9_BOSS = {
-    id: 9,
-    name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 9: \u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
+  function buildLevel9() {
+    const worldWidth = 4850;
+    const worldHeight = 1220;
+    const p0 = { x: 220, y: 980, blocks: 3 };
+    const p1 = { x: 580, y: 910, blocks: 2 };
+    const p2 = { x: 920, y: 830, blocks: 2 };
+    const p3 = { x: 1270, y: 920, blocks: 2 };
+    const p4 = { x: 1940, y: 860, blocks: 2 };
+    const p5 = { x: 2290, y: 780, blocks: 2 };
+    const p6 = { x: 2660, y: 610, blocks: 3 };
+    const p7 = { x: 3040, y: 690, blocks: 2 };
+    const p8 = { x: 3390, y: 775, blocks: 2 };
+    const pKey = { x: 3420, y: 580, blocks: 2 };
+    const p9 = { x: 4060, y: 710, blocks: 2 };
+    const p10 = { x: 4480, y: 635, blocks: 3 };
+    const s1Perch = { x: 920, y: 635, blocks: 1 };
+    const s2Perch = { x: 2660, y: 415, blocks: 1 };
+    const s3Step = { x: 4230, y: 545, blocks: 1 };
+    const s3Perch = { x: 4060, y: 455, blocks: 1 };
+    return {
+      id: 9,
+      name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 9: \u041C\u0448\u0438\u0441\u0442\u044B\u0435 \u0440\u0443\u0438\u043D\u044B",
+      subtitle: "\u0414\u0440\u0435\u0432\u043D\u0438\u0435 \u043A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u043C\u043E\u0441\u0442\u044B \u0438 \u0432\u044B\u0441\u043E\u043A\u0438\u0435 \u0441\u0432\u043E\u0434\u044B \u2014 \u0434\u043E\u0431\u0435\u0440\u0438\u0441\u044C \u0434\u043E \u043A\u043B\u044E\u0447\u0430 \u0438 \u0432\u043E\u0440\u043E\u0442!",
+      worldWidth,
+      worldHeight,
+      background: { type: "image", key: "bg_level_5" },
+      spawn: { x: 165, y: p0.y },
+      spawnFacing: 1,
+      keyPos: { x: pKey.x, y: pKey.y - 58 },
+      doorPos: { x: 4545, y: p10.y },
+      checkpoints: [{ x: p6.x, y: p6.y }],
+      platforms: [
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        p8,
+        pKey,
+        p9,
+        p10,
+        s1Perch,
+        s2Perch,
+        s3Step,
+        s3Perch
+      ],
+      movingPlatforms: [
+        { x: 1500, y: 905, endX: 1710, endY: 865, speed: 122 },
+        { x: 3630, y: 765, endX: 3830, endY: 720, speed: 128 }
+      ],
+      mushrooms: [
+        { x: 985, y: p2.y, bounceVy: -865 },
+        { x: 2350, y: p5.y, bounceVy: -865 },
+        { x: 2540, y: p6.y, bounceVy: -865 },
+        { x: 3340, y: p8.y, bounceVy: -865 }
+      ],
+      hedgehogs: [
+        hogOn(p1, 112),
+        hogOn(p3, 114),
+        hogOn(p4, 116),
+        hogOn(p7, 118),
+        hogOn(pKey, 114),
+        hogOn(p9, 120)
+      ],
+      bats: [
+        batAt(920, 560, 175, 138, worldWidth, 22, 3.5),
+        batAt(1940, 745, 195, 140, worldWidth, 22, 3.6),
+        batAt(2660, 345, 155, 142, worldWidth, 18, 3.6),
+        batAt(3040, 580, 185, 142, worldWidth, 22, 3.6),
+        batAt(4060, 385, 155, 144, worldWidth, 18, 3.6)
+      ],
+      rockDroppers: [
+        rockAbove(1270, p3.y, 2.3, 1.1, 390, 320),
+        rockAbove(2290, p5.y, 2.25, 1.4, 395, 320),
+        rockAbove(3040, p7.y, 2.25, 1.2, 395, 320),
+        rockAbove(4060, p9.y, 2.2, 1.5, 400, 310)
+      ],
+      stars: [
+        { x: s1Perch.x, y: s1Perch.y - 52 },
+        { x: s2Perch.x, y: s2Perch.y - 52 },
+        { x: s3Perch.x, y: s3Perch.y - 52 }
+      ]
+    };
+  }
+  function buildLevel10() {
+    const worldWidth = 1860;
+    const worldHeight = 3320;
+    const p0 = { x: 930, y: 3140, blocks: 3 };
+    const p1 = { x: 560, y: 3055, blocks: 2 };
+    const p2 = { x: 280, y: 2965, blocks: 2 };
+    const p3 = { x: 510, y: 2775, blocks: 2 };
+    const p4 = { x: 870, y: 2690, blocks: 2 };
+    const p5 = { x: 1230, y: 2605, blocks: 2 };
+    const p6 = { x: 1560, y: 2515, blocks: 2 };
+    const p7 = { x: 1310, y: 2325, blocks: 2 };
+    const p8 = { x: 600, y: 2075, blocks: 2 };
+    const p9 = { x: 300, y: 1985, blocks: 2 };
+    const p10 = { x: 560, y: 1790, blocks: 3 };
+    const p11 = { x: 1260, y: 1545, blocks: 2 };
+    const p12 = { x: 1560, y: 1455, blocks: 2 };
+    const p13 = { x: 1320, y: 1260, blocks: 2 };
+    const p14 = { x: 960, y: 1175, blocks: 2 };
+    const p15 = { x: 600, y: 1090, blocks: 2 };
+    const p16 = { x: 310, y: 1e3, blocks: 2 };
+    const p17 = { x: 560, y: 805, blocks: 2 };
+    const pKey = { x: 1560, y: 740, blocks: 2 };
+    const p18 = { x: 880, y: 560, blocks: 2 };
+    const p19 = { x: 1240, y: 470, blocks: 2 };
+    const p20 = { x: 930, y: 365, blocks: 3 };
+    const s1Perch = { x: 220, y: 2695, blocks: 1 };
+    const s2Perch = { x: 1620, y: 1185, blocks: 1 };
+    const s3Perch = { x: 520, y: 475, blocks: 1 };
+    return {
+      id: 10,
+      name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 10: \u0428\u0435\u043F\u0447\u0443\u0449\u0438\u0439 \u0448\u043F\u0438\u043B\u044C",
+      subtitle: "\u0412\u043E\u0441\u0445\u043E\u0436\u0434\u0435\u043D\u0438\u0435 \u043F\u043E \u0434\u0440\u0435\u0432\u043D\u0435\u0439 \u0431\u0430\u0448\u043D\u0435 \u0441\u043A\u0432\u043E\u0437\u044C \u0442\u0443\u043C\u0430\u043D \u0438 \u0432\u043E\u0437\u0434\u0443\u0448\u043D\u044B\u0435 \u043B\u0438\u0444\u0442\u044B!",
+      worldWidth,
+      worldHeight,
+      background: { type: "image", key: "bg_level_5" },
+      spawn: { x: 930, y: p0.y },
+      spawnFacing: -1,
+      keyPos: { x: 1605, y: pKey.y - 58 },
+      doorPos: { x: 930, y: p20.y },
+      checkpoints: [{ x: p10.x, y: p10.y }],
+      platforms: [
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        p8,
+        p9,
+        p10,
+        p11,
+        p12,
+        p13,
+        p14,
+        p15,
+        p16,
+        p17,
+        pKey,
+        p18,
+        p19,
+        p20,
+        s1Perch,
+        s2Perch,
+        s3Perch
+      ],
+      movingPlatforms: [
+        { x: 1075, y: 2300, endX: 835, endY: 2095, speed: 126 },
+        { x: 865, y: 1765, endX: 1030, endY: 1565, speed: 130 },
+        { x: 795, y: 800, endX: 1325, endY: 750, speed: 134 },
+        { x: 1325, y: 705, endX: 1095, endY: 605, speed: 128 }
+      ],
+      mushrooms: [
+        { x: 225, y: p2.y, bounceVy: -870 },
+        { x: 1615, y: p6.y, bounceVy: -870 },
+        { x: 245, y: p9.y, bounceVy: -870 },
+        { x: 1615, y: p12.y, bounceVy: -870 },
+        { x: 255, y: p16.y, bounceVy: -870 },
+        { x: 515, y: p17.y, bounceVy: -870 }
+      ],
+      hedgehogs: [
+        hogOn(p1, 114),
+        hogOn(p4, 116),
+        hogOn(p7, 118),
+        hogOn(p8, 118),
+        hogOn(p11, 120),
+        hogOn(p14, 122),
+        hogOn(pKey, 116, 28, 86),
+        hogOn(p19, 124)
+      ],
+      bats: [
+        batAt(220, 2620, 145, 142, worldWidth, 18, 3.6),
+        batAt(870, 2580, 195, 144, worldWidth, 22, 3.6),
+        batAt(960, 1065, 200, 146, worldWidth, 22, 3.7),
+        batAt(1620, 1110, 145, 146, worldWidth, 18, 3.7),
+        batAt(520, 400, 155, 148, worldWidth, 18, 3.7)
+      ],
+      rockDroppers: [
+        rockAbove(510, p3.y, 2.25, 1, 395, 310),
+        rockAbove(1230, p5.y, 2.25, 1.4, 395, 310),
+        rockAbove(1320, p13.y, 2.2, 1.2, 400, 310),
+        rockAbove(600, p15.y, 2.2, 1.6, 400, 310),
+        rockAbove(880, p18.y, 2.15, 1.3, 405, 290)
+      ],
+      stars: [
+        { x: s1Perch.x, y: s1Perch.y - 52 },
+        { x: s2Perch.x, y: s2Perch.y - 52 },
+        { x: s3Perch.x, y: s3Perch.y - 52 }
+      ]
+    };
+  }
+  function buildLevel11() {
+    const worldWidth = 5050;
+    const worldHeight = 1280;
+    const p0 = { x: 4800, y: 1020, blocks: 3 };
+    const p1 = { x: 4430, y: 940, blocks: 2 };
+    const p2 = { x: 4080, y: 855, blocks: 2 };
+    const p3 = { x: 3420, y: 920, blocks: 2 };
+    const p4 = { x: 3070, y: 740, blocks: 2 };
+    const p5 = { x: 2560, y: 810, blocks: 3 };
+    const p6 = { x: 1920, y: 740, blocks: 2 };
+    const p7 = { x: 1580, y: 655, blocks: 2 };
+    const p8 = { x: 1230, y: 750, blocks: 2 };
+    const pKey = { x: 1230, y: 550, blocks: 2 };
+    const p9 = { x: 600, y: 675, blocks: 2 };
+    const p10 = { x: 240, y: 590, blocks: 3 };
+    const s1Perch = { x: 4080, y: 655, blocks: 1 };
+    const s2Perch = { x: 2560, y: 605, blocks: 1 };
+    const s3Step = { x: 490, y: 492, blocks: 1 };
+    const s3Perch = { x: 630, y: 405, blocks: 1 };
+    return {
+      id: 11,
+      name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 11: \u0422\u0435\u043D\u0435\u0432\u043E\u0435 \u0443\u0449\u0435\u043B\u044C\u0435",
+      subtitle: "\u0421\u0442\u0440\u0435\u043C\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0439 \u043F\u043E\u0445\u043E\u0434 \u0441\u043F\u0440\u0430\u0432\u0430 \u043D\u0430\u043B\u0435\u0432\u043E \u043D\u0430\u0434 \u0433\u043B\u0443\u0431\u043E\u043A\u0438\u043C \u0442\u0451\u043C\u043D\u044B\u043C \u0443\u0449\u0435\u043B\u044C\u0435\u043C!",
+      worldWidth,
+      worldHeight,
+      background: { type: "image", key: "bg_level_6" },
+      spawn: { x: 4860, y: p0.y },
+      spawnFacing: -1,
+      keyPos: { x: pKey.x, y: pKey.y - 58 },
+      doorPos: { x: 185, y: p10.y },
+      checkpoints: [{ x: p5.x, y: p5.y }],
+      platforms: [
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        p8,
+        pKey,
+        p9,
+        p10,
+        s1Perch,
+        s2Perch,
+        s3Step,
+        s3Perch
+      ],
+      movingPlatforms: [
+        { x: 3850, y: 865, endX: 3650, endY: 910, speed: 134 },
+        { x: 2295, y: 795, endX: 2145, endY: 750, speed: 136 },
+        { x: 1005, y: 740, endX: 825, endY: 685, speed: 138 }
+      ],
+      mushrooms: [
+        { x: 4020, y: p2.y, bounceVy: -870 },
+        { x: 3355, y: p3.y, bounceVy: -870 },
+        { x: 2680, y: p5.y, bounceVy: -870 },
+        { x: 1290, y: p8.y, bounceVy: -870 }
+      ],
+      hedgehogs: [
+        hogOn(p1, 120),
+        hogOn(p4, 122),
+        hogOn(p6, 124),
+        hogOn(p7, 124),
+        hogOn(pKey, 120),
+        hogOn(p9, 126)
+      ],
+      bats: [
+        batAt(4080, 580, 160, 146, worldWidth, 18, 3.7),
+        batAt(3070, 625, 195, 148, worldWidth, 24, 3.7),
+        batAt(2560, 530, 155, 148, worldWidth, 18, 3.7),
+        batAt(1580, 540, 195, 150, worldWidth, 24, 3.8),
+        batAt(600, 335, 155, 150, worldWidth, 18, 3.8)
+      ],
+      rockDroppers: [
+        rockAbove(4430, p1.y, 2.2, 1, 405, 320),
+        rockAbove(3420, p3.y, 2.15, 1.3, 405, 320),
+        rockAbove(1920, p6.y, 2.15, 1.5, 410, 320),
+        rockAbove(1230, pKey.y, 2.15, 1.2, 410, 300),
+        rockAbove(600, p9.y, 2.1, 1.6, 410, 310)
+      ],
+      stars: [
+        { x: s1Perch.x, y: s1Perch.y - 52 },
+        { x: s2Perch.x, y: s2Perch.y - 52 },
+        { x: s3Perch.x, y: s3Perch.y - 52 }
+      ]
+    };
+  }
+  function buildLevel12() {
+    const worldWidth = 2850;
+    const worldHeight = 2280;
+    const p0 = { x: 230, y: 2080, blocks: 3 };
+    const p1 = { x: 600, y: 2010, blocks: 2 };
+    const p2 = { x: 1290, y: 1960, blocks: 2 };
+    const p3 = { x: 1640, y: 2020, blocks: 2 };
+    const p4 = { x: 2e3, y: 1945, blocks: 2 };
+    const p5 = { x: 2370, y: 1875, blocks: 2 };
+    const p6 = { x: 2540, y: 1680, blocks: 2 };
+    const p7 = { x: 2220, y: 1430, blocks: 2 };
+    const p8 = { x: 1860, y: 1365, blocks: 2 };
+    const p9 = { x: 1450, y: 1400, blocks: 3 };
+    const p10 = { x: 760, y: 1340, blocks: 2 };
+    const p11 = { x: 380, y: 1270, blocks: 2 };
+    const p12 = { x: 240, y: 1075, blocks: 2 };
+    const p13 = { x: 560, y: 825, blocks: 2 };
+    const p14 = { x: 920, y: 755, blocks: 2 };
+    const p15 = { x: 1600, y: 710, blocks: 2 };
+    const pKey = { x: 1600, y: 510, blocks: 2 };
+    const p16 = { x: 1960, y: 650, blocks: 2 };
+    const p17 = { x: 2550, y: 590, blocks: 3 };
+    const s1Perch = { x: 1640, y: 1815, blocks: 1 };
+    const s2Perch = { x: 1860, y: 1165, blocks: 1 };
+    const s3Perch = { x: 920, y: 550, blocks: 1 };
+    return {
+      id: 12,
+      name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 12: \u0425\u0440\u0443\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043E\u0434\u044A\u0451\u043C",
+      subtitle: "\u0422\u0440\u0438 \u044F\u0440\u0443\u0441\u0430 \u0433\u043E\u0440\u043D\u043E\u0433\u043E \u0441\u0435\u0440\u043F\u0430\u043D\u0442\u0438\u043D\u0430 \u0441 \u0445\u0438\u0442\u0440\u044B\u043C\u0438 \u043F\u043E\u0434\u044A\u0451\u043C\u043D\u0438\u043A\u0430\u043C\u0438 \u0438 \u043B\u043E\u0432\u0443\u0448\u043A\u0430\u043C\u0438!",
+      worldWidth,
+      worldHeight,
+      background: { type: "image", key: "bg_level_6" },
+      spawn: { x: 175, y: p0.y },
+      spawnFacing: 1,
+      keyPos: { x: pKey.x, y: pKey.y - 58 },
+      doorPos: { x: 2610, y: p17.y },
+      checkpoints: [{ x: p9.x, y: p9.y }],
+      platforms: [
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        p8,
+        p9,
+        p10,
+        p11,
+        p12,
+        p13,
+        p14,
+        p15,
+        pKey,
+        p16,
+        p17,
+        s1Perch,
+        s2Perch,
+        s3Perch
+      ],
+      movingPlatforms: [
+        { x: 825, y: 2005, endX: 1065, endY: 1965, speed: 136 },
+        { x: 2560, y: 1585, endX: 2450, endY: 1435, speed: 132 },
+        { x: 1175, y: 1390, endX: 985, endY: 1345, speed: 138 },
+        { x: 240, y: 975, endX: 340, endY: 830, speed: 134 },
+        { x: 1145, y: 750, endX: 1375, endY: 715, speed: 140 },
+        { x: 2180, y: 645, endX: 2295, endY: 600, speed: 140 }
+      ],
+      mushrooms: [
+        { x: 1705, y: p3.y, bounceVy: -870 },
+        { x: 2430, y: p5.y, bounceVy: -875 },
+        { x: 1920, y: p8.y, bounceVy: -870 },
+        { x: 320, y: p11.y, bounceVy: -875 },
+        { x: 980, y: p14.y, bounceVy: -870 },
+        { x: 1660, y: p15.y, bounceVy: -875 }
+      ],
+      hedgehogs: [
+        hogOn(p1, 124),
+        hogOn(p2, 124),
+        hogOn(p4, 126),
+        hogOn(p7, 126),
+        hogOn(p10, 128),
+        hogOn(p13, 128),
+        hogOn(pKey, 122),
+        hogOn(p16, 130)
+      ],
+      bats: [
+        batAt(1640, 1745, 160, 150, worldWidth, 18, 3.7),
+        batAt(2e3, 1835, 195, 150, worldWidth, 24, 3.7),
+        batAt(1860, 1090, 160, 152, worldWidth, 18, 3.8),
+        batAt(760, 1225, 195, 152, worldWidth, 22, 3.8),
+        batAt(920, 475, 160, 154, worldWidth, 18, 3.8),
+        batAt(1960, 535, 195, 154, worldWidth, 22, 3.8)
+      ],
+      rockDroppers: [
+        rockAbove(1290, p2.y, 2.15, 1, 410, 300),
+        rockAbove(2e3, p4.y, 2.15, 1.4, 410, 300),
+        rockAbove(2220, p7.y, 2.1, 1.2, 415, 300),
+        rockAbove(760, p10.y, 2.1, 1.5, 415, 300),
+        rockAbove(1600, pKey.y, 2.1, 1.3, 415, 290),
+        rockAbove(1960, p16.y, 2.05, 1.6, 420, 300)
+      ],
+      stars: [
+        { x: s1Perch.x, y: s1Perch.y - 52 },
+        { x: s2Perch.x, y: s2Perch.y - 52 },
+        { x: s3Perch.x, y: s3Perch.y - 52 }
+      ]
+    };
+  }
+  function buildLevel13() {
+    const worldWidth = 5150;
+    const worldHeight = 1340;
+    const p0 = { x: 220, y: 1060, blocks: 3 };
+    const p1 = { x: 590, y: 980, blocks: 2 };
+    const p2 = { x: 910, y: 900, blocks: 1 };
+    const p3 = { x: 1550, y: 960, blocks: 2 };
+    const p4 = { x: 1900, y: 775, blocks: 2 };
+    const p5 = { x: 2550, y: 840, blocks: 3 };
+    const p6 = { x: 2920, y: 755, blocks: 1 };
+    const p7 = { x: 3560, y: 810, blocks: 2 };
+    const pKey = { x: 3560, y: 605, blocks: 2 };
+    const p8 = { x: 3910, y: 730, blocks: 2 };
+    const p9 = { x: 4540, y: 660, blocks: 2 };
+    const p10 = { x: 4900, y: 585, blocks: 3 };
+    const s1Perch = { x: 910, y: 695, blocks: 1 };
+    const s2Perch = { x: 2550, y: 635, blocks: 1 };
+    const s3Perch = { x: 4540, y: 455, blocks: 1 };
+    return {
+      id: 13,
+      name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 13: \u041E\u0431\u0441\u0438\u0434\u0438\u0430\u043D\u043E\u0432\u044B\u0439 \u043C\u043E\u0441\u0442",
+      subtitle: "\u0423\u0437\u043A\u0438\u0435 \u043F\u0430\u0440\u044F\u0449\u0438\u0435 \u043A\u0430\u043C\u043D\u0438, \u0431\u044B\u0441\u0442\u0440\u044B\u0435 \u043F\u043B\u0430\u0442\u0444\u043E\u0440\u043C\u044B \u0438 \u0448\u043A\u0432\u0430\u043B \u043A\u0430\u043C\u043D\u0435\u043F\u0430\u0434\u043E\u0432!",
+      worldWidth,
+      worldHeight,
+      background: { type: "image", key: "bg_level_7" },
+      spawn: { x: 165, y: p0.y },
+      spawnFacing: 1,
+      keyPos: { x: pKey.x, y: pKey.y - 58 },
+      doorPos: { x: 4960, y: p10.y },
+      checkpoints: [{ x: p5.x, y: p5.y }],
+      platforms: [
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        pKey,
+        p8,
+        p9,
+        p10,
+        s1Perch,
+        s2Perch,
+        s3Perch
+      ],
+      movingPlatforms: [
+        { x: 1120, y: 905, endX: 1325, endY: 955, speed: 142 },
+        { x: 2130, y: 785, endX: 2295, endY: 830, speed: 144 },
+        { x: 3130, y: 760, endX: 3335, endY: 805, speed: 146 },
+        { x: 4140, y: 720, endX: 4315, endY: 670, speed: 148 }
+      ],
+      mushrooms: [
+        { x: 910, y: p2.y, bounceVy: -875 },
+        { x: 1615, y: p3.y, bounceVy: -875 },
+        { x: 2430, y: p5.y, bounceVy: -875 },
+        { x: 3625, y: p7.y, bounceVy: -875 },
+        { x: 4605, y: p9.y, bounceVy: -875 }
+      ],
+      hedgehogs: [
+        hogOn(p1, 128),
+        hogOn(p3, 126, 28, 92),
+        hogOn(p4, 130),
+        hogOn(pKey, 126),
+        hogOn(p8, 132),
+        hogOn(p9, 130, 28, 92)
+      ],
+      bats: [
+        batAt(910, 620, 160, 154, worldWidth, 18, 3.8),
+        batAt(1900, 660, 195, 156, worldWidth, 24, 3.8),
+        batAt(2550, 560, 155, 156, worldWidth, 18, 3.8),
+        batAt(2920, 645, 185, 158, worldWidth, 22, 3.9),
+        batAt(3910, 615, 195, 158, worldWidth, 24, 3.9),
+        batAt(4540, 380, 155, 160, worldWidth, 18, 3.9)
+      ],
+      rockDroppers: [
+        rockAbove(590, p1.y, 2.05, 1, 420, 320),
+        rockAbove(1550, p3.y, 2.05, 1.3, 420, 320),
+        rockAbove(1900, p4.y, 2, 1.6, 425, 320),
+        rockAbove(2920, p6.y, 2, 1.2, 425, 310),
+        rockAbove(3560, pKey.y, 2, 1.5, 425, 300),
+        rockAbove(3910, p8.y, 1.95, 1.1, 430, 310),
+        rockAbove(4540, p9.y, 1.95, 1.4, 430, 310)
+      ],
+      stars: [
+        { x: s1Perch.x, y: s1Perch.y - 52 },
+        { x: s2Perch.x, y: s2Perch.y - 52 },
+        { x: s3Perch.x, y: s3Perch.y - 52 }
+      ]
+    };
+  }
+  function buildLevel14() {
+    const worldWidth = 2450;
+    const worldHeight = 2900;
+    const p0 = { x: 240, y: 2700, blocks: 3 };
+    const p1 = { x: 610, y: 2615, blocks: 2 };
+    const p2 = { x: 1290, y: 2545, blocks: 2 };
+    const p3 = { x: 1650, y: 2465, blocks: 2 };
+    const p4 = { x: 2040, y: 2380, blocks: 2 };
+    const p5 = { x: 2170, y: 2180, blocks: 2 };
+    const p6 = { x: 1850, y: 1930, blocks: 2 };
+    const p7 = { x: 1490, y: 1845, blocks: 2 };
+    const p8 = { x: 1120, y: 1760, blocks: 3 };
+    const p9 = { x: 460, y: 1680, blocks: 2 };
+    const p10 = { x: 290, y: 1480, blocks: 2 };
+    const p11 = { x: 610, y: 1225, blocks: 2 };
+    const p12 = { x: 960, y: 1140, blocks: 2 };
+    const p13 = { x: 1640, y: 1065, blocks: 2 };
+    const p14 = { x: 2010, y: 980, blocks: 2 };
+    const pKey = { x: 2140, y: 780, blocks: 2 };
+    const p15 = { x: 1740, y: 695, blocks: 2 };
+    const p16 = { x: 1060, y: 620, blocks: 2 };
+    const p17 = { x: 690, y: 540, blocks: 2 };
+    const p18 = { x: 310, y: 460, blocks: 3 };
+    const s1Perch = { x: 1650, y: 2260, blocks: 1 };
+    const s2Perch = { x: 960, y: 935, blocks: 1 };
+    const s3Perch = { x: 1060, y: 415, blocks: 1 };
+    return {
+      id: 14,
+      name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 14: \u0421\u0442\u0443\u043F\u0435\u043D\u0438 \u0446\u0438\u0442\u0430\u0434\u0435\u043B\u0438",
+      subtitle: "\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0440\u0443\u0431\u0435\u0436 \u043F\u0435\u0440\u0435\u0434 \u0442\u0440\u043E\u043D\u043E\u043C \u0421\u0442\u0440\u0430\u0436\u0430 \u2014 \u0441\u043E\u0431\u0435\u0440\u0438\u0441\u044C \u0441 \u0441\u0438\u043B\u0430\u043C\u0438!",
+      worldWidth,
+      worldHeight,
+      background: { type: "image", key: "bg_level_7" },
+      spawn: { x: 185, y: p0.y },
+      spawnFacing: 1,
+      keyPos: { x: 2195, y: pKey.y - 58 },
+      doorPos: { x: 245, y: p18.y },
+      checkpoints: [{ x: p8.x, y: p8.y }],
+      platforms: [
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        p8,
+        p9,
+        p10,
+        p11,
+        p12,
+        p13,
+        p14,
+        pKey,
+        p15,
+        p16,
+        p17,
+        p18,
+        s1Perch,
+        s2Perch,
+        s3Perch
+      ],
+      movingPlatforms: [
+        { x: 835, y: 2605, endX: 1065, endY: 2555, speed: 146 },
+        { x: 2170, y: 2080, endX: 2075, endY: 1935, speed: 142 },
+        { x: 845, y: 1750, endX: 685, endY: 1690, speed: 148 },
+        { x: 290, y: 1380, endX: 385, endY: 1230, speed: 144 },
+        { x: 1185, y: 1135, endX: 1415, endY: 1075, speed: 150 },
+        { x: 1515, y: 690, endX: 1285, endY: 630, speed: 152 }
+      ],
+      mushrooms: [
+        { x: 1715, y: p3.y, bounceVy: -875 },
+        { x: 2105, y: p4.y, bounceVy: -875 },
+        { x: 395, y: p9.y, bounceVy: -875 },
+        { x: 1025, y: p12.y, bounceVy: -875 },
+        { x: 2075, y: p14.y, bounceVy: -875 },
+        { x: 1125, y: p16.y, bounceVy: -875 }
+      ],
+      hedgehogs: [
+        hogOn(p1, 130),
+        hogOn(p2, 132),
+        hogOn(p6, 134),
+        hogOn(p7, 134),
+        hogOn(p11, 136),
+        hogOn(p13, 136),
+        hogOn(pKey, 128, 28, 92),
+        hogOn(p15, 138),
+        hogOn(p17, 138)
+      ],
+      bats: [
+        batAt(1650, 2190, 160, 156, worldWidth, 18, 3.8),
+        batAt(1490, 1735, 195, 158, worldWidth, 24, 3.9),
+        batAt(960, 865, 160, 160, worldWidth, 18, 3.9),
+        batAt(1640, 955, 195, 160, worldWidth, 24, 3.9),
+        batAt(1060, 345, 160, 162, worldWidth, 18, 4),
+        batAt(690, 425, 190, 162, worldWidth, 22, 4)
+      ],
+      rockDroppers: [
+        rockAbove(1290, p2.y, 1.95, 1, 430, 300),
+        rockAbove(1850, p6.y, 1.95, 1.3, 430, 300),
+        rockAbove(460, p9.y, 1.95, 1.5, 430, 300),
+        rockAbove(610, p11.y, 1.9, 1.1, 435, 300),
+        rockAbove(1640, p13.y, 1.9, 1.4, 435, 300),
+        rockAbove(1740, p15.y, 1.9, 1.2, 435, 290),
+        rockAbove(690, p17.y, 1.85, 1.6, 440, 290)
+      ],
+      stars: [
+        { x: s1Perch.x, y: s1Perch.y - 52 },
+        { x: s2Perch.x, y: s2Perch.y - 52 },
+        { x: s3Perch.x, y: s3Perch.y - 52 }
+      ]
+    };
+  }
+  var LEVEL_15_BOSS = {
+    id: 15,
+    name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 15: \u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
     subtitle: "\u041F\u0435\u0440\u0435\u043F\u0440\u044B\u0433\u043D\u0438 \u043D\u0430 \u0430\u0440\u0435\u043D\u0443, \u0443\u043A\u043B\u043E\u043D\u044F\u0439\u0441\u044F \u043E\u0442 \u0430\u0442\u0430\u043A \u0438 \u043E\u043F\u0430\u043B\u0438 \u0421\u0442\u0440\u0430\u0436\u0430 \u043F\u043B\u0430\u043C\u0435\u043D\u0435\u043C!",
     worldWidth: 1680,
     worldHeight: 900,
     background: {
       type: "image",
-      key: "bg_forest_storm"
+      key: "bg_level_8"
     },
     spawn: { x: 205, y: 720 },
     keyPos: { x: 1010, y: 685 },
@@ -3167,7 +3883,7 @@ Stars: ${stars}/${total}`,
     doorPos: { x: 1525, y: 740 },
     checkpoints: [],
     platforms: [
-      // Starting platform right beside the boss arena (disappears once Drakosha jumps onto the arena)
+      // Starting platform right beside the boss arena (disappears once hero jumps onto the arena)
       { x: 205, y: 720, blocks: 2, isStartPlatform: true },
       // Wide main arena floor (427..1613, center X = 1020)
       { x: 1020, y: 740, blocks: 10 },
@@ -3210,7 +3926,13 @@ Stars: ${stars}/${total}`,
     buildLevel6(),
     buildLevel7(),
     buildLevel8(),
-    LEVEL_9_BOSS
+    buildLevel9(),
+    buildLevel10(),
+    buildLevel11(),
+    buildLevel12(),
+    buildLevel13(),
+    buildLevel14(),
+    LEVEL_15_BOSS
   ];
 
   // src/touchInput.ts
@@ -3308,6 +4030,7 @@ Stars: ${stars}/${total}`,
       this.baseZoom = 1.65;
       this.zoomPulseActive = false;
       this.activeCheckpoint = null;
+      this.pendingChestOpenEpisode = null;
       this.facingDir = 1;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
@@ -3499,6 +4222,9 @@ Stars: ${stars}/${total}`,
               ...epProg.levelStarMasks,
               [key]: mask
             };
+            if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+              this.pendingChestOpenEpisode = this.episodeIndex;
+            }
             this.syncLegacySaveFields();
             persistSaveData(this.saveData);
             changed = true;
@@ -3519,6 +4245,15 @@ Stars: ${stars}/${total}`,
           }
           this.emitHudState();
         }
+      };
+      this.onUiChestOpened = (epIdx) => {
+        const epProg = this.getEpisodeProgress(epIdx);
+        epProg.chestOpened = true;
+        if (this.pendingChestOpenEpisode === epIdx) {
+          this.pendingChestOpenEpisode = null;
+        }
+        this.syncLegacySaveFields();
+        persistSaveData(this.saveData);
       };
     }
     get t() {
@@ -3562,7 +4297,8 @@ Stars: ${stars}/${total}`,
                 unlockedLevel: rawEp.unlockedLevel ?? (ep === 1 ? 1 : 0),
                 completedLevels: [...rawEp.completedLevels ?? []],
                 levelStars: { ...rawEp.levelStars ?? {} },
-                levelStarMasks: { ...rawEp.levelStarMasks ?? {} }
+                levelStarMasks: { ...rawEp.levelStarMasks ?? {} },
+                chestOpened: Boolean(rawEp.chestOpened)
               };
             }
           }
@@ -3571,7 +4307,8 @@ Stars: ${stars}/${total}`,
             unlockedLevel: data.save.unlockedLevel ?? 1,
             completedLevels: [...data.save.completedLevels ?? []],
             levelStars: { ...data.save.levelStars ?? {} },
-            levelStarMasks: { ...data.save.levelStarMasks ?? {} }
+            levelStarMasks: { ...data.save.levelStarMasks ?? {} },
+            chestOpened: false
           };
         }
         this.saveData = {
@@ -3601,6 +4338,7 @@ Stars: ${stars}/${total}`,
       this.invulnTimer = 0;
       this.respawnTimer = 0;
       this.activeCheckpoint = null;
+      this.pendingChestOpenEpisode = null;
       this.facingDir = 1;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
@@ -3761,7 +4499,7 @@ Stars: ${stars}/${total}`,
     createParallaxBackground() {
       const w = this.scale.width;
       const h = this.scale.height;
-      this.bgImage = this.add.image(w * 0.5, h * 0.5, "bg_forest_green").setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(-20);
+      this.bgImage = this.add.image(w * 0.5, h * 0.5, "bg_level_1").setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(-20);
       this.bgSky = this.add.tileSprite(0, 0, w, h, "forest_sky").setOrigin(0, 0).setScrollFactor(0).setDepth(-20).setVisible(false);
       this.bgMid = this.add.tileSprite(0, 0, w, h, "forest_mid").setOrigin(0, 0).setScrollFactor(0).setDepth(-10).setVisible(false);
       this.bgOverlay = this.add.rectangle(w * 0.5, h * 0.5, w, h, 0, 0).setScrollFactor(0).setDepth(-5).setVisible(false);
@@ -3771,7 +4509,24 @@ Stars: ${stars}/${total}`,
       const bg = level.background;
       if (bg.type === "image") {
         if (this.bgImage) {
-          this.bgImage.setTexture(bg.key);
+          if (this.textures.exists(bg.key)) {
+            this.bgImage.setTexture(bg.key);
+          } else if (bg.key.startsWith("bg_level_")) {
+            const buildSnapshot = this.levelBuildId;
+            this.load.once(`filecomplete-image-${bg.key}`, () => {
+              if (this.textures.exists(bg.key)) {
+                this.textures.get(bg.key).setFilter(import_phaser2.default.Textures.FilterMode.LINEAR);
+              }
+              if (this.bgImage?.active && this.levelBuildId === buildSnapshot) {
+                this.bgImage.setTexture(bg.key);
+                this.layoutParallax();
+              }
+            });
+            this.load.image(bg.key, `assets/backgrounds/${bg.key}.jpg`);
+            if (!this.load.isLoading()) {
+              this.load.start();
+            }
+          }
           if (bg.tint !== void 0) {
             this.bgImage.setTint(bg.tint);
           } else {
@@ -3821,9 +4576,9 @@ Stars: ${stars}/${total}`,
         this.bgOverlay.setSize(visW + 60, visH + 60);
       }
       if (this.bgImage && this.bgImage.visible) {
-        const texW = this.bgImage.width || 1376;
-        const texH = this.bgImage.height || 768;
-        const coverScale = Math.max(visW / texW, visH / texH) * 1.14;
+        const texW = this.bgImage.width || 2600;
+        const texH = this.bgImage.height || 1440;
+        const coverScale = computeSafeZoneCoverScale(visW, visH, texW, texH);
         this.bgImage.setScale(coverScale);
         this.bgAvailX = Math.max(0, (texW * coverScale - visW) * 0.5);
         this.bgAvailY = Math.max(0, (texH * coverScale - visH) * 0.5);
@@ -3906,6 +4661,7 @@ Stars: ${stars}/${total}`,
       gameBus.on("ui:unlock-audio", this.onUiUnlockAudio);
       gameBus.on("ui:fire-flame", this.onUiFireFlame);
       gameBus.on("ui:cheat-delta", this.onUiCheatDelta);
+      gameBus.on("ui:chest-opened", this.onUiChestOpened);
     }
     unbindUiEvents() {
       gameBus.off("ui:start", this.onUiStart);
@@ -3930,6 +4686,7 @@ Stars: ${stars}/${total}`,
       gameBus.off("ui:unlock-audio", this.onUiUnlockAudio);
       gameBus.off("ui:fire-flame", this.onUiFireFlame);
       gameBus.off("ui:cheat-delta", this.onUiCheatDelta);
+      gameBus.off("ui:chest-opened", this.onUiChestOpened);
     }
     handleMenuConfirm() {
       if (this.screen === "title") {
@@ -4000,6 +4757,10 @@ Stars: ${stars}/${total}`,
       this.emitHudState();
     }
     openSelector() {
+      const epProg = this.getEpisodeProgress();
+      if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+        this.pendingChestOpenEpisode = this.episodeIndex;
+      }
       this.setScreen("selector");
     }
     openSettings() {
@@ -4023,6 +4784,7 @@ Stars: ${stars}/${total}`,
     }
     resetProgress() {
       this.episodeIndex = 0;
+      this.pendingChestOpenEpisode = null;
       this.saveData = {
         ...DEFAULT_SAVE,
         completedLevels: [],
@@ -4094,6 +4856,10 @@ Stars: ${stars}/${total}`,
       this.enemiesDefeated = 0;
       this.celebrating = false;
       this.activeCheckpoint = null;
+      const epProg = this.getEpisodeProgress();
+      if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+        this.pendingChestOpenEpisode = this.episodeIndex;
+      }
       this.buildLevel(0);
       this.setScreen("selector");
     }
@@ -4134,6 +4900,9 @@ Stars: ${stars}/${total}`,
         ...epProg.levelStars,
         [key]: this.starsCollected
       };
+      if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
+        this.pendingChestOpenEpisode = this.episodeIndex;
+      }
       if (levelNum < LEVELS.length) {
         epProg.unlockedLevel = Math.max(epProg.unlockedLevel, levelNum + 1);
       }
@@ -7138,6 +7907,10 @@ Stars: ${stars}/${total}`,
       const level = LEVELS[this.levelIndex] ?? LEVELS[0];
       const lang = this.saveData.language;
       const epProg = this.getEpisodeProgress();
+      const episodeStars = getEpisodeCollectedStars(epProg);
+      const episodeStarsTotal = LEVELS.length * 3;
+      const episodeChestOpened = Boolean(epProg.chestOpened);
+      const shouldPlayChestOpen = this.screen === "selector" && this.pendingChestOpenEpisode === this.episodeIndex && episodeStars >= episodeStarsTotal && !episodeChestOpened;
       const payload = {
         screen: this.screen,
         language: lang,
@@ -7153,6 +7926,10 @@ Stars: ${stars}/${total}`,
         starsCollected: this.starsCollected,
         starsTotal: this.starsTotal,
         totalCollectedStars: this.getTotalCollectedStars(),
+        episodeStars,
+        episodeStarsTotal,
+        episodeChestOpened,
+        shouldPlayChestOpen,
         orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
         muted: this.audio?.isMuted() ?? false,
         unlockedLevel: epProg.unlockedLevel,
@@ -7161,7 +7938,7 @@ Stars: ${stars}/${total}`,
         levelStarMasks: { ...epProg.levelStarMasks },
         flameCooldown: this.flameCooldown,
         flameCooldownMax: this.flameStats.cooldown,
-        bossName: level.boss ? this.t.bossName : void 0,
+        bossName: level.boss ? getEpisodeDef(this.episodeIndex).bossName[lang] : void 0,
         bossHp: this.boss ? this.boss.hp : 0,
         bossMaxHp: level.boss?.maxHp ?? 0,
         checkpointsActivated: this.checkpoints.filter((c) => c.activated).length,
@@ -7191,6 +7968,9 @@ Stars: ${stars}/${total}`,
             starsCollected: scene.starsCollected,
             starsTotal: scene.starsTotal,
             totalCollectedStars: scene.getTotalCollectedStars(),
+            episodeStars: getEpisodeCollectedStars(epProg),
+            episodeStarsTotal: LEVELS.length * 3,
+            episodeChestOpened: Boolean(epProg.chestOpened),
             orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
             levelStars: { ...epProg.levelStars },
             levelStarMasks: { ...epProg.levelStarMasks },
@@ -8643,6 +9423,10 @@ Stars: ${stars}/${total}`,
         starsCollected: 0,
         starsTotal: 3,
         totalCollectedStars: 0,
+        episodeStars: 0,
+        episodeStarsTotal: LEVELS.length * 3,
+        episodeChestOpened: false,
+        shouldPlayChestOpen: false,
         orbsUnlockedCheat: false,
         muted: false,
         unlockedLevel: 1,
@@ -9243,6 +10027,13 @@ Stars: ${stars}/${total}`,
       for (const [key, path] of storiesAssets) {
         if (!this.textures.exists(key)) {
           this.load.image(key, path);
+          queued++;
+        }
+      }
+      for (let i = 2; i <= 8; i++) {
+        const bgKey = `bg_level_${i}`;
+        if (!this.textures.exists(bgKey)) {
+          this.load.image(bgKey, `assets/backgrounds/${bgKey}.jpg`);
           queued++;
         }
       }
@@ -10464,21 +11255,21 @@ Stars: ${stars}/${total}`,
         let swordFlashBaseScale = 0.7;
         if (this.textures.exists(bgKey)) {
           const bgImg = this.add.image(0, 0, bgKey);
-          const imgW = bgImg.width || 1920;
-          const imgH = bgImg.height || 1080;
+          const imgW = bgImg.width || 2600;
+          const imgH = bgImg.height || 1440;
           if (portrait) {
-            const baseScale = Math.max(vw / imgW, vh * 0.55 / imgH);
-            bgScale = baseScale * 1.028;
+            const baseScale = Math.max(vw / BG_SAFE_WIDTH, vh * 0.55 / BG_SAFE_HEIGHT);
+            bgScale = Math.max(baseScale, vw / imgW, vh * 0.55 / imgH);
             dispW = imgW * bgScale;
             dispH = imgH * bgScale;
-            const desiredX = cx + (0.5 - 0.36) * dispW;
+            const safeW = imgW > BG_SAFE_WIDTH ? BG_SAFE_WIDTH * bgScale : dispW;
+            const desiredX = cx + (0.5 - 0.36) * safeW;
             const minX = vw - dispW * 0.5;
             const maxX = dispW * 0.5;
             sceneBaseX = import_phaser4.default.Math.Clamp(desiredX, minX, maxX);
-            sceneBaseY = dispH * 0.5;
+            sceneBaseY = Math.min(dispH * 0.5, vh * 0.32);
           } else {
-            const baseScale = Math.max(vw / imgW, vh / imgH);
-            bgScale = baseScale * 1.032;
+            bgScale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
             dispW = imgW * bgScale;
             dispH = imgH * bgScale;
             sceneBaseX = cx;
@@ -10490,24 +11281,22 @@ Stars: ${stars}/${total}`,
           if (this.textures.exists("checkpoint_glow")) {
             const castleLights = [
               // Main central arched window (brightest warm hearth glow)
-              { nx: 0.6207, ny: 0.4121, radiusPx: 92, alpha: 0.58, tint: 16768893, blinkable: true, winW: 30, winH: 44 },
+              { nx: 0.5858, ny: 0.4428, radiusPx: 92, alpha: 0.58, tint: 16768893, blinkable: true, winW: 28, winH: 42 },
               // Lower castle gate archway (soft inviting warm pulse - not a window)
-              { nx: 0.6202, ny: 0.491, radiusPx: 74, alpha: 0.24, tint: 16758876, blinkable: false },
+              { nx: 0.5855, ny: 0.502, radiusPx: 72, alpha: 0.24, tint: 16758876, blinkable: false },
               // Top spire window
-              { nx: 0.6204, ny: 0.2165, radiusPx: 44, alpha: 0.48, tint: 16770186, blinkable: true, winW: 14, winH: 18 },
+              { nx: 0.5857, ny: 0.3025, radiusPx: 42, alpha: 0.48, tint: 16770186, blinkable: true, winW: 12, winH: 18 },
               // Upper center tower window
-              { nx: 0.6237, ny: 0.319, radiusPx: 42, alpha: 0.46, tint: 16768893, blinkable: true, winW: 12, winH: 17 },
+              { nx: 0.5878, ny: 0.3765, radiusPx: 40, alpha: 0.46, tint: 16768893, blinkable: true, winW: 11, winH: 15 },
               // Mid-left tower window
-              { nx: 0.5899, ny: 0.3499, radiusPx: 36, alpha: 0.42, tint: 16767861, blinkable: true, winW: 10, winH: 14 },
+              { nx: 0.5639, ny: 0.3987, radiusPx: 34, alpha: 0.42, tint: 16767861, blinkable: true, winW: 8, winH: 12 },
               // Mid-right tower window
-              { nx: 0.6511, ny: 0.3542, radiusPx: 36, alpha: 0.42, tint: 16767861, blinkable: true, winW: 9, winH: 13 },
+              { nx: 0.6072, ny: 0.4013, radiusPx: 34, alpha: 0.42, tint: 16767861, blinkable: true, winW: 7, winH: 13 },
               // Far-left turret window
-              { nx: 0.5451, ny: 0.3595, radiusPx: 34, alpha: 0.4, tint: 16766315, blinkable: true, winW: 10, winH: 13 },
-              // Upper-right tower window
-              { nx: 0.6598, ny: 0.262, radiusPx: 30, alpha: 0.36, tint: 16770186, blinkable: true, winW: 6, winH: 9 },
+              { nx: 0.5323, ny: 0.4049, radiusPx: 32, alpha: 0.4, tint: 16766315, blinkable: true, winW: 9, winH: 13 },
               // Inner-left & inner-right flanking windows
-              { nx: 0.6099, ny: 0.3662, radiusPx: 28, alpha: 0.34, tint: 16768893, blinkable: true, winW: 7, winH: 10 },
-              { nx: 0.6322, ny: 0.3663, radiusPx: 28, alpha: 0.34, tint: 16768893, blinkable: true, winW: 7, winH: 10 }
+              { nx: 0.5784, ny: 0.4101, radiusPx: 26, alpha: 0.34, tint: 16768893, blinkable: true, winW: 6, winH: 8 },
+              { nx: 0.5938, ny: 0.4099, radiusPx: 26, alpha: 0.34, tint: 16768893, blinkable: true, winW: 6, winH: 10 }
             ];
             castleLights.forEach((light, idx) => {
               const lx = (light.nx - 0.5) * dispW;
@@ -10545,13 +11334,13 @@ Stars: ${stars}/${total}`,
           }
           if (this.textures.exists("title_mist_tex")) {
             const mistW = dispW * 1.15;
-            const farMistH = Math.max(110, Math.round(dispH * 0.34));
-            mistFar = this.add.tileSprite(0, dispH * 0.13, mistW, farMistH, "title_mist_tex").setTint(10287083).setAlpha(0.25).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
+            const farMistH = Math.max(110, Math.round(dispH * 0.3));
+            mistFar = this.add.tileSprite(0, dispH * 0.11, mistW, farMistH, "title_mist_tex").setTint(10287083).setAlpha(0.25).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
             mistFar.tileScaleX = Math.max(0.75, dispW / 1280);
             mistFar.tileScaleY = farMistH / 256;
             sceneContainer.add(mistFar);
-            const nearMistH = Math.max(100, Math.round(dispH * 0.28));
-            mistNear = this.add.tileSprite(0, dispH * 0.26, mistW, nearMistH, "title_mist_tex").setTint(13172725).setAlpha(0.17).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
+            const nearMistH = Math.max(100, Math.round(dispH * 0.24));
+            mistNear = this.add.tileSprite(0, dispH * 0.22, mistW, nearMistH, "title_mist_tex").setTint(13172725).setAlpha(0.17).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
             mistNear.tileScaleX = Math.max(0.95, dispW / 1024);
             mistNear.tileScaleY = nearMistH / 256;
             mistNear.tilePositionX = 180;
@@ -10564,28 +11353,28 @@ Stars: ${stars}/${total}`,
             }
           }
           if (this.textures.exists("title_sword_sheen")) {
-            const swCenterNx = (800 + 132) / 1920;
-            const swCenterNy = (594 + 69) / 1080;
+            const swCenterNx = 1266 / 2600;
+            const swCenterNy = 855 / 1440;
             swordSheenImg = this.add.image(
               (swCenterNx - 0.5) * dispW,
               (swCenterNy - 0.5) * dispH,
               "title_sword_sheen"
-            ).setOrigin(0.5).setDisplaySize(264 / 1920 * dispW, 138 / 1080 * dispH).setBlendMode(import_phaser4.default.BlendModes.ADD).setAlpha(0).setVisible(false);
+            ).setOrigin(0.5).setDisplaySize(252 / 2600 * dispW, 132 / 1440 * dispH).setBlendMode(import_phaser4.default.BlendModes.ADD).setAlpha(0).setVisible(false);
             sceneContainer.add(swordSheenImg);
           }
           const swordFlashKey = this.textures.exists("title_star_flash") ? "title_star_flash" : this.textures.exists("sparkle_px") ? "sparkle_px" : "";
           if (swordFlashKey) {
             const isStarTex = swordFlashKey === "title_star_flash";
             swordFlashBaseScale = (isStarTex ? 0.88 : 1.35) * bgScale;
-            const tipNx = 1052 / 1920;
-            const tipNy = 604 / 1080;
+            const tipNx = 1392 / 2600;
+            const tipNy = 790 / 1440;
             swordFlashImg = this.add.image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey).setTint(15925247).setAlpha(0).setScale(swordFlashBaseScale).setBlendMode(import_phaser4.default.BlendModes.ADD).setVisible(false);
             sceneContainer.add(swordFlashImg);
           }
           children.push(sceneContainer);
           if (portrait) {
             const fadeH = Math.round(vh * 0.14);
-            const fadeTop = dispH - fadeH;
+            const fadeTop = sceneBaseY + dispH * 0.5 - fadeH;
             const fadeGfx = this.add.graphics();
             const steps = 12;
             for (let i = 0; i < steps; i++) {
@@ -10597,9 +11386,11 @@ Stars: ${stars}/${total}`,
             children.push(fadeGfx);
           }
         }
+        const safeDispW = dispW > BG_SAFE_WIDTH * bgScale ? BG_SAFE_WIDTH * bgScale : dispW;
+        const safeDispH = dispH > BG_SAFE_HEIGHT * bgScale ? BG_SAFE_HEIGHT * bgScale : dispH;
         let logoContainer;
-        const logoBaseX = sceneBaseX + (0.320312 - 0.5) * dispW;
-        const logoBaseY = sceneBaseY + (0.218981 - 0.5) * dispH;
+        const logoBaseX = sceneBaseX + (0.320312 - 0.5) * safeDispW;
+        const logoBaseY = sceneBaseY + (0.218981 - 0.5) * safeDispH;
         let logoGlow;
         let logoSheenImg;
         const logoSparkles = [];
@@ -10781,7 +11572,7 @@ Stars: ${stars}/${total}`,
           children.push(settingsBtn, storiesBtn, charBtn, playBtn);
         }
         const verFontSize = compact ? 13 : 15;
-        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.59", {
+        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.63", {
           fontFamily: "'Balsamiq Sans', sans-serif",
           fontStyle: "700",
           fontSize: `${verFontSize}px`,
@@ -10847,9 +11638,9 @@ Stars: ${stars}/${total}`,
         const children = [baseBg];
         if (this.textures.exists("selector_bg")) {
           const bgImg = this.add.image(cx, cy, "selector_bg");
-          const imgW = bgImg.width || 1920;
-          const imgH = bgImg.height || 1080;
-          const scale = Math.max(vw / imgW, vh / imgH);
+          const imgW = bgImg.width || 2600;
+          const imgH = bgImg.height || 1440;
+          const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
           bgImg.setScale(scale).setPosition(cx, cy);
           children.push(bgImg);
         }
@@ -10934,34 +11725,101 @@ Stars: ${stars}/${total}`,
         const children = [baseBg];
         if (this.textures.exists("selector_bg")) {
           const bgImg = this.add.image(cx, cy, "selector_bg");
-          const imgW = bgImg.width || 1920;
-          const imgH = bgImg.height || 1080;
-          const scale = Math.max(vw / imgW, vh / imgH);
+          const imgW = bgImg.width || 2600;
+          const imgH = bgImg.height || 1440;
+          const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
           bgImg.setScale(scale).setPosition(cx, cy);
           children.push(bgImg);
         }
         const backMargin = compact ? 12 : 20;
-        const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
+        const backSize = compact ? 48 : Math.min(72, Math.round(Math.min(vw, vh) * 0.1));
         const backContainer = this.makeRoundBlueBackButton(vw, vh, compact, () => {
           gameBus.emit("ui:back-to-title");
         });
+        const backBtnX = vw - backMargin - backSize * 0.5;
+        const backBtnY = backMargin + backSize * 0.5;
+        backContainer.setPosition(backBtnX, backBtnY);
         children.push(backContainer);
-        const arrowGutter = portrait ? Math.max(38, Math.round(vw * 0.11)) : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
-        const dotsBandH = compact ? 30 : 40;
-        const cardW2 = portrait ? Math.min(vw - arrowGutter * 2 - 12, 410) : Math.min(Math.round(vw * 0.43), Math.round(vh * 0.74), 500);
-        const cardH2 = portrait ? Math.min(Math.round(vh * 0.47), 390) : Math.min(Math.round(vh * 0.75), 500);
-        const cardCx = portrait ? vw * 0.5 : Math.max(arrowGutter + cardW2 * 0.5 + 10, Math.round(vw * 0.34));
-        const cardCy = portrait ? Math.max(cardH2 * 0.5 + backMargin + backSize + 4, vh * 0.34) : Math.round((vh - dotsBandH) * 0.5);
+        const coinBarGap = compact ? 10 : 14;
+        const coinPillH = Math.round(backSize * 0.64);
+        const coinIconSize = Math.round(backSize * 0.88);
+        const coinFontPx = Math.max(16, Math.round(coinPillH * 0.58));
+        const coinCountText = this.add.text(0, 0, `${s.coins}`, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
+          fontSize: `${coinFontPx}px`,
+          color: "#ffffff",
+          padding: { x: 4, y: 2 }
+        }).setOrigin(0.5, 0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.45)", 3, false, true);
+        const coinPillW = Math.max(
+          Math.round(backSize * 1.95),
+          Math.ceil(coinIconSize * 0.72 + coinCountText.width + coinPillH * 0.85)
+        );
+        const coinPillRight = backBtnX - backSize * 0.5 - coinBarGap;
+        const coinPillLeft = coinPillRight - coinPillW;
+        const coinPillCy = backBtnY;
+        const coinPillGfx = this.add.graphics();
+        coinPillGfx.fillStyle(726556, 0.34);
+        coinPillGfx.fillRoundedRect(
+          coinPillLeft + coinIconSize * 0.32,
+          coinPillCy - coinPillH * 0.5 + 2,
+          coinPillW - coinIconSize * 0.32,
+          coinPillH,
+          coinPillH * 0.5
+        );
+        coinPillGfx.fillStyle(4674911, 0.88);
+        coinPillGfx.fillRoundedRect(
+          coinPillLeft + coinIconSize * 0.32,
+          coinPillCy - coinPillH * 0.5,
+          coinPillW - coinIconSize * 0.32,
+          coinPillH,
+          coinPillH * 0.5
+        );
+        coinPillGfx.lineStyle(1.5, 16777215, 0.24);
+        coinPillGfx.strokeRoundedRect(
+          coinPillLeft + coinIconSize * 0.32,
+          coinPillCy - coinPillH * 0.5,
+          coinPillW - coinIconSize * 0.32,
+          coinPillH,
+          coinPillH * 0.5
+        );
+        children.push(coinPillGfx);
+        const coinIconCx = coinPillLeft + coinIconSize * 0.48;
+        if (this.textures.exists("hud_coin")) {
+          const coinImg = this.add.image(coinIconCx, coinPillCy, "hud_coin").setOrigin(0.5, 0.5).setDisplaySize(coinIconSize, coinIconSize);
+          children.push(coinImg);
+        }
+        const coinTextAreaLeft = coinIconCx + coinIconSize * 0.44;
+        const coinTextAreaRight = coinPillRight - coinPillH * 0.28;
+        coinCountText.setPosition((coinTextAreaLeft + coinTextAreaRight) * 0.5, coinPillCy);
+        children.push(coinCountText);
+        const arrowGutter = portrait ? Math.max(36, Math.round(vw * 0.1)) : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
+        const PANEL_RATIO = 735 / 569;
+        let cardW2;
+        let cardH2;
+        if (portrait) {
+          const maxW = Math.min(vw - arrowGutter * 2 - 8, 430);
+          const maxH = Math.min(Math.round(vh * 0.5), 390);
+          cardW2 = Math.min(maxW, Math.round(maxH * PANEL_RATIO));
+          cardH2 = Math.round(cardW2 / PANEL_RATIO);
+        } else {
+          const maxH = Math.min(Math.round(vh * 0.85), 565);
+          const maxW = Math.min(Math.round(vw * 0.535), Math.round(maxH * PANEL_RATIO));
+          cardW2 = maxW;
+          cardH2 = Math.round(cardW2 / PANEL_RATIO);
+        }
+        const cardCx = portrait ? vw * 0.5 : Math.max(arrowGutter + cardW2 * 0.5 + 10, Math.round(vw * 0.375));
+        const cardCy = portrait ? Math.max(cardH2 * 0.5 + backMargin + backSize + 8, vh * 0.36) : Math.round(vh * 0.51);
         const cardLeft = cardCx - cardW2 * 0.5;
         const cardTop2 = cardCy - cardH2 * 0.5;
         const cardRight = cardLeft + cardW2;
         const cardBottom = cardTop2 + cardH2;
-        const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 9;
+        const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 15;
         const isBossDefeated = s.completedLevels.includes(bossLevelNum);
         const bossTexKey = isBossDefeated && this.textures.exists(epDef.bossDefeatedKey) ? epDef.bossDefeatedKey : epDef.bossNormalKey;
-        const availRightW = Math.max(160, vw - arrowGutter - cardRight - 16);
-        const availBottomH = Math.max(110, vh - (cardBottom + dotsBandH) - 10);
-        const pedestalW = portrait ? Math.min(vw * 0.58, availBottomH * 1.15, 265) : Math.min(availRightW * 0.88, vh * 0.52, 400);
+        const availRightW = Math.max(150, vw - arrowGutter - cardRight - 14);
+        const availBottomH = Math.max(110, vh - cardBottom - 10);
+        const pedestalW = portrait ? Math.min(vw * 0.56, availBottomH * 1.15, 255) : Math.min(availRightW * 0.88, vh * 0.48, 370);
         const pedestalH = pedestalW * (433 / 1122);
         const pedestalCx = portrait ? vw * 0.5 : cardRight + (vw - arrowGutter - cardRight) * 0.5;
         const pedestalBottomY = portrait ? vh - 10 : Math.min(vh - 18, vh * 0.91);
@@ -10976,11 +11834,11 @@ Stars: ${stars}/${total}`,
           const bH = bossImg.height || 649;
           const contentW = Math.max(1, bW * metrics.contentWidthRatio);
           const contentH = Math.max(1, bH * metrics.contentHeightRatio);
-          const baseTargetVisibleH = portrait ? Math.max(76, (availBottomH - pedestalH * 0.42) * 0.94) : Math.min(vh * 0.46, pedestalW * 0.88);
+          const baseTargetVisibleH = portrait ? Math.max(76, (availBottomH - pedestalH * 0.42) * 0.94) : Math.min(vh * 0.44, pedestalW * 0.88);
           const targetVisibleH = baseTargetVisibleH * metrics.visualHeightMult;
-          const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.76;
+          const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.68;
           const clampedTargetH = Math.min(targetVisibleH, maxPortraitH);
-          const baseMaxVisibleW = portrait ? Math.max(92, vw * 0.5) : Math.max(130, Math.min(availRightW * 0.84, pedestalW * 0.94));
+          const baseMaxVisibleW = portrait ? Math.max(92, vw * 0.5) : Math.max(120, Math.min(availRightW * 0.84, pedestalW * 0.94));
           const maxVisibleW = baseMaxVisibleW * (metrics.maxWidthMult ?? 1);
           const bScale = Math.min(clampedTargetH / contentH, maxVisibleW / contentW);
           const renderedVisibleW = contentW * bScale;
@@ -11013,7 +11871,7 @@ Stars: ${stars}/${total}`,
           children.push(bossImg);
         }
         const plaqueY = pedestalBottomY - pedestalH * 0.285;
-        const plaqueFontPx = Math.max(13, Math.round(pedestalH * 0.2));
+        const plaqueFontPx = Math.max(12, Math.round(pedestalH * 0.2));
         const bossPlaqueLabel = this.add.text(pedestalCx, plaqueY, epDef.bossName[s.language], {
           fontFamily: "'Balsamiq Sans', sans-serif",
           fontStyle: "700",
@@ -11026,62 +11884,87 @@ Stars: ${stars}/${total}`,
           bossPlaqueLabel.setScale(maxPlaqueW / bossPlaqueLabel.width);
         }
         children.push(bossPlaqueLabel);
-        const cardGfx = this.add.graphics();
-        cardGfx.fillStyle(15267571, 0.78);
-        cardGfx.fillRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
-        cardGfx.lineStyle(2, 16777215, 0.65);
-        cardGfx.strokeRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
-        const headerH = compact ? 42 : 52;
-        const headerW = Math.min(cardW2 - 40, Math.round(cardW2 * 0.82));
-        cardGfx.fillStyle(16120826, 0.92);
-        cardGfx.fillRoundedRect(cardCx - headerW * 0.5, cardTop2 + 2, headerW, headerH, {
-          tl: 0,
-          tr: 0,
-          bl: 22,
-          br: 22
-        });
-        children.push(cardGfx);
-        const headerFontPx = compact ? 17 : Math.min(25, Math.max(17, Math.round(cardW2 * 0.048)));
-        const headerTitle = this.add.text(cardCx, cardTop2 + 2 + headerH * 0.5, epDef.title[s.language], {
+        const headerH = Math.round(cardH2 * 0.122);
+        const headerW = Math.round(cardW2 * 0.56);
+        const bottomBarTop = cardTop2 + Math.round(cardH2 * 0.8);
+        const bottomBarH = cardBottom - bottomBarTop;
+        if (this.textures.exists("selector_panel")) {
+          const panelImg = this.add.image(cardCx, cardCy, "selector_panel").setOrigin(0.5, 0.5).setDisplaySize(cardW2, cardH2);
+          children.push(panelImg);
+        } else {
+          const cardGfx = this.add.graphics();
+          cardGfx.fillStyle(13822965, 0.9);
+          cardGfx.fillRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
+          cardGfx.fillStyle(16121087, 0.96);
+          cardGfx.fillRoundedRect(cardLeft + 2, bottomBarTop, cardW2 - 4, bottomBarH - 2, {
+            tl: 0,
+            tr: 0,
+            bl: 26,
+            br: 26
+          });
+          cardGfx.fillStyle(16121087, 0.96);
+          cardGfx.fillRoundedRect(cardCx - headerW * 0.5, cardTop2 + 2, headerW, headerH, {
+            tl: 0,
+            tr: 0,
+            bl: 20,
+            br: 20
+          });
+          cardGfx.lineStyle(2, 16777215, 0.85);
+          cardGfx.strokeRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
+          children.push(cardGfx);
+        }
+        const headerFontPx = Math.max(15, Math.min(26, Math.round(headerH * 0.44)));
+        const headerTitle = this.add.text(cardCx, cardTop2 + headerH * 0.5, epDef.title[s.language], {
           fontFamily: "'Balsamiq Sans', sans-serif",
           fontStyle: "700",
           fontSize: `${headerFontPx}px`,
-          color: "#6b502a"
+          color: "#6e1b1b",
+          padding: { x: 4, y: 2 }
         }).setOrigin(0.5);
-        const maxHeaderW = headerW - 24;
+        const maxHeaderW = headerW - 22;
         if (headerTitle.width > maxHeaderW && headerTitle.width > 0) {
           headerTitle.setScale(maxHeaderW / headerTitle.width);
         }
         children.push(headerTitle);
-        const gridTop = cardTop2 + headerH + 14;
-        const gridBottom = cardTop2 + cardH2 - 16;
-        const availW = cardW2 - 44;
-        const availH = gridBottom - gridTop;
-        const gapX = compact ? 10 : 18;
-        const gapY = compact ? 10 : 14;
-        const maxTileW = (availW - gapX * 2) / 3;
-        const maxTileH = (availH - gapY * 2) / 3;
-        const tileH = Math.floor(Math.min(maxTileH, maxTileW / (212 / 192)));
-        const tileW = Math.round(tileH * (212 / 192));
-        const totalGridW = tileW * 3 + gapX * 2;
-        const totalGridH = tileH * 3 + gapY * 2;
+        const dotsY = bottomBarTop - Math.round(cardH2 * 0.055);
+        const gridTop = cardTop2 + headerH + Math.round(cardH2 * 0.025);
+        const gridBottom = dotsY - Math.round(cardH2 * 0.048);
+        const padX = Math.round(cardW2 * 0.055);
+        const availGridW = cardW2 - padX * 2;
+        const availGridH = Math.max(80, gridBottom - gridTop);
+        const cols = 5;
+        const rows = 3;
+        const gapX = Math.max(6, Math.round(cardW2 * 0.022));
+        const gapY = Math.max(6, Math.round(cardH2 * 0.022));
+        const BTN_RATIO = 220 / 177;
+        const maxTileW = (availGridW - gapX * (cols - 1)) / cols;
+        const maxTileH = (availGridH - gapY * (rows - 1)) / rows;
+        const tileH = Math.floor(Math.min(maxTileH, maxTileW / BTN_RATIO));
+        const tileW = Math.round(tileH * BTN_RATIO);
+        const totalGridW = tileW * cols + gapX * (cols - 1);
+        const totalGridH = tileH * rows + gapY * (rows - 1);
         const startX = cardCx - totalGridW * 0.5 + tileW * 0.5;
-        const startY = gridTop + (availH - totalGridH) * 0.5 + tileH * 0.5;
+        const startY = gridTop + (availGridH - totalGridH) * 0.5 + tileH * 0.5;
+        const lockedTex = this.textures.exists("lvl_btn_locked") ? "lvl_btn_locked" : "lvl_button_03";
+        const openTex = this.textures.exists("lvl_btn_open") ? "lvl_btn_open" : "lvl_button_02";
+        const goldTex = this.textures.exists("lvl_btn_gold") ? "lvl_btn_gold" : "lvl_button_01";
+        const padlockTex = this.textures.exists("lvl_btn_padlock") ? "lvl_btn_padlock" : "lvl_button_lock";
+        const starGoldTex = this.textures.exists("selector_star_gold") ? "selector_star_gold" : "ui_star_filled";
+        const starGrayTex = this.textures.exists("selector_star_gray") ? "selector_star_gray" : "ui_star_empty";
         for (let idx = 0; idx < LEVELS.length; idx++) {
           const levelNum = idx + 1;
-          const col = idx % 3;
-          const row = Math.floor(idx / 3);
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
           const tx = startX + col * (tileW + gapX);
           const ty = startY + row * (tileH + gapY);
           const isUnlocked = levelNum <= s.unlockedLevel;
-          const isCompleted = s.completedLevels.includes(levelNum);
-          const starsEarned = s.levelStars[String(levelNum)] ?? 0;
+          const starsEarned = Math.min(3, Math.max(0, s.levelStars[String(levelNum)] ?? 0));
           const tile = this.add.container(tx, ty);
           if (!isUnlocked) {
-            const bg = this.add.image(0, 0, "lvl_button_03").setDisplaySize(tileW, tileH);
-            const lockH = Math.round(tileH * 0.46);
-            const lockW = Math.round(lockH * (84 / 110));
-            const lockIcon = this.add.image(0, 0, "lvl_button_lock").setDisplaySize(lockW, lockH);
+            const bg = this.add.image(0, 0, lockedTex).setDisplaySize(tileW, tileH);
+            const lockH = Math.round(tileH * 0.48);
+            const lockW = Math.round(lockH * (73 / 86));
+            const lockIcon = this.add.image(0, 0, padlockTex).setDisplaySize(lockW, lockH);
             tile.add([bg, lockIcon]);
             tile.setSize(tileW, tileH);
             tile.setInteractive({ useHandCursor: true });
@@ -11091,8 +11974,8 @@ Stars: ${stars}/${total}`,
               this.tweens.killTweensOf(tile);
               lockIcon.setPosition(0, 0).setAngle(0);
               tile.setPosition(tx, ty);
-              const shakeAmpX = Math.max(5, Math.round(tileW * 0.065));
-              const tileAmpX = Math.max(2, Math.round(tileW * 0.022));
+              const shakeAmpX = Math.max(5, Math.round(tileW * 0.075));
+              const tileAmpX = Math.max(2, Math.round(tileW * 0.024));
               this.tweens.addCounter({
                 from: 0,
                 to: 1,
@@ -11102,7 +11985,7 @@ Stars: ${stars}/${total}`,
                   if (!lockIcon.active || !tile.active) return;
                   const p = tw.getValue() ?? 0;
                   const osc = Math.sin(p * Math.PI * 6) * (1 - p);
-                  lockIcon.setPosition(osc * shakeAmpX, 0).setAngle(osc * 12);
+                  lockIcon.setPosition(osc * shakeAmpX, 0).setAngle(osc * 14);
                   tile.setPosition(tx + osc * tileAmpX, ty);
                 },
                 onComplete: () => {
@@ -11112,21 +11995,23 @@ Stars: ${stars}/${total}`,
               });
             });
           } else {
-            const texKey = isCompleted && starsEarned >= 3 ? "lvl_button_01" : "lvl_button_02";
+            const isThreeStar = starsEarned >= 3;
+            const texKey = isThreeStar ? goldTex : openTex;
             const bg = this.add.image(0, 0, texKey).setDisplaySize(tileW, tileH);
-            const numFontPx = Math.max(20, Math.round(tileH * 0.38));
-            const numText = this.add.text(0, -tileH * 0.14, `${levelNum}`, {
+            const numFontPx = Math.max(16, Math.round(tileH * 0.41));
+            const numText = this.add.text(0, -tileH * 0.16, `${levelNum}`, {
               fontFamily: "'Balsamiq Sans', sans-serif",
               fontStyle: "700",
               fontSize: `${numFontPx}px`,
-              color: "#5c4119"
+              color: "#7a1c1c",
+              padding: { x: 2, y: 2 }
             }).setOrigin(0.5);
             tile.add([bg, numText]);
-            const starSize = Math.max(12, Math.round(tileH * 0.23));
-            const starGap = Math.round(starSize * 1.06);
-            const starY = tileH * 0.24;
+            const starSize = Math.max(11, Math.round(tileH * 0.25));
+            const starGap = Math.round(starSize * 1.05);
+            const starY = tileH * 0.23;
             for (let st = 0; st < 3; st++) {
-              const starTex = st < starsEarned ? "ui_star_filled" : "ui_star_empty";
+              const starTex = st < starsEarned ? starGoldTex : starGrayTex;
               const starImg = this.add.image((st - 1) * starGap, starY, starTex).setDisplaySize(starSize, starSize);
               tile.add(starImg);
             }
@@ -11148,12 +12033,11 @@ Stars: ${stars}/${total}`,
           }
           children.push(tile);
         }
-        const dotsY = Math.min(vh - (compact ? 16 : 24), cardBottom + (compact ? 20 : 28));
-        const activeDotSize = compact ? 24 : Math.min(34, Math.max(24, Math.round(vh * 0.044)));
-        const inactiveDotSize = compact ? 19 : Math.min(27, Math.max(19, Math.round(vh * 0.035)));
+        const activeDotSize = Math.max(15, Math.min(24, Math.round(cardH2 * 0.044)));
+        const inactiveDotSize = Math.max(13, Math.min(20, Math.round(cardH2 * 0.037)));
         const dotSpacing = Math.min(
-          compact ? 32 : 48,
-          Math.max(activeDotSize + 8, (cardW2 - 28) / Math.max(1, epCount - 1))
+          Math.round(cardW2 * 0.072),
+          Math.max(activeDotSize + 8, cardW2 * 0.65 / Math.max(1, epCount - 1))
         );
         const dotsStartX = cardCx - (epCount - 1) * dotSpacing * 0.5;
         for (let epIdx = 0; epIdx < epCount; epIdx++) {
@@ -11168,13 +12052,13 @@ Stars: ${stars}/${total}`,
           } else {
             const r = dotSize * 0.5;
             const dotGfx = this.add.graphics();
-            dotGfx.fillStyle(isCurrent ? 5036388 : 16775388, 1);
+            dotGfx.fillStyle(isCurrent ? 5036388 : 16777215, 1);
             dotGfx.fillCircle(0, 0, r);
-            dotGfx.lineStyle(isCurrent ? 3 : 2.5, 1452828, 0.95);
+            dotGfx.lineStyle(2, 2372672, 0.9);
             dotGfx.strokeCircle(0, 0, r);
             dotContainer.add(dotGfx);
           }
-          const hitSize = Math.max(30, activeDotSize + 10);
+          const hitSize = Math.max(26, activeDotSize + 10);
           const dotHit = this.add.circle(0, 0, hitSize * 0.5, 0, 0);
           dotContainer.addAt(dotHit, 0);
           dotContainer.setSize(hitSize, hitSize);
@@ -11194,12 +12078,90 @@ Stars: ${stars}/${total}`,
           });
           children.push(dotContainer);
         }
+        const epStars = Math.min(s.episodeStarsTotal || 45, Math.max(0, s.episodeStars ?? 0));
+        const epStarsTotal = s.episodeStarsTotal || 45;
+        const playChestAnimNow = Boolean(s.shouldPlayChestOpen);
+        const chestAlreadyOpen = Boolean(s.episodeChestOpened) && !playChestAnimNow;
+        const infoCx = cardCx - cardW2 * 0.105;
+        const labelFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.21)));
+        const chestLabel = this.add.text(infoCx, bottomBarTop + bottomBarH * 0.3, chestAlreadyOpen ? t.selectorChestOpened : t.selectorOpenChest, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
+          fontSize: `${labelFontPx}px`,
+          color: "#1e2a32",
+          padding: { x: 4, y: 2 }
+        }).setOrigin(0.5);
+        children.push(chestLabel);
+        const starBadgeY = bottomBarTop + bottomBarH * 0.68;
+        const starBadgeFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.22)));
+        const starBadgeH = Math.max(22, Math.round(bottomBarH * 0.3));
+        const starBadgeIconSize = Math.round(starBadgeH * 1.18);
+        const starCountText = this.add.text(0, 0, `${epStars} / ${epStarsTotal}`, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
+          fontSize: `${starBadgeFontPx}px`,
+          color: "#182b47",
+          padding: { x: 4, y: 2 }
+        }).setOrigin(0.5, 0.5);
+        const starPillW = Math.max(Math.round(cardW2 * 0.14), Math.ceil(starCountText.width + starBadgeH * 0.95));
+        const starGroupW = starBadgeIconSize * 0.55 + starPillW;
+        const starIconX = infoCx - starGroupW * 0.5 + starBadgeIconSize * 0.45;
+        const starPillLeft = starIconX + starBadgeIconSize * 0.12;
+        const starPillGfx = this.add.graphics();
+        starPillGfx.fillStyle(14413567, 0.95);
+        starPillGfx.fillRoundedRect(
+          starPillLeft,
+          starBadgeY - starBadgeH * 0.5,
+          starPillW,
+          starBadgeH,
+          starBadgeH * 0.5
+        );
+        starPillGfx.lineStyle(1.5, 11720951, 0.9);
+        starPillGfx.strokeRoundedRect(
+          starPillLeft,
+          starBadgeY - starBadgeH * 0.5,
+          starPillW,
+          starBadgeH,
+          starBadgeH * 0.5
+        );
+        children.push(starPillGfx);
+        const badgeStarImg = this.add.image(starIconX, starBadgeY, starGoldTex).setOrigin(0.5, 0.5).setDisplaySize(starBadgeIconSize, starBadgeIconSize);
+        children.push(badgeStarImg);
+        starCountText.setPosition(starPillLeft + starPillW * 0.54, starBadgeY);
+        children.push(starCountText);
+        const chestCx = cardCx + cardW2 * 0.145;
+        const chestBottomY = cardBottom - Math.round(cardH2 * 0.015);
+        const chestTargetH = Math.round(cardH2 * 0.168);
+        const chestClosedKey = this.textures.exists("selector_chest_closed") ? "selector_chest_closed" : "hud_star";
+        const chestOpenKey = this.textures.exists("selector_chest_open") ? "selector_chest_open" : chestClosedKey;
+        if (chestAlreadyOpen && this.textures.exists("checkpoint_glow")) {
+          const openGlow = this.add.image(chestCx, chestBottomY - chestTargetH * 0.52, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 1.9, chestTargetH * 1.6).setTint(16769400).setAlpha(0.32).setBlendMode(import_phaser4.default.BlendModes.ADD);
+          this.tweens.add({
+            targets: openGlow,
+            alpha: { from: 0.24, to: 0.44 },
+            scaleX: { from: openGlow.scaleX * 0.94, to: openGlow.scaleX * 1.06 },
+            scaleY: { from: openGlow.scaleY * 0.94, to: openGlow.scaleY * 1.06 },
+            duration: 1600,
+            yoyo: true,
+            repeat: -1,
+            ease: "Sine.easeInOut"
+          });
+          children.push(openGlow);
+        }
+        const initialChestKey = chestAlreadyOpen ? chestOpenKey : chestClosedKey;
+        const chestImg = this.add.image(chestCx, chestBottomY, initialChestKey).setOrigin(0.5, 1);
+        const chestNaturalH = chestImg.height || 277;
+        const chestNaturalW = chestImg.width || 336;
+        const chestScale = chestTargetH / chestNaturalH;
+        chestImg.setScale(chestScale);
+        const chestDisplayW = chestNaturalW * chestScale;
+        children.push(chestImg);
         const makeEpisodeArrow = (dir, ax, ay) => {
           const arrowTexKey = dir < 0 ? "selector_arrow_left" : "selector_arrow_right";
-          const arrowH = portrait ? 62 : compact ? 74 : Math.min(126, Math.round(vh * 0.19));
+          const arrowH = portrait ? 58 : compact ? 70 : Math.min(122, Math.round(vh * 0.185));
           const arrowW = Math.round(arrowH * (99 / 186));
-          const hitW = Math.max(50, arrowW + 22);
-          const hitH = Math.max(72, arrowH + 24);
+          const hitW = Math.max(48, arrowW + 22);
+          const hitH = Math.max(70, arrowH + 24);
           const arrowContainer = this.add.container(ax, ay);
           const hitRect = this.add.rectangle(0, 0, hitW, hitH, 0, 0);
           arrowContainer.add(hitRect);
@@ -11245,6 +12207,21 @@ Stars: ${stars}/${total}`,
         const rightArrow = makeEpisodeArrow(1, vw - arrowGutter * 0.5, arrowY);
         children.push(leftArrow, rightArrow);
         this.overlayContainer.add(children);
+        if (playChestAnimNow) {
+          this.hudState.shouldPlayChestOpen = false;
+          this.hudState.episodeChestOpened = true;
+          gameBus.emit("ui:chest-opened", s.episodeIndex);
+          this.playChestOpenAnimation(
+            chestImg,
+            chestCx,
+            chestBottomY,
+            chestDisplayW,
+            chestTargetH,
+            chestOpenKey,
+            chestLabel,
+            t.selectorChestOpened
+          );
+        }
         return;
       }
       const dim = this.add.rectangle(cx, cy, vw, vh, 1056021, 0.56).setInteractive();
@@ -11323,6 +12300,215 @@ Stars: ${stars}/${total}`,
       toSelectorBtn.setPosition(cx, cardTop + cardH - (compact ? 44 : 50));
       this.overlayContainer.add([dim, card, heading, body, actionBtn, toSelectorBtn]);
     }
+    playChestOpenAnimation(chestImg, chestCx, chestBottomY, chestDisplayW, chestTargetH, openTexKey, chestLabel, openedLabelStr) {
+      const chestMidY = chestBottomY - chestTargetH * 0.48;
+      const baseScaleX = chestImg.scaleX;
+      const baseScaleY = chestImg.scaleY;
+      const playSfx = (key, volume, rate = 1) => {
+        if (!this.hudState.muted && this.cache.audio.exists(key)) {
+          try {
+            this.sound.play(key, { volume, rate });
+          } catch {
+          }
+        }
+      };
+      const raysGfx = this.add.graphics().setPosition(chestCx, chestMidY).setAlpha(0);
+      const rayCount = 12;
+      const rayOuterR = Math.max(chestDisplayW, chestTargetH) * 0.96;
+      for (let i = 0; i < rayCount; i++) {
+        const a0 = i / rayCount * Math.PI * 2;
+        const a1 = a0 + Math.PI * 2 / (rayCount * 2.5);
+        raysGfx.fillStyle(i % 2 === 0 ? 16770168 : 16774850, 0.36);
+        raysGfx.beginPath();
+        raysGfx.moveTo(0, 0);
+        raysGfx.lineTo(Math.cos(a0) * rayOuterR, Math.sin(a0) * rayOuterR);
+        raysGfx.lineTo(Math.cos(a1) * rayOuterR, Math.sin(a1) * rayOuterR);
+        raysGfx.closePath();
+        raysGfx.fillPath();
+      }
+      raysGfx.setBlendMode(import_phaser4.default.BlendModes.ADD);
+      const chestIndex = this.overlayContainer.getIndex(chestImg);
+      this.overlayContainer.addAt(raysGfx, Math.max(0, chestIndex));
+      let auraGlow;
+      if (this.textures.exists("checkpoint_glow")) {
+        auraGlow = this.add.image(chestCx, chestMidY, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 1.6, chestTargetH * 1.4).setTint(16768875).setAlpha(0).setBlendMode(import_phaser4.default.BlendModes.ADD);
+        this.overlayContainer.addAt(auraGlow, Math.max(0, this.overlayContainer.getIndex(chestImg)));
+      }
+      this.tweens.add({
+        targets: raysGfx,
+        angle: 360,
+        duration: 8500,
+        repeat: -1,
+        ease: "Linear"
+      });
+      playSfx("sfx_gem", 0.45, 0.85);
+      if (auraGlow) {
+        this.tweens.add({
+          targets: auraGlow,
+          alpha: 0.62,
+          scaleX: auraGlow.scaleX * 1.25,
+          scaleY: auraGlow.scaleY * 1.25,
+          duration: 540,
+          ease: "Quad.easeIn"
+        });
+      }
+      this.tweens.add({
+        targets: raysGfx,
+        alpha: 0.55,
+        scaleX: { from: 0.35, to: 0.95 },
+        scaleY: { from: 0.35, to: 0.95 },
+        duration: 540,
+        ease: "Quad.easeOut"
+      });
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: 520,
+        ease: "Quad.easeIn",
+        onUpdate: (tw) => {
+          if (!chestImg.active) return;
+          const p = tw.getValue() ?? 0;
+          const shake = Math.sin(p * Math.PI * 10) * (3 + p * 7);
+          const tilt = Math.sin(p * Math.PI * 10) * (3 + p * 7);
+          chestImg.setPosition(chestCx + shake, chestBottomY);
+          chestImg.setAngle(tilt);
+          chestImg.setScale(baseScaleX * (1 + p * 0.08), baseScaleY * (1 - p * 0.09));
+        },
+        onComplete: () => {
+          if (!chestImg.active) return;
+          chestImg.setPosition(chestCx, chestBottomY).setAngle(0);
+          this.tweens.add({
+            targets: chestImg,
+            scaleX: baseScaleX * 1.18,
+            scaleY: baseScaleY * 0.82,
+            duration: 100,
+            ease: "Quad.easeIn",
+            onComplete: () => {
+              if (!chestImg.active) return;
+              playSfx("sfx_key", 0.65, 1);
+              playSfx("sfx_door", 0.52, 1.12);
+              chestImg.setTexture(openTexKey);
+              const openNaturalW = chestImg.width || 326;
+              const openScale = chestDisplayW / openNaturalW;
+              chestImg.setScale(openScale * 0.88, openScale * 1.24);
+              chestImg.setPosition(chestCx, chestBottomY - 14);
+              if (chestLabel.active) {
+                chestLabel.setText(openedLabelStr);
+                this.tweens.add({
+                  targets: chestLabel,
+                  scaleX: { from: 1.18, to: 1 },
+                  scaleY: { from: 1.18, to: 1 },
+                  duration: 280,
+                  ease: "Back.easeOut"
+                });
+              }
+              const flashRing = this.add.graphics().setPosition(chestCx, chestMidY);
+              flashRing.lineStyle(5, 16775372, 0.95);
+              flashRing.strokeCircle(0, 0, chestTargetH * 0.35);
+              flashRing.setBlendMode(import_phaser4.default.BlendModes.ADD);
+              this.overlayContainer.add(flashRing);
+              this.tweens.add({
+                targets: flashRing,
+                scaleX: 3.1,
+                scaleY: 3.1,
+                alpha: 0,
+                duration: 540,
+                ease: "Cubic.easeOut",
+                onComplete: () => {
+                  if (flashRing.active) flashRing.destroy();
+                }
+              });
+              if (this.textures.exists("checkpoint_glow")) {
+                const burstFlash = this.add.image(chestCx, chestMidY - chestTargetH * 0.08, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 2.6, chestTargetH * 2.2).setTint(16776160).setAlpha(0.95).setBlendMode(import_phaser4.default.BlendModes.ADD);
+                this.overlayContainer.add(burstFlash);
+                this.tweens.add({
+                  targets: burstFlash,
+                  scaleX: burstFlash.scaleX * 1.45,
+                  scaleY: burstFlash.scaleY * 1.45,
+                  alpha: 0,
+                  duration: 520,
+                  ease: "Cubic.easeOut",
+                  onComplete: () => {
+                    if (burstFlash.active) burstFlash.destroy();
+                  }
+                });
+              }
+              const sparkKey = this.textures.exists("sparkle_px") ? "sparkle_px" : "selector_star_gold";
+              const starKey = this.textures.exists("selector_star_gold") ? "selector_star_gold" : sparkKey;
+              const sparkTints = [16776688, 16770155, 16762941, 16773798];
+              for (let i = 0; i < 28; i++) {
+                const useStar = i % 5 === 0;
+                const px = chestCx + import_phaser4.default.Math.FloatBetween(-chestDisplayW * 0.28, chestDisplayW * 0.28);
+                const py = chestMidY - import_phaser4.default.Math.FloatBetween(0, chestTargetH * 0.16);
+                const pImg = this.add.image(px, py, useStar ? starKey : sparkKey).setOrigin(0.5, 0.5).setTint(sparkTints[i % sparkTints.length]).setBlendMode(useStar ? import_phaser4.default.BlendModes.NORMAL : import_phaser4.default.BlendModes.ADD);
+                const startSize = useStar ? import_phaser4.default.Math.FloatBetween(11, 18) : import_phaser4.default.Math.FloatBetween(10, 22);
+                pImg.setDisplaySize(startSize, startSize);
+                this.overlayContainer.add(pImg);
+                const angleRad = import_phaser4.default.Math.FloatBetween(-Math.PI * 0.92, -Math.PI * 0.08);
+                const dist = import_phaser4.default.Math.FloatBetween(chestTargetH * 0.65, chestTargetH * 1.85);
+                const targetX = px + Math.cos(angleRad) * dist;
+                const targetY = py + Math.sin(angleRad) * dist - import_phaser4.default.Math.FloatBetween(6, 26);
+                const dur = import_phaser4.default.Math.Between(620, 1180);
+                const delay = import_phaser4.default.Math.Between(0, 140);
+                this.tweens.add({
+                  targets: pImg,
+                  x: targetX,
+                  y: targetY,
+                  angle: import_phaser4.default.Math.Between(-160, 160),
+                  alpha: { from: 1, to: 0 },
+                  scaleX: pImg.scaleX * 0.22,
+                  scaleY: pImg.scaleY * 0.22,
+                  delay,
+                  duration: dur,
+                  ease: "Cubic.easeOut",
+                  onComplete: () => {
+                    if (pImg.active) pImg.destroy();
+                  }
+                });
+              }
+              this.tweens.add({
+                targets: chestImg,
+                y: chestBottomY,
+                scaleX: openScale,
+                scaleY: openScale,
+                duration: 460,
+                ease: "Bounce.easeOut"
+              });
+              this.tweens.add({
+                targets: raysGfx,
+                alpha: 0,
+                scaleX: 0.72,
+                scaleY: 0.72,
+                duration: 950,
+                ease: "Sine.easeInOut",
+                onComplete: () => {
+                  if (raysGfx.active) raysGfx.destroy();
+                }
+              });
+              if (auraGlow?.active) {
+                this.tweens.add({
+                  targets: auraGlow,
+                  alpha: 0.36,
+                  duration: 750,
+                  ease: "Sine.easeOut",
+                  onComplete: () => {
+                    if (!auraGlow?.active) return;
+                    this.tweens.add({
+                      targets: auraGlow,
+                      alpha: { from: 0.26, to: 0.44 },
+                      duration: 1500,
+                      yoyo: true,
+                      repeat: -1,
+                      ease: "Sine.easeInOut"
+                    });
+                  }
+                });
+              }
+            }
+          });
+        }
+      });
+    }
   };
 
   // src/main.ts
@@ -11393,7 +12579,7 @@ Stars: ${stars}/${total}`,
   var gameContainer = document.getElementById("game-container");
   var buildInfo = document.getElementById("build-info");
   if (buildInfo) {
-    buildInfo.textContent = `Build ${"3"}`;
+    buildInfo.textContent = `Build ${"4"}`;
   }
   function isLandscape() {
     return window.innerWidth >= window.innerHeight;
@@ -11411,7 +12597,7 @@ Stars: ${stars}/${total}`,
       parent: "game-container",
       width: initial.backingW,
       height: initial.backingH,
-      backgroundColor: "#a6e3d3",
+      backgroundColor: "#000000",
       pixelArt: false,
       antialias: true,
       antialiasGL: true,
@@ -11461,7 +12647,7 @@ Stars: ${stars}/${total}`,
     };
     const game = new import_phaser5.default.Game(config);
     window.__phaserGame = game;
-    console.info(`[Blazzy Tales] Build ${"3"}`);
+    console.info(`[Blazzy Tales] Build ${"4"}`);
     return game;
   }
   function syncCanvasResolution() {

@@ -185,7 +185,7 @@ function buildLevel1(): LevelDef {
     subtitle: 'Классический путь слева направо: собери ключ и открой дверь',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_green' },
+    background: { type: 'image', key: 'bg_level_1' },
     spawn: { x: 160, y: p0.y },
     spawnFacing: 1,
     keyPos: { x: pKey.x, y: pKey.y - 58 },
@@ -251,7 +251,7 @@ function buildLevel2(): LevelDef {
     subtitle: 'Вертикальный подъём вверх по древним ветвям к вершине кроны!',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_green' },
+    background: { type: 'image', key: 'bg_level_1' },
     spawn: { x: 780, y: p0.y },
     spawnFacing: -1,
     keyPos: { x: pKey.x, y: pKey.y - 58 },
@@ -331,7 +331,7 @@ function buildLevel3(): LevelDef {
     subtitle: 'Поход справа налево по горным островам над водопадом!',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_waterfall' },
+    background: { type: 'image', key: 'bg_level_2' },
     spawn: { x: 4600, y: p0.y },
     spawnFacing: -1,
     keyPos: { x: pKey.x, y: pKey.y - 58 },
@@ -416,7 +416,7 @@ function buildLevel4(): LevelDef {
     subtitle: 'Осторожный спуск сверху вниз в глубокое ущелье водопада!',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_waterfall' },
+    background: { type: 'image', key: 'bg_level_2' },
     spawn: { x: 840, y: p0.y },
     spawnFacing: -1,
     keyPos: { x: 380, y: p11.y - 58 },
@@ -537,7 +537,7 @@ function buildLevel5(): LevelDef {
     subtitle: 'Зигзагообразный подъём серпантином по ярусам осеннего каньона!',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_autumn' },
+    background: { type: 'image', key: 'bg_level_3' },
     spawn: { x: 170, y: p0.y },
     spawnFacing: 1,
     keyPos: { x: 2360, y: p19.y - 58 },
@@ -649,7 +649,7 @@ function buildLevel6(): LevelDef {
     subtitle: 'Большая петля: спустись по корням, поднимись за ключом и вернись по кронам!',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_autumn' },
+    background: { type: 'image', key: 'bg_level_3' },
     spawn: { x: 190, y: p0.y },
     spawnFacing: 1,
     keyPos: { x: 2990, y: pKey.y - 58 },
@@ -753,7 +753,7 @@ function buildLevel7(): LevelDef {
     subtitle: 'Крутой вертикальный подъём по воздушным лифтам высоко в горы!',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_twilight' },
+    background: { type: 'image', key: 'bg_level_4' },
     spawn: { x: 240, y: p0.y },
     spawnFacing: 1,
     keyPos: { x: 1590, y: pKey.y - 58 },
@@ -874,7 +874,7 @@ function buildLevel8(): LevelDef {
     subtitle: 'Гранд-испытание во всех направлениях перед битвой со Стражем!',
     worldWidth,
     worldHeight,
-    background: { type: 'image', key: 'bg_forest_twilight' },
+    background: { type: 'image', key: 'bg_level_4' },
     spawn: { x: 170, y: p0.y },
     spawnFacing: 1,
     keyPos: { x: 300, y: p20.y - 58 },
@@ -960,16 +960,567 @@ function buildLevel8(): LevelDef {
   };
 }
 
-// Level 9 (Boss Arena) — kept completely unchanged!
-const LEVEL_9_BOSS: LevelDef = {
-  id: 9,
-  name: 'Уровень 9: Громорог',
+// LEVEL 9: Mossy Ruins — Horizontal L -> R Ancient Stoneway (Difficulty 9/14)
+function buildLevel9(): LevelDef {
+  const worldWidth = 4850;
+  const worldHeight = 1220;
+
+  const p0: EarthPlatformDef = { x: 220, y: 980, blocks: 3 };
+  const p1: EarthPlatformDef = { x: 580, y: 910, blocks: 2 };
+  const p2: EarthPlatformDef = { x: 920, y: 830, blocks: 2 };
+  const p3: EarthPlatformDef = { x: 1270, y: 920, blocks: 2 };
+  const p4: EarthPlatformDef = { x: 1940, y: 860, blocks: 2 };
+  const p5: EarthPlatformDef = { x: 2290, y: 780, blocks: 2 };
+  const p6: EarthPlatformDef = { x: 2660, y: 610, blocks: 3 }; // Midpoint Checkpoint
+  const p7: EarthPlatformDef = { x: 3040, y: 690, blocks: 2 };
+  const p8: EarthPlatformDef = { x: 3390, y: 775, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 3420, y: 580, blocks: 2 };
+  const p9: EarthPlatformDef = { x: 4060, y: 710, blocks: 2 };
+  const p10: EarthPlatformDef = { x: 4480, y: 635, blocks: 3 };
+
+  // Star perches (challenging high perches with clean return)
+  const s1Perch: EarthPlatformDef = { x: 920, y: 635, blocks: 1 };
+  const s2Perch: EarthPlatformDef = { x: 2660, y: 415, blocks: 1 };
+  const s3Step: EarthPlatformDef = { x: 4230, y: 545, blocks: 1 };
+  const s3Perch: EarthPlatformDef = { x: 4060, y: 455, blocks: 1 };
+
+  return {
+    id: 9,
+    name: 'Уровень 9: Мшистые руины',
+    subtitle: 'Древние каменные мосты и высокие своды — доберись до ключа и ворот!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_5' },
+    spawn: { x: 165, y: p0.y },
+    spawnFacing: 1,
+    keyPos: { x: pKey.x, y: pKey.y - 58 },
+    doorPos: { x: 4545, y: p10.y },
+    checkpoints: [{ x: p6.x, y: p6.y }],
+    platforms: [
+      p0, p1, p2, p3, p4, p5, p6, p7, p8, pKey, p9, p10,
+      s1Perch, s2Perch, s3Step, s3Perch,
+    ],
+    movingPlatforms: [
+      { x: 1500, y: 905, endX: 1710, endY: 865, speed: 122 },
+      { x: 3630, y: 765, endX: 3830, endY: 720, speed: 128 },
+    ],
+    mushrooms: [
+      { x: 985, y: p2.y, bounceVy: -865 },
+      { x: 2350, y: p5.y, bounceVy: -865 },
+      { x: 2540, y: p6.y, bounceVy: -865 },
+      { x: 3340, y: p8.y, bounceVy: -865 },
+    ],
+    hedgehogs: [
+      hogOn(p1, 112),
+      hogOn(p3, 114),
+      hogOn(p4, 116),
+      hogOn(p7, 118),
+      hogOn(pKey, 114),
+      hogOn(p9, 120),
+    ],
+    bats: [
+      batAt(920, 560, 175, 138, worldWidth, 22, 3.5),
+      batAt(1940, 745, 195, 140, worldWidth, 22, 3.6),
+      batAt(2660, 345, 155, 142, worldWidth, 18, 3.6),
+      batAt(3040, 580, 185, 142, worldWidth, 22, 3.6),
+      batAt(4060, 385, 155, 144, worldWidth, 18, 3.6),
+    ],
+    rockDroppers: [
+      rockAbove(1270, p3.y, 2.3, 1.1, 390, 320),
+      rockAbove(2290, p5.y, 2.25, 1.4, 395, 320),
+      rockAbove(3040, p7.y, 2.25, 1.2, 395, 320),
+      rockAbove(4060, p9.y, 2.2, 1.5, 400, 310),
+    ],
+    stars: [
+      { x: s1Perch.x, y: s1Perch.y - 52 },
+      { x: s2Perch.x, y: s2Perch.y - 52 },
+      { x: s3Perch.x, y: s3Perch.y - 52 },
+    ],
+  };
+}
+
+// LEVEL 10: Whispering Spire — Vertical Bottom -> Top Tower Ascent (Difficulty 10/14)
+function buildLevel10(): LevelDef {
+  const worldWidth = 1860;
+  const worldHeight = 3320;
+
+  const p0: EarthPlatformDef = { x: 930, y: 3140, blocks: 3 };
+  const p1: EarthPlatformDef = { x: 560, y: 3055, blocks: 2 };
+  const p2: EarthPlatformDef = { x: 280, y: 2965, blocks: 2 };
+  const p3: EarthPlatformDef = { x: 510, y: 2775, blocks: 2 };
+  const p4: EarthPlatformDef = { x: 870, y: 2690, blocks: 2 };
+  const p5: EarthPlatformDef = { x: 1230, y: 2605, blocks: 2 };
+  const p6: EarthPlatformDef = { x: 1560, y: 2515, blocks: 2 };
+  const p7: EarthPlatformDef = { x: 1310, y: 2325, blocks: 2 };
+  const p8: EarthPlatformDef = { x: 600, y: 2075, blocks: 2 };
+  const p9: EarthPlatformDef = { x: 300, y: 1985, blocks: 2 };
+  const p10: EarthPlatformDef = { x: 560, y: 1790, blocks: 3 }; // Midpoint Checkpoint
+  const p11: EarthPlatformDef = { x: 1260, y: 1545, blocks: 2 };
+  const p12: EarthPlatformDef = { x: 1560, y: 1455, blocks: 2 };
+  const p13: EarthPlatformDef = { x: 1320, y: 1260, blocks: 2 };
+  const p14: EarthPlatformDef = { x: 960, y: 1175, blocks: 2 };
+  const p15: EarthPlatformDef = { x: 600, y: 1090, blocks: 2 };
+  const p16: EarthPlatformDef = { x: 310, y: 1000, blocks: 2 };
+  const p17: EarthPlatformDef = { x: 560, y: 805, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 1560, y: 740, blocks: 2 };
+  const p18: EarthPlatformDef = { x: 880, y: 560, blocks: 2 };
+  const p19: EarthPlatformDef = { x: 1240, y: 470, blocks: 2 };
+  const p20: EarthPlatformDef = { x: 930, y: 365, blocks: 3 };
+
+  // Star perches
+  const s1Perch: EarthPlatformDef = { x: 220, y: 2695, blocks: 1 };
+  const s2Perch: EarthPlatformDef = { x: 1620, y: 1185, blocks: 1 };
+  const s3Perch: EarthPlatformDef = { x: 520, y: 475, blocks: 1 };
+
+  return {
+    id: 10,
+    name: 'Уровень 10: Шепчущий шпиль',
+    subtitle: 'Восхождение по древней башне сквозь туман и воздушные лифты!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_5' },
+    spawn: { x: 930, y: p0.y },
+    spawnFacing: -1,
+    keyPos: { x: 1605, y: pKey.y - 58 },
+    doorPos: { x: 930, y: p20.y },
+    checkpoints: [{ x: p10.x, y: p10.y }],
+    platforms: [
+      p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, pKey, p18, p19, p20,
+      s1Perch, s2Perch, s3Perch,
+    ],
+    movingPlatforms: [
+      { x: 1075, y: 2300, endX: 835, endY: 2095, speed: 126 },
+      { x: 865, y: 1765, endX: 1030, endY: 1565, speed: 130 },
+      { x: 795, y: 800, endX: 1325, endY: 750, speed: 134 },
+      { x: 1325, y: 705, endX: 1095, endY: 605, speed: 128 },
+    ],
+    mushrooms: [
+      { x: 225, y: p2.y, bounceVy: -870 },
+      { x: 1615, y: p6.y, bounceVy: -870 },
+      { x: 245, y: p9.y, bounceVy: -870 },
+      { x: 1615, y: p12.y, bounceVy: -870 },
+      { x: 255, y: p16.y, bounceVy: -870 },
+      { x: 515, y: p17.y, bounceVy: -870 },
+    ],
+    hedgehogs: [
+      hogOn(p1, 114),
+      hogOn(p4, 116),
+      hogOn(p7, 118),
+      hogOn(p8, 118),
+      hogOn(p11, 120),
+      hogOn(p14, 122),
+      hogOn(pKey, 116, 28, 86),
+      hogOn(p19, 124),
+    ],
+    bats: [
+      batAt(220, 2620, 145, 142, worldWidth, 18, 3.6),
+      batAt(870, 2580, 195, 144, worldWidth, 22, 3.6),
+      batAt(960, 1065, 200, 146, worldWidth, 22, 3.7),
+      batAt(1620, 1110, 145, 146, worldWidth, 18, 3.7),
+      batAt(520, 400, 155, 148, worldWidth, 18, 3.7),
+    ],
+    rockDroppers: [
+      rockAbove(510, p3.y, 2.25, 1.0, 395, 310),
+      rockAbove(1230, p5.y, 2.25, 1.4, 395, 310),
+      rockAbove(1320, p13.y, 2.2, 1.2, 400, 310),
+      rockAbove(600, p15.y, 2.2, 1.6, 400, 310),
+      rockAbove(880, p18.y, 2.15, 1.3, 405, 290),
+    ],
+    stars: [
+      { x: s1Perch.x, y: s1Perch.y - 52 },
+      { x: s2Perch.x, y: s2Perch.y - 52 },
+      { x: s3Perch.x, y: s3Perch.y - 52 },
+    ],
+  };
+}
+
+// LEVEL 11: Shadow Ravine — Horizontal R -> L High-Ridge Expedition (Difficulty 11/14)
+function buildLevel11(): LevelDef {
+  const worldWidth = 5050;
+  const worldHeight = 1280;
+
+  const p0: EarthPlatformDef = { x: 4800, y: 1020, blocks: 3 };
+  const p1: EarthPlatformDef = { x: 4430, y: 940, blocks: 2 };
+  const p2: EarthPlatformDef = { x: 4080, y: 855, blocks: 2 };
+  const p3: EarthPlatformDef = { x: 3420, y: 920, blocks: 2 };
+  const p4: EarthPlatformDef = { x: 3070, y: 740, blocks: 2 };
+  const p5: EarthPlatformDef = { x: 2560, y: 810, blocks: 3 }; // Midpoint Checkpoint
+  const p6: EarthPlatformDef = { x: 1920, y: 740, blocks: 2 };
+  const p7: EarthPlatformDef = { x: 1580, y: 655, blocks: 2 };
+  const p8: EarthPlatformDef = { x: 1230, y: 750, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 1230, y: 550, blocks: 2 };
+  const p9: EarthPlatformDef = { x: 600, y: 675, blocks: 2 };
+  const p10: EarthPlatformDef = { x: 240, y: 590, blocks: 3 };
+
+  // Star perches
+  const s1Perch: EarthPlatformDef = { x: 4080, y: 655, blocks: 1 };
+  const s2Perch: EarthPlatformDef = { x: 2560, y: 605, blocks: 1 };
+  const s3Step: EarthPlatformDef = { x: 490, y: 492, blocks: 1 };
+  const s3Perch: EarthPlatformDef = { x: 630, y: 405, blocks: 1 };
+
+  return {
+    id: 11,
+    name: 'Уровень 11: Теневое ущелье',
+    subtitle: 'Стремительный поход справа налево над глубоким тёмным ущельем!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_6' },
+    spawn: { x: 4860, y: p0.y },
+    spawnFacing: -1,
+    keyPos: { x: pKey.x, y: pKey.y - 58 },
+    doorPos: { x: 185, y: p10.y },
+    checkpoints: [{ x: p5.x, y: p5.y }],
+    platforms: [
+      p0, p1, p2, p3, p4, p5, p6, p7, p8, pKey, p9, p10,
+      s1Perch, s2Perch, s3Step, s3Perch,
+    ],
+    movingPlatforms: [
+      { x: 3850, y: 865, endX: 3650, endY: 910, speed: 134 },
+      { x: 2295, y: 795, endX: 2145, endY: 750, speed: 136 },
+      { x: 1005, y: 740, endX: 825, endY: 685, speed: 138 },
+    ],
+    mushrooms: [
+      { x: 4020, y: p2.y, bounceVy: -870 },
+      { x: 3355, y: p3.y, bounceVy: -870 },
+      { x: 2680, y: p5.y, bounceVy: -870 },
+      { x: 1290, y: p8.y, bounceVy: -870 },
+    ],
+    hedgehogs: [
+      hogOn(p1, 120),
+      hogOn(p4, 122),
+      hogOn(p6, 124),
+      hogOn(p7, 124),
+      hogOn(pKey, 120),
+      hogOn(p9, 126),
+    ],
+    bats: [
+      batAt(4080, 580, 160, 146, worldWidth, 18, 3.7),
+      batAt(3070, 625, 195, 148, worldWidth, 24, 3.7),
+      batAt(2560, 530, 155, 148, worldWidth, 18, 3.7),
+      batAt(1580, 540, 195, 150, worldWidth, 24, 3.8),
+      batAt(600, 335, 155, 150, worldWidth, 18, 3.8),
+    ],
+    rockDroppers: [
+      rockAbove(4430, p1.y, 2.2, 1.0, 405, 320),
+      rockAbove(3420, p3.y, 2.15, 1.3, 405, 320),
+      rockAbove(1920, p6.y, 2.15, 1.5, 410, 320),
+      rockAbove(1230, pKey.y, 2.15, 1.2, 410, 300),
+      rockAbove(600, p9.y, 2.1, 1.6, 410, 310),
+    ],
+    stars: [
+      { x: s1Perch.x, y: s1Perch.y - 52 },
+      { x: s2Perch.x, y: s2Perch.y - 52 },
+      { x: s3Perch.x, y: s3Perch.y - 52 },
+    ],
+  };
+}
+
+// LEVEL 12: Crystal Ascent — 3-Tier Switchback Gauntlet (Difficulty 12/14)
+function buildLevel12(): LevelDef {
+  const worldWidth = 2850;
+  const worldHeight = 2280;
+
+  // Tier 1 (Bottom L -> R)
+  const p0: EarthPlatformDef = { x: 230, y: 2080, blocks: 3 };
+  const p1: EarthPlatformDef = { x: 600, y: 2010, blocks: 2 };
+  const p2: EarthPlatformDef = { x: 1290, y: 1960, blocks: 2 };
+  const p3: EarthPlatformDef = { x: 1640, y: 2020, blocks: 2 };
+  const p4: EarthPlatformDef = { x: 2000, y: 1945, blocks: 2 };
+  const p5: EarthPlatformDef = { x: 2370, y: 1875, blocks: 2 };
+
+  // East Turn UP
+  const p6: EarthPlatformDef = { x: 2540, y: 1680, blocks: 2 };
+
+  // Tier 2 (Mid R -> L, Checkpoint)
+  const p7: EarthPlatformDef = { x: 2220, y: 1430, blocks: 2 };
+  const p8: EarthPlatformDef = { x: 1860, y: 1365, blocks: 2 };
+  const p9: EarthPlatformDef = { x: 1450, y: 1400, blocks: 3 }; // Midpoint Checkpoint
+  const p10: EarthPlatformDef = { x: 760, y: 1340, blocks: 2 };
+  const p11: EarthPlatformDef = { x: 380, y: 1270, blocks: 2 };
+
+  // West Turn UP
+  const p12: EarthPlatformDef = { x: 240, y: 1075, blocks: 2 };
+
+  // Tier 3 (Top L -> R to Key & Exit)
+  const p13: EarthPlatformDef = { x: 560, y: 825, blocks: 2 };
+  const p14: EarthPlatformDef = { x: 920, y: 755, blocks: 2 };
+  const p15: EarthPlatformDef = { x: 1600, y: 710, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 1600, y: 510, blocks: 2 };
+  const p16: EarthPlatformDef = { x: 1960, y: 650, blocks: 2 };
+  const p17: EarthPlatformDef = { x: 2550, y: 590, blocks: 3 };
+
+  // Star perches
+  const s1Perch: EarthPlatformDef = { x: 1640, y: 1815, blocks: 1 };
+  const s2Perch: EarthPlatformDef = { x: 1860, y: 1165, blocks: 1 };
+  const s3Perch: EarthPlatformDef = { x: 920, y: 550, blocks: 1 };
+
+  return {
+    id: 12,
+    name: 'Уровень 12: Хрустальный подъём',
+    subtitle: 'Три яруса горного серпантина с хитрыми подъёмниками и ловушками!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_6' },
+    spawn: { x: 175, y: p0.y },
+    spawnFacing: 1,
+    keyPos: { x: pKey.x, y: pKey.y - 58 },
+    doorPos: { x: 2610, y: p17.y },
+    checkpoints: [{ x: p9.x, y: p9.y }],
+    platforms: [
+      p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, pKey, p16, p17,
+      s1Perch, s2Perch, s3Perch,
+    ],
+    movingPlatforms: [
+      { x: 825, y: 2005, endX: 1065, endY: 1965, speed: 136 },
+      { x: 2560, y: 1585, endX: 2450, endY: 1435, speed: 132 },
+      { x: 1175, y: 1390, endX: 985, endY: 1345, speed: 138 },
+      { x: 240, y: 975, endX: 340, endY: 830, speed: 134 },
+      { x: 1145, y: 750, endX: 1375, endY: 715, speed: 140 },
+      { x: 2180, y: 645, endX: 2295, endY: 600, speed: 140 },
+    ],
+    mushrooms: [
+      { x: 1705, y: p3.y, bounceVy: -870 },
+      { x: 2430, y: p5.y, bounceVy: -875 },
+      { x: 1920, y: p8.y, bounceVy: -870 },
+      { x: 320, y: p11.y, bounceVy: -875 },
+      { x: 980, y: p14.y, bounceVy: -870 },
+      { x: 1660, y: p15.y, bounceVy: -875 },
+    ],
+    hedgehogs: [
+      hogOn(p1, 124),
+      hogOn(p2, 124),
+      hogOn(p4, 126),
+      hogOn(p7, 126),
+      hogOn(p10, 128),
+      hogOn(p13, 128),
+      hogOn(pKey, 122),
+      hogOn(p16, 130),
+    ],
+    bats: [
+      batAt(1640, 1745, 160, 150, worldWidth, 18, 3.7),
+      batAt(2000, 1835, 195, 150, worldWidth, 24, 3.7),
+      batAt(1860, 1090, 160, 152, worldWidth, 18, 3.8),
+      batAt(760, 1225, 195, 152, worldWidth, 22, 3.8),
+      batAt(920, 475, 160, 154, worldWidth, 18, 3.8),
+      batAt(1960, 535, 195, 154, worldWidth, 22, 3.8),
+    ],
+    rockDroppers: [
+      rockAbove(1290, p2.y, 2.15, 1.0, 410, 300),
+      rockAbove(2000, p4.y, 2.15, 1.4, 410, 300),
+      rockAbove(2220, p7.y, 2.1, 1.2, 415, 300),
+      rockAbove(760, p10.y, 2.1, 1.5, 415, 300),
+      rockAbove(1600, pKey.y, 2.1, 1.3, 415, 290),
+      rockAbove(1960, p16.y, 2.05, 1.6, 420, 300),
+    ],
+    stars: [
+      { x: s1Perch.x, y: s1Perch.y - 52 },
+      { x: s2Perch.x, y: s2Perch.y - 52 },
+      { x: s3Perch.x, y: s3Perch.y - 52 },
+    ],
+  };
+}
+
+// LEVEL 13: Obsidian Bridge — High-Altitude Aerial Precision Run (Difficulty 13/14)
+function buildLevel13(): LevelDef {
+  const worldWidth = 5150;
+  const worldHeight = 1340;
+
+  const p0: EarthPlatformDef = { x: 220, y: 1060, blocks: 3 };
+  const p1: EarthPlatformDef = { x: 590, y: 980, blocks: 2 };
+  const p2: EarthPlatformDef = { x: 910, y: 900, blocks: 1 };
+  const p3: EarthPlatformDef = { x: 1550, y: 960, blocks: 2 };
+  const p4: EarthPlatformDef = { x: 1900, y: 775, blocks: 2 };
+  const p5: EarthPlatformDef = { x: 2550, y: 840, blocks: 3 }; // Midpoint Checkpoint
+  const p6: EarthPlatformDef = { x: 2920, y: 755, blocks: 1 };
+  const p7: EarthPlatformDef = { x: 3560, y: 810, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 3560, y: 605, blocks: 2 };
+  const p8: EarthPlatformDef = { x: 3910, y: 730, blocks: 2 };
+  const p9: EarthPlatformDef = { x: 4540, y: 660, blocks: 2 };
+  const p10: EarthPlatformDef = { x: 4900, y: 585, blocks: 3 };
+
+  // Star perches
+  const s1Perch: EarthPlatformDef = { x: 910, y: 695, blocks: 1 };
+  const s2Perch: EarthPlatformDef = { x: 2550, y: 635, blocks: 1 };
+  const s3Perch: EarthPlatformDef = { x: 4540, y: 455, blocks: 1 };
+
+  return {
+    id: 13,
+    name: 'Уровень 13: Обсидиановый мост',
+    subtitle: 'Узкие парящие камни, быстрые платформы и шквал камнепадов!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_7' },
+    spawn: { x: 165, y: p0.y },
+    spawnFacing: 1,
+    keyPos: { x: pKey.x, y: pKey.y - 58 },
+    doorPos: { x: 4960, y: p10.y },
+    checkpoints: [{ x: p5.x, y: p5.y }],
+    platforms: [
+      p0, p1, p2, p3, p4, p5, p6, p7, pKey, p8, p9, p10,
+      s1Perch, s2Perch, s3Perch,
+    ],
+    movingPlatforms: [
+      { x: 1120, y: 905, endX: 1325, endY: 955, speed: 142 },
+      { x: 2130, y: 785, endX: 2295, endY: 830, speed: 144 },
+      { x: 3130, y: 760, endX: 3335, endY: 805, speed: 146 },
+      { x: 4140, y: 720, endX: 4315, endY: 670, speed: 148 },
+    ],
+    mushrooms: [
+      { x: 910, y: p2.y, bounceVy: -875 },
+      { x: 1615, y: p3.y, bounceVy: -875 },
+      { x: 2430, y: p5.y, bounceVy: -875 },
+      { x: 3625, y: p7.y, bounceVy: -875 },
+      { x: 4605, y: p9.y, bounceVy: -875 },
+    ],
+    hedgehogs: [
+      hogOn(p1, 128),
+      hogOn(p3, 126, 28, 92),
+      hogOn(p4, 130),
+      hogOn(pKey, 126),
+      hogOn(p8, 132),
+      hogOn(p9, 130, 28, 92),
+    ],
+    bats: [
+      batAt(910, 620, 160, 154, worldWidth, 18, 3.8),
+      batAt(1900, 660, 195, 156, worldWidth, 24, 3.8),
+      batAt(2550, 560, 155, 156, worldWidth, 18, 3.8),
+      batAt(2920, 645, 185, 158, worldWidth, 22, 3.9),
+      batAt(3910, 615, 195, 158, worldWidth, 24, 3.9),
+      batAt(4540, 380, 155, 160, worldWidth, 18, 3.9),
+    ],
+    rockDroppers: [
+      rockAbove(590, p1.y, 2.05, 1.0, 420, 320),
+      rockAbove(1550, p3.y, 2.05, 1.3, 420, 320),
+      rockAbove(1900, p4.y, 2.0, 1.6, 425, 320),
+      rockAbove(2920, p6.y, 2.0, 1.2, 425, 310),
+      rockAbove(3560, pKey.y, 2.0, 1.5, 425, 300),
+      rockAbove(3910, p8.y, 1.95, 1.1, 430, 310),
+      rockAbove(4540, p9.y, 1.95, 1.4, 430, 310),
+    ],
+    stars: [
+      { x: s1Perch.x, y: s1Perch.y - 52 },
+      { x: s2Perch.x, y: s2Perch.y - 52 },
+      { x: s3Perch.x, y: s3Perch.y - 52 },
+    ],
+  };
+}
+
+// LEVEL 14: Citadel Steps — Grand Pre-Boss Fortress Ascent (Difficulty 14/14)
+function buildLevel14(): LevelDef {
+  const worldWidth = 2450;
+  const worldHeight = 2900;
+
+  // Lower Approach (L -> R)
+  const p0: EarthPlatformDef = { x: 240, y: 2700, blocks: 3 };
+  const p1: EarthPlatformDef = { x: 610, y: 2615, blocks: 2 };
+  const p2: EarthPlatformDef = { x: 1290, y: 2545, blocks: 2 };
+  const p3: EarthPlatformDef = { x: 1650, y: 2465, blocks: 2 };
+  const p4: EarthPlatformDef = { x: 2040, y: 2380, blocks: 2 };
+
+  // East Ascent
+  const p5: EarthPlatformDef = { x: 2170, y: 2180, blocks: 2 };
+  const p6: EarthPlatformDef = { x: 1850, y: 1930, blocks: 2 };
+  const p7: EarthPlatformDef = { x: 1490, y: 1845, blocks: 2 };
+  const p8: EarthPlatformDef = { x: 1120, y: 1760, blocks: 3 }; // Midpoint Checkpoint
+  const p9: EarthPlatformDef = { x: 460, y: 1680, blocks: 2 };
+
+  // West Ascent
+  const p10: EarthPlatformDef = { x: 290, y: 1480, blocks: 2 };
+  const p11: EarthPlatformDef = { x: 610, y: 1225, blocks: 2 };
+  const p12: EarthPlatformDef = { x: 960, y: 1140, blocks: 2 };
+  const p13: EarthPlatformDef = { x: 1640, y: 1065, blocks: 2 };
+  const p14: EarthPlatformDef = { x: 2010, y: 980, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 2140, y: 780, blocks: 2 };
+
+  // Upper Citadel Bridge (R -> L to Gate)
+  const p15: EarthPlatformDef = { x: 1740, y: 695, blocks: 2 };
+  const p16: EarthPlatformDef = { x: 1060, y: 620, blocks: 2 };
+  const p17: EarthPlatformDef = { x: 690, y: 540, blocks: 2 };
+  const p18: EarthPlatformDef = { x: 310, y: 460, blocks: 3 };
+
+  // Star perches
+  const s1Perch: EarthPlatformDef = { x: 1650, y: 2260, blocks: 1 };
+  const s2Perch: EarthPlatformDef = { x: 960, y: 935, blocks: 1 };
+  const s3Perch: EarthPlatformDef = { x: 1060, y: 415, blocks: 1 };
+
+  return {
+    id: 14,
+    name: 'Уровень 14: Ступени цитадели',
+    subtitle: 'Последний рубеж перед троном Стража — соберись с силами!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_7' },
+    spawn: { x: 185, y: p0.y },
+    spawnFacing: 1,
+    keyPos: { x: 2195, y: pKey.y - 58 },
+    doorPos: { x: 245, y: p18.y },
+    checkpoints: [{ x: p8.x, y: p8.y }],
+    platforms: [
+      p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, pKey, p15, p16, p17, p18,
+      s1Perch, s2Perch, s3Perch,
+    ],
+    movingPlatforms: [
+      { x: 835, y: 2605, endX: 1065, endY: 2555, speed: 146 },
+      { x: 2170, y: 2080, endX: 2075, endY: 1935, speed: 142 },
+      { x: 845, y: 1750, endX: 685, endY: 1690, speed: 148 },
+      { x: 290, y: 1380, endX: 385, endY: 1230, speed: 144 },
+      { x: 1185, y: 1135, endX: 1415, endY: 1075, speed: 150 },
+      { x: 1515, y: 690, endX: 1285, endY: 630, speed: 152 },
+    ],
+    mushrooms: [
+      { x: 1715, y: p3.y, bounceVy: -875 },
+      { x: 2105, y: p4.y, bounceVy: -875 },
+      { x: 395, y: p9.y, bounceVy: -875 },
+      { x: 1025, y: p12.y, bounceVy: -875 },
+      { x: 2075, y: p14.y, bounceVy: -875 },
+      { x: 1125, y: p16.y, bounceVy: -875 },
+    ],
+    hedgehogs: [
+      hogOn(p1, 130),
+      hogOn(p2, 132),
+      hogOn(p6, 134),
+      hogOn(p7, 134),
+      hogOn(p11, 136),
+      hogOn(p13, 136),
+      hogOn(pKey, 128, 28, 92),
+      hogOn(p15, 138),
+      hogOn(p17, 138),
+    ],
+    bats: [
+      batAt(1650, 2190, 160, 156, worldWidth, 18, 3.8),
+      batAt(1490, 1735, 195, 158, worldWidth, 24, 3.9),
+      batAt(960, 865, 160, 160, worldWidth, 18, 3.9),
+      batAt(1640, 955, 195, 160, worldWidth, 24, 3.9),
+      batAt(1060, 345, 160, 162, worldWidth, 18, 4.0),
+      batAt(690, 425, 190, 162, worldWidth, 22, 4.0),
+    ],
+    rockDroppers: [
+      rockAbove(1290, p2.y, 1.95, 1.0, 430, 300),
+      rockAbove(1850, p6.y, 1.95, 1.3, 430, 300),
+      rockAbove(460, p9.y, 1.95, 1.5, 430, 300),
+      rockAbove(610, p11.y, 1.9, 1.1, 435, 300),
+      rockAbove(1640, p13.y, 1.9, 1.4, 435, 300),
+      rockAbove(1740, p15.y, 1.9, 1.2, 435, 290),
+      rockAbove(690, p17.y, 1.85, 1.6, 440, 290),
+    ],
+    stars: [
+      { x: s1Perch.x, y: s1Perch.y - 52 },
+      { x: s2Perch.x, y: s2Perch.y - 52 },
+      { x: s3Perch.x, y: s3Perch.y - 52 },
+    ],
+  };
+}
+
+// Level 15 (Final Boss Arena — moved from Level 9, arena layout unchanged!)
+const LEVEL_15_BOSS: LevelDef = {
+  id: 15,
+  name: 'Уровень 15: Громорог',
   subtitle: 'Перепрыгни на арену, уклоняйся от атак и опали Стража пламенем!',
   worldWidth: 1680,
   worldHeight: 900,
   background: {
     type: 'image',
-    key: 'bg_forest_storm',
+    key: 'bg_level_8',
   },
   spawn: { x: 205, y: 720 },
   keyPos: { x: 1010, y: 685 },
@@ -977,7 +1528,7 @@ const LEVEL_9_BOSS: LevelDef = {
   doorPos: { x: 1525, y: 740 },
   checkpoints: [],
   platforms: [
-    // Starting platform right beside the boss arena (disappears once Drakosha jumps onto the arena)
+    // Starting platform right beside the boss arena (disappears once hero jumps onto the arena)
     { x: 205, y: 720, blocks: 2, isStartPlatform: true },
     // Wide main arena floor (427..1613, center X = 1020)
     { x: 1020, y: 740, blocks: 10 },
@@ -1021,5 +1572,11 @@ export const LEVELS: LevelDef[] = [
   buildLevel6(),
   buildLevel7(),
   buildLevel8(),
-  LEVEL_9_BOSS,
+  buildLevel9(),
+  buildLevel10(),
+  buildLevel11(),
+  buildLevel12(),
+  buildLevel13(),
+  buildLevel14(),
+  LEVEL_15_BOSS,
 ];
