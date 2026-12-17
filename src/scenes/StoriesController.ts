@@ -421,8 +421,8 @@ export class StoriesController {
     const fontPx = Math.max(20, Math.round(h * 0.58));
     const txt = this.scene.add
       .text(0, -1, title, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: `${fontPx}px`,
         color: '#fff9e6',
         stroke: '#592908',
@@ -452,8 +452,8 @@ export class StoriesController {
 
     const numTxt = this.scene.add
       .text(0, 0, `${totalStars}`, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: `${fontPx}px`,
         color: '#fff4c7',
         stroke: '#4a2408',
@@ -483,7 +483,7 @@ export class StoriesController {
     } else {
       starObj = this.scene.add
         .text(startX + starSize * 0.5, 0, '★', {
-          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontFamily: "'Days One', sans-serif",
           fontSize: `${fontPx}px`,
           color: '#ffd95e',
         })
@@ -756,8 +756,8 @@ export class StoriesController {
 
     const txt = this.scene.add
       .text(0, 0, label, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: `${fontPx}px`,
         color: unlocked ? '#fff7d6' : '#e0d6c8',
         stroke: '#2c1808',
@@ -787,7 +787,7 @@ export class StoriesController {
     } else {
       starObj = this.scene.add
         .text(startX + starSize * 0.5, 0, '★', {
-          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontFamily: "'Days One', sans-serif",
           fontSize: `${fontPx}px`,
           color: '#ffd95e',
         })
@@ -1143,8 +1143,8 @@ export class StoriesController {
     c.impactBurst.setPosition(x, y).setVisible(true);
     const bangTxt = this.scene.add
       .text(0, -14, 'OUCH!', {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '42px',
         color: '#fff8c4',
         stroke: '#7a190a',

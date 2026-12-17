@@ -202,8 +202,8 @@
   var sizes = /* @__PURE__ */ new WeakMap();
   var measureContext = null;
   function fitReplacementFont(text) {
-    if (!text.style.fontFamily.includes("Balsamiq Sans")) return;
-    if (!document.fonts.check("700 24px 'Balsamiq Layout Reference'") || !document.fonts.check("700 24px 'Balsamiq Sans'")) return;
+    if (!text.style.fontFamily.includes("Days One")) return;
+    if (!document.fonts.check("700 24px 'Balsamiq Layout Reference'") || !document.fonts.check("400 24px 'Days One'")) return;
     if (!measureContext) measureContext = document.createElement("canvas").getContext("2d");
     if (!measureContext) return;
     const previous = sizes.get(text);
@@ -211,14 +211,17 @@
     const requested = previous && previous.applied === currentSize ? previous.requested : currentSize;
     const lines = String(text.text).split("\n");
     const measure = (family) => {
-      measureContext.font = `${text.style.fontStyle || "700"} ${requested}px '${family}'`;
+      const weight = family === "Balsamiq Layout Reference" ? "700" : "400";
+      measureContext.font = `${weight} ${requested}px '${family}'`;
       const width = Math.max(0, ...lines.map((line) => measureContext.measureText(line).width));
-      const metrics = measureContext.measureText("Mg\u0414\u0440\u0443");
-      const height = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+      const height = Math.max(0, ...lines.map((line) => {
+        const metrics = measureContext.measureText(line || "Mg\u0414\u0440\u0443");
+        return metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+      }));
       return { width, height };
     };
     const old = measure("Balsamiq Layout Reference");
-    const replacement = measure("Balsamiq Sans");
+    const replacement = measure("Days One");
     const ratio = Math.min(
       replacement.width ? old.width / replacement.width : 1,
       replacement.height ? old.height / replacement.height : 1
@@ -815,8 +818,8 @@ Stars: ${stars}/${total}`,
       const fill = this.add.graphics().setDepth(3);
       const initialLang = getInitialLanguage();
       const label = this.add.text(0, 0, getTranslations(initialLang).loadingForest, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "20px",
         color: "#f4f1e6",
         padding: { x: 8, y: 4 }
@@ -907,8 +910,8 @@ Stars: ${stars}/${total}`,
       });
       if (document.fonts) {
         void Promise.all([
-          document.fonts.load("700 20px 'Balsamiq Sans'"),
-          document.fonts.load("700 24px 'Balsamiq Sans'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F"),
+          document.fonts.load("400 20px 'Days One'"),
+          document.fonts.load("400 24px 'Days One'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F"),
           document.fonts.ready
         ]).then(() => {
           if (label.active) {
@@ -1069,9 +1072,9 @@ Stars: ${stars}/${total}`,
         if (document.fonts) {
           await Promise.race([
             Promise.all([
-              document.fonts.load("700 16px 'Balsamiq Sans'"),
-              document.fonts.load("700 24px 'Balsamiq Sans'"),
-              document.fonts.load("700 32px 'Balsamiq Sans'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0418\u0433\u0440\u0430\u0442\u044C"),
+              document.fonts.load("400 16px 'Days One'"),
+              document.fonts.load("400 24px 'Days One'"),
+              document.fonts.load("400 32px 'Days One'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0418\u0433\u0440\u0430\u0442\u044C"),
               document.fonts.ready
             ]),
             new Promise((resolve) => setTimeout(resolve, 200))
@@ -5564,8 +5567,8 @@ Stars: ${stars}/${total}`,
       }
       if (idx === 0) {
         this.startHintText = this.add.text(level.spawn.x + 50, level.spawn.y + 62, this.t.hintLevel1, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: "15px",
           color: "#fff9e6",
           backgroundColor: "#3a271c",
@@ -5576,8 +5579,8 @@ Stars: ${stars}/${total}`,
         levelGroup.add(this.startHintText);
       } else if (level.boss) {
         this.startHintText = this.add.text(level.spawn.x + 25, level.spawn.y + 62, this.t.hintBoss, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: "15px",
           color: "#fff9e6",
           backgroundColor: "#3a271c",
@@ -8086,8 +8089,8 @@ Stars: ${stars}/${total}`,
     }
     spawnFloatingPopup(x, y, text, color) {
       const label = this.add.text(x, y, text, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "16px",
         color,
         stroke: "#2c1e14",
@@ -8566,8 +8569,8 @@ Stars: ${stars}/${total}`,
       gfx.strokeRoundedRect(-halfW + 3, -halfH + 3, w - 6, h - 6, 11);
       const fontPx = Math.max(20, Math.round(h * 0.58));
       const txt = this.scene.add.text(0, -1, title, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: `${fontPx}px`,
         color: "#fff9e6",
         stroke: "#592908",
@@ -8586,8 +8589,8 @@ Stars: ${stars}/${total}`,
       const starSize = compact ? 28 : 36;
       const fontPx = compact ? 22 : 28;
       const numTxt = this.scene.add.text(0, 0, `${totalStars}`, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: `${fontPx}px`,
         color: "#fff4c7",
         stroke: "#4a2408",
@@ -8610,7 +8613,7 @@ Stars: ${stars}/${total}`,
         starObj = this.scene.add.image(startX + starSize * 0.5, 0, "hud_star").setDisplaySize(starSize, starSize);
       } else {
         starObj = this.scene.add.text(startX + starSize * 0.5, 0, "\u2605", {
-          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontFamily: "'Days One', sans-serif",
           fontSize: `${fontPx}px`,
           color: "#ffd95e"
         }).setOrigin(0.5);
@@ -8806,8 +8809,8 @@ Stars: ${stars}/${total}`,
       const fontPx = compact ? 14 : 17;
       const starSize = compact ? 16 : 20;
       const txt = this.scene.add.text(0, 0, label, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: `${fontPx}px`,
         color: unlocked ? "#fff7d6" : "#e0d6c8",
         stroke: "#2c1808",
@@ -8830,7 +8833,7 @@ Stars: ${stars}/${total}`,
         starObj = this.scene.add.image(startX + starSize * 0.5, 0, "hud_star").setDisplaySize(starSize, starSize);
       } else {
         starObj = this.scene.add.text(startX + starSize * 0.5, 0, "\u2605", {
-          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontFamily: "'Days One', sans-serif",
           fontSize: `${fontPx}px`,
           color: "#ffd95e"
         }).setOrigin(0.5);
@@ -9077,8 +9080,8 @@ Stars: ${stars}/${total}`,
       c.impactBurst.removeAll(true);
       c.impactBurst.setPosition(x, y).setVisible(true);
       const bangTxt = this.scene.add.text(0, -14, "OUCH!", {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "42px",
         color: "#fff8c4",
         stroke: "#7a190a",
@@ -9882,8 +9885,8 @@ Stars: ${stars}/${total}`,
       this.createDesktopFireButton();
       this.createTouchControls();
       this.toastText = this.add.text(0, 0, "", {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "18px",
         color: "#fff6d1",
         backgroundColor: "#2d2018",
@@ -10339,8 +10342,8 @@ Stars: ${stars}/${total}`,
       this.levelIntroDim = this.add.rectangle(0, 0, 1280, 720, SCREEN_DIM_COLOR, 1).setOrigin(0.5, 0.5).setAlpha(0).setVisible(false).setDepth(178);
       this.levelIntroContainer = this.add.container(0, 0).setDepth(180).setVisible(false);
       this.levelIntroLine1 = this.add.text(0, -24, "", {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "30px",
         color: "#ffe885",
         stroke: "#152820",
@@ -10349,8 +10352,8 @@ Stars: ${stars}/${total}`,
         padding: { x: 8, y: 4 }
       }).setOrigin(0.5, 0.5).setShadow(0, 3, "rgba(0, 0, 0, 0.55)", 6, false, true);
       this.levelIntroLine2 = this.add.text(0, 26, "", {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "44px",
         color: "#fffdf2",
         stroke: "#152820",
@@ -10382,8 +10385,8 @@ Stars: ${stars}/${total}`,
       this.coinSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 122, 48, 22, 22, 0, 0).setOrigin(0, 0.5);
       this.keySlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 54, 48, 22, 22, 0, 0).setOrigin(0, 0.5).setVisible(false);
       const hudNumStyle = {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "18px",
         color: "#ffffff"
       };
@@ -10401,8 +10404,8 @@ Stars: ${stars}/${total}`,
       this.bossBarPlate = this.add.nineslice(0, 0, "hud_pill_outer", void 0, 320, 82, 41, 41, 0, 0).setOrigin(0, 0.5);
       this.bossBarFill = this.add.graphics();
       this.bossNameText = this.add.text(0, 0, "Thunderhorn", {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "16px",
         color: "#2d3b44"
       }).setOrigin(0, 0.5);
@@ -10549,8 +10552,8 @@ Stars: ${stars}/${total}`,
       this.desktopFireImg = this.add.image(0, 0, "touch_btn_fire").setOrigin(0.5, 0.5).setDisplaySize(this.desktopFireRadius * 2.08, this.desktopFireRadius * 2.08);
       this.desktopFireGfx = this.add.graphics();
       this.desktopFireLabel = this.add.text(0, 0, "", {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "18px",
         color: "#ffffff"
       }).setOrigin(0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.45)", 3, false, true);
@@ -10584,8 +10587,8 @@ Stars: ${stars}/${total}`,
       };
       drawBg(fill);
       const lbl = this.add.text(0, 1, labelStr, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: w > 130 ? "19px" : "15px",
         color: "#fff9e6"
       }).setOrigin(0.5).setName("label");
@@ -10613,8 +10616,8 @@ Stars: ${stars}/${total}`,
       this.fireCdGfx = this.add.graphics();
       this.jumpBtnImg = this.add.image(0, 0, "touch_btn_jump").setOrigin(0.5, 0.5);
       this.fireBtnLabel = this.add.text(0, 0, "", {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: "20px",
         color: "#ffffff",
         padding: { x: 4, y: 4 }
@@ -11387,8 +11390,8 @@ Stars: ${stars}/${total}`,
         fontSize = Math.max(15, Math.round(h * 0.31));
       }
       const lbl = this.add.text(0, -1, labelStr, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: `${fontSize}px`,
         color: "#ffffff",
         padding: { x: 4, y: 4 }
@@ -11488,7 +11491,7 @@ Stars: ${stars}/${total}`,
       const availW = Math.max(16, maxWidth - paddingX * 2);
       if (!ctx) return upper;
       const maxWidthAt = (px) => {
-        ctx.font = `700 ${px}px 'Balsamiq Sans', sans-serif`;
+        ctx.font = `400 ${px}px 'Days One', sans-serif`;
         let widest = 0;
         for (const str of texts) {
           const w = ctx.measureText(str).width;
@@ -11868,8 +11871,8 @@ Stars: ${stars}/${total}`,
         }
         const verFontSize = compact ? 13 : 15;
         const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.74", {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: `${verFontSize}px`,
           color: "#eef9f4",
           padding: { x: 4, y: 2 }
@@ -11982,8 +11985,8 @@ Stars: ${stars}/${total}`,
         children.push(cardGfx);
         const headerFontPx = compact ? 20 : 26;
         const headerTitle = this.add.text(cx, cardTop2 + 2 + headerH * 0.5, t.settingsTitle, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: `${headerFontPx}px`,
           color: "#6b502a"
         }).setOrigin(0.5);
@@ -12065,8 +12068,8 @@ Stars: ${stars}/${total}`,
         const coinIconSize = Math.round(backSize * 0.88);
         const coinFontPx = Math.max(16, Math.round(coinPillH * 0.58));
         const coinCountText = this.add.text(0, 0, `${s.coins}`, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: `${coinFontPx}px`,
           color: "#ffffff",
           padding: { x: 4, y: 2 }
@@ -12184,8 +12187,8 @@ Stars: ${stars}/${total}`,
             const bg = this.add.image(0, 0, texKey).setDisplaySize(tileW, tileH);
             const numFontPx = Math.max(14, Math.round(64 * uScale));
             const numText = this.add.text(0, -25 * uScale, `${levelNum}`, {
-              fontFamily: "'Balsamiq Sans', sans-serif",
-              fontStyle: "700",
+              fontFamily: "'Days One', sans-serif",
+              fontStyle: "400",
               fontSize: `${numFontPx}px`,
               color: "#4a1c15",
               padding: { x: 2, y: 2 }
@@ -12490,8 +12493,8 @@ Stars: ${stars}/${total}`,
           const maxPlaqueW = sz(225);
           const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, sz(40), 10, 4);
           const bossPlaqueLabel = this.add.text(sx(1480), sy(985), epDef.bossName[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: "700",
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
             fontSize: `${plaqueFontPx}px`,
             color: "#3b2a18",
             padding: { x: 4, y: 2 }
@@ -12508,8 +12511,8 @@ Stars: ${stars}/${total}`,
           const maxHeaderW = sz(670);
           const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, sz(60), 12, 4);
           const headerTitle = this.add.text(sx(682), sy(149), epDef.title[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: "700",
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
             fontSize: `${headerFontPx}px`,
             color: "#6e1b1b",
             padding: { x: 4, y: 2 }
@@ -12533,8 +12536,8 @@ Stars: ${stars}/${total}`,
           }
           const starCountFontPx = Math.max(14, Math.round(sz(48)));
           const starCountText = this.add.text(sx(654), sy(902), `${epStars}/${epStarsTotal}`, {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: "700",
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
             fontSize: `${starCountFontPx}px`,
             color: "#ffffff",
             padding: { x: 4, y: 2 }
@@ -12612,8 +12615,8 @@ Stars: ${stars}/${total}`,
           const maxPlaqueW = 225 * pedScale;
           const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, 40 * pedScale, 9, 4);
           const bossPlaqueLabel = this.add.text(pedCx - 13 * pedScale, pedBottomY - 89 * pedScale, epDef.bossName[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: "700",
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
             fontSize: `${plaqueFontPx}px`,
             color: "#3b2a18",
             padding: { x: 4, y: 2 }
@@ -12628,8 +12631,8 @@ Stars: ${stars}/${total}`,
           const maxHeaderW = 670 * uScale;
           const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, 60 * uScale, 10, 4);
           const headerTitle = this.add.text(px(682), py(149), epDef.title[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: "700",
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
             fontSize: `${headerFontPx}px`,
             color: "#6e1b1b",
             padding: { x: 4, y: 2 }
@@ -12652,8 +12655,8 @@ Stars: ${stars}/${total}`,
             );
           }
           const starCountText = this.add.text(px(654), py(902), `${epStars}/${epStarsTotal}`, {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: "700",
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
             fontSize: `${Math.max(13, Math.round(48 * uScale))}px`,
             color: "#ffffff",
             padding: { x: 4, y: 2 }
@@ -12698,8 +12701,8 @@ Stars: ${stars}/${total}`,
         const pauseFontPx = Math.max(24, Math.round(104 * uiScale));
         const titleY = Math.round(sy(288));
         const pauseWord = this.add.text(cx, titleY, t.pauseWord, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: `${pauseFontPx}px`,
           color: "#fff6da",
           stroke: "#352010",
@@ -12769,8 +12772,8 @@ Stars: ${stars}/${total}`,
         const children = [dim2, pauseWord, topSettingsBtn];
         const labelFontPx = Math.max(14, Math.round(37 * uiScale));
         const sliderLabelStyle = {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: `${labelFontPx}px`,
           color: "#ffffff",
           padding: { x: 2, y: 2 }
@@ -12901,8 +12904,8 @@ Stars: ${stars}/${total}`,
             onClick();
           });
           const lbl = this.add.text(x, btnLabelY, labelStr, {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: "700",
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
             fontSize: `${btnLabelFontPx}px`,
             color: "#ffffff",
             align: "center",
@@ -12977,16 +12980,16 @@ Stars: ${stars}/${total}`,
         }
       }
       const heading = this.add.text(cx, cardTop + (compact ? 36 : 44), headingText, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: compact ? "22px" : "28px",
         color: headingColor,
         padding: { x: 4, y: 4 },
         align: "center"
       }).setOrigin(0.5);
       const body = this.add.text(cx, cardTop + (compact ? 104 : 120), bodyText, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: "700",
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: "400",
         fontSize: compact ? "16px" : "19px",
         color: "#ebfff0",
         align: "center",
@@ -13297,7 +13300,7 @@ Stars: ${stars}/${total}`,
   var gameContainer = document.getElementById("game-container");
   var buildInfo = document.getElementById("build-info");
   if (buildInfo) {
-    buildInfo.textContent = `Build ${"6"}`;
+    buildInfo.textContent = `Build ${"7"}`;
   }
   function isLandscape() {
     return window.innerWidth >= window.innerHeight;
@@ -13365,7 +13368,7 @@ Stars: ${stars}/${total}`,
     };
     const game = new import_phaser6.default.Game(config);
     window.__phaserGame = game;
-    console.info(`[Blazzy Tales] Build ${"6"}`);
+    console.info(`[Blazzy Tales] Build ${"7"}`);
     return game;
   }
   function syncCanvasResolution() {
@@ -13420,7 +13423,7 @@ Stars: ${stars}/${total}`,
     }
   }
   void Promise.all([
-    document.fonts.load("700 24px 'Balsamiq Sans'", "Play \u0418\u0433\u0440\u0430\u0442\u044C"),
+    document.fonts.load("400 24px 'Days One'", "Play \u0418\u0433\u0440\u0430\u0442\u044C"),
     document.fonts.load("700 24px 'Balsamiq Layout Reference'", "Play \u0418\u0433\u0440\u0430\u0442\u044C")
   ]).then(() => {
     fontsReady = true;

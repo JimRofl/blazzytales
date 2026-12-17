@@ -24,8 +24,8 @@ export class BootScene extends Phaser.Scene {
     const initialLang = getInitialLanguage();
     const label = this.add
       .text(0, 0, getTranslations(initialLang).loadingForest, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '20px',
         color: '#f4f1e6',
         padding: { x: 8, y: 4 },
@@ -133,8 +133,8 @@ export class BootScene extends Phaser.Scene {
 
     if (document.fonts) {
       void Promise.all([
-        document.fonts.load("700 20px 'Balsamiq Sans'"),
-        document.fonts.load("700 24px 'Balsamiq Sans'", 'Приключения'),
+        document.fonts.load("400 20px 'Days One'"),
+        document.fonts.load("400 24px 'Days One'", 'Приключения'),
         document.fonts.ready,
       ]).then(() => {
         if (label.active) {
@@ -308,14 +308,14 @@ export class BootScene extends Phaser.Scene {
     this.createParticleTextures();
     this.createAnimations();
 
-    // Explicitly trigger and await Balsamiq Sans (700) before creating HudScene text
+    // Explicitly trigger and await Days One (700) before creating HudScene text
     try {
       if (document.fonts) {
         await Promise.race([
           Promise.all([
-            document.fonts.load("700 16px 'Balsamiq Sans'"),
-            document.fonts.load("700 24px 'Balsamiq Sans'"),
-            document.fonts.load("700 32px 'Balsamiq Sans'", 'Приключения Играть'),
+            document.fonts.load("400 16px 'Days One'"),
+            document.fonts.load("400 24px 'Days One'"),
+            document.fonts.load("400 32px 'Days One'", 'Приключения Играть'),
             document.fonts.ready,
           ]),
           new Promise((resolve) => setTimeout(resolve, 200)),

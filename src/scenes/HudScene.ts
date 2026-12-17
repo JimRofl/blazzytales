@@ -428,8 +428,8 @@ export class HudScene extends Phaser.Scene {
 
     this.toastText = this.add
       .text(0, 0, '', {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '18px',
         color: '#fff6d1',
         backgroundColor: '#2d2018',
@@ -989,8 +989,8 @@ export class HudScene extends Phaser.Scene {
 
     this.levelIntroLine1 = this.add
       .text(0, -24, '', {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '30px',
         color: '#ffe885',
         stroke: '#152820',
@@ -1003,8 +1003,8 @@ export class HudScene extends Phaser.Scene {
 
     this.levelIntroLine2 = this.add
       .text(0, 26, '', {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '44px',
         color: '#fffdf2',
         stroke: '#152820',
@@ -1057,8 +1057,8 @@ export class HudScene extends Phaser.Scene {
       .setVisible(false);
 
     const hudNumStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: "'Balsamiq Sans', sans-serif",
-      fontStyle: '700',
+      fontFamily: "'Days One', sans-serif",
+      fontStyle: '400',
       fontSize: '18px',
       color: '#ffffff',
     };
@@ -1096,8 +1096,8 @@ export class HudScene extends Phaser.Scene {
     this.bossBarFill = this.add.graphics();
     this.bossNameText = this.add
       .text(0, 0, 'Thunderhorn', {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '16px',
         color: '#2d3b44',
       })
@@ -1322,8 +1322,8 @@ export class HudScene extends Phaser.Scene {
     this.desktopFireGfx = this.add.graphics();
     this.desktopFireLabel = this.add
       .text(0, 0, '', {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '18px',
         color: '#ffffff',
       })
@@ -1373,8 +1373,8 @@ export class HudScene extends Phaser.Scene {
 
     const lbl = this.add
       .text(0, 1, labelStr, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: w > 130 ? '19px' : '15px',
         color: '#fff9e6',
       })
@@ -1414,8 +1414,8 @@ export class HudScene extends Phaser.Scene {
 
     this.fireBtnLabel = this.add
       .text(0, 0, '', {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '20px',
         color: '#ffffff',
         padding: { x: 4, y: 4 },
@@ -2529,8 +2529,8 @@ export class HudScene extends Phaser.Scene {
     }
     const lbl = this.add
       .text(0, -1, labelStr, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: `${fontSize}px`,
         color: '#ffffff',
         padding: { x: 4, y: 4 },
@@ -2654,7 +2654,7 @@ export class HudScene extends Phaser.Scene {
     if (!ctx) return upper;
 
     const maxWidthAt = (px: number): number => {
-      ctx.font = `700 ${px}px 'Balsamiq Sans', sans-serif`;
+      ctx.font = `400 ${px}px 'Days One', sans-serif`;
       let widest = 0;
       for (const str of texts) {
         const w = ctx.measureText(str).width;
@@ -3206,8 +3206,8 @@ export class HudScene extends Phaser.Scene {
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
         .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.74', {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: `${verFontSize}px`,
           color: '#eef9f4',
           padding: { x: 4, y: 2 },
@@ -3339,8 +3339,8 @@ export class HudScene extends Phaser.Scene {
       const headerFontPx = compact ? 20 : 26;
       const headerTitle = this.add
         .text(cx, cardTop + 2 + headerH * 0.5, t.settingsTitle, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: `${headerFontPx}px`,
           color: '#6b502a',
         })
@@ -3441,8 +3441,8 @@ export class HudScene extends Phaser.Scene {
       const coinFontPx = Math.max(16, Math.round(coinPillH * 0.58));
       const coinCountText = this.add
         .text(0, 0, `${s.coins}`, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: `${coinFontPx}px`,
           color: '#ffffff',
           padding: { x: 4, y: 2 },
@@ -3588,8 +3588,8 @@ export class HudScene extends Phaser.Scene {
           const numFontPx = Math.max(14, Math.round(64 * uScale));
           const numText = this.add
             .text(0, -25 * uScale, `${levelNum}`, {
-              fontFamily: "'Balsamiq Sans', sans-serif",
-              fontStyle: '700',
+              fontFamily: "'Days One', sans-serif",
+              fontStyle: '400',
               fontSize: `${numFontPx}px`,
               color: '#4a1c15',
               padding: { x: 2, y: 2 },
@@ -3961,8 +3961,8 @@ export class HudScene extends Phaser.Scene {
         const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, sz(40), 10, 4);
         const bossPlaqueLabel = this.add
           .text(sx(1480), sy(985), epDef.bossName[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: '700',
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
             fontSize: `${plaqueFontPx}px`,
             color: '#3b2a18',
             padding: { x: 4, y: 2 },
@@ -3994,8 +3994,8 @@ export class HudScene extends Phaser.Scene {
         const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, sz(60), 12, 4);
         const headerTitle = this.add
           .text(sx(682), sy(149), epDef.title[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: '700',
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
             fontSize: `${headerFontPx}px`,
             color: '#6e1b1b',
             padding: { x: 4, y: 2 },
@@ -4031,8 +4031,8 @@ export class HudScene extends Phaser.Scene {
         const starCountFontPx = Math.max(14, Math.round(sz(48)));
         const starCountText = this.add
           .text(sx(654), sy(902), `${epStars}/${epStarsTotal}`, {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: '700',
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
             fontSize: `${starCountFontPx}px`,
             color: '#ffffff',
             padding: { x: 4, y: 2 },
@@ -4131,8 +4131,8 @@ export class HudScene extends Phaser.Scene {
         const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, 40 * pedScale, 9, 4);
         const bossPlaqueLabel = this.add
           .text(pedCx - 13 * pedScale, pedBottomY - 89 * pedScale, epDef.bossName[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: '700',
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
             fontSize: `${plaqueFontPx}px`,
             color: '#3b2a18',
             padding: { x: 4, y: 2 },
@@ -4151,8 +4151,8 @@ export class HudScene extends Phaser.Scene {
         const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, 60 * uScale, 10, 4);
         const headerTitle = this.add
           .text(px(682), py(149), epDef.title[s.language], {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: '700',
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
             fontSize: `${headerFontPx}px`,
             color: '#6e1b1b',
             padding: { x: 4, y: 2 },
@@ -4181,8 +4181,8 @@ export class HudScene extends Phaser.Scene {
 
         const starCountText = this.add
           .text(px(654), py(902), `${epStars}/${epStarsTotal}`, {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: '700',
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
             fontSize: `${Math.max(13, Math.round(48 * uScale))}px`,
             color: '#ffffff',
             padding: { x: 4, y: 2 },
@@ -4246,8 +4246,8 @@ export class HudScene extends Phaser.Scene {
       const titleY = Math.round(sy(288));
       const pauseWord = this.add
         .text(cx, titleY, t.pauseWord, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: `${pauseFontPx}px`,
           color: '#fff6da',
           stroke: '#352010',
@@ -4329,8 +4329,8 @@ export class HudScene extends Phaser.Scene {
       // Sound row y=468, Music row y=557; Track x=815..1323 (w=508, h=34)
       const labelFontPx = Math.max(14, Math.round(37 * uiScale));
       const sliderLabelStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: `${labelFontPx}px`,
         color: '#ffffff',
         padding: { x: 2, y: 2 },
@@ -4524,8 +4524,8 @@ export class HudScene extends Phaser.Scene {
 
         const lbl = this.add
           .text(x, btnLabelY, labelStr, {
-            fontFamily: "'Balsamiq Sans', sans-serif",
-            fontStyle: '700',
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
             fontSize: `${btnLabelFontPx}px`,
             color: '#ffffff',
             align: 'center',
@@ -4613,8 +4613,8 @@ export class HudScene extends Phaser.Scene {
 
     const heading = this.add
       .text(cx, cardTop + (compact ? 36 : 44), headingText, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: compact ? '22px' : '28px',
         color: headingColor,
         padding: { x: 4, y: 4 },
@@ -4624,8 +4624,8 @@ export class HudScene extends Phaser.Scene {
 
     const body = this.add
       .text(cx, cardTop + (compact ? 104 : 120), bodyText, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: compact ? '16px' : '19px',
         color: '#ebfff0',
         align: 'center',

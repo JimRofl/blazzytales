@@ -1931,8 +1931,8 @@ export class GameScene extends Phaser.Scene {
     if (idx === 0) {
       this.startHintText = this.add
         .text(level.spawn.x + 50, level.spawn.y + 62, this.t.hintLevel1, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: '15px',
           color: '#fff9e6',
           backgroundColor: '#3a271c',
@@ -1948,8 +1948,8 @@ export class GameScene extends Phaser.Scene {
     } else if (level.boss) {
       this.startHintText = this.add
         .text(level.spawn.x + 25, level.spawn.y + 62, this.t.hintBoss, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
+          fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: '15px',
           color: '#fff9e6',
           backgroundColor: '#3a271c',
@@ -5007,8 +5007,8 @@ export class GameScene extends Phaser.Scene {
   private spawnFloatingPopup(x: number, y: number, text: string, color: string): void {
     const label = this.add
       .text(x, y, text, {
-        fontFamily: "'Balsamiq Sans', sans-serif",
-        fontStyle: '700',
+        fontFamily: "'Days One', sans-serif",
+        fontStyle: '400',
         fontSize: '16px',
         color,
         stroke: '#2c1e14',
