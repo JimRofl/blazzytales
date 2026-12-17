@@ -1514,7 +1514,7 @@ function buildLevel14(): LevelDef {
 // Level 15 (Final Boss Arena — moved from Level 9, arena layout unchanged!)
 const LEVEL_15_BOSS: LevelDef = {
   id: 15,
-  name: 'Уровень 15: Громорог',
+  name: 'Уровень 15: Гаврюша',
   subtitle: 'Перепрыгни на арену, уклоняйся от атак и опали Стража пламенем!',
   worldWidth: 1680,
   worldHeight: 900,
@@ -1552,7 +1552,7 @@ const LEVEL_15_BOSS: LevelDef = {
     { x: 1450, y: 470 },
   ],
   boss: {
-    name: 'Громорог',
+    name: 'Гаврюша',
     x: 1180,
     y: 740,
     minX: 495,

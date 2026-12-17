@@ -1,4 +1,4 @@
-import { countStarMaskBits, EPISODE_COUNT, type Language } from './i18n';
+import { countStarMaskBits, detectDeviceLanguage, EPISODE_COUNT, type Language } from './i18n';
 import type { EpisodeProgress, SaveData } from './types';
 
 const SAVE_KEY = 'puggy_leap_save_v1';
@@ -45,7 +45,7 @@ export function createDefaultEpisodes(): Record<string, EpisodeProgress> {
 }
 
 export const DEFAULT_SAVE: SaveData = {
-  schemaVersion: 7,
+  schemaVersion: 9,
   coins: 0,
   bestLevel: 1,
   unlockedLevel: 1,
@@ -56,7 +56,10 @@ export const DEFAULT_SAVE: SaveData = {
   episodes: createDefaultEpisodes(),
   orbsUnlockedCheat: false,
   muted: false,
+  musicVolume: 0.15,
+  sfxVolume: 0.15,
   language: 'en',
+  languageManual: false,
 };
 
 function sanitizeEpisodeProgress(
@@ -169,7 +172,21 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     ? Math.max(0, Math.min(EPISODE_COUNT - 1, Math.floor(src.currentEpisode as number)))
     : 0;
 
-  const language: Language = src.language === 'ru' ? 'ru' : 'en';
+  const hasManualOverride = src.languageManual === true && (src.language === 'ru' || src.language === 'en');
+  const isLegacyManualRu = src.languageManual === undefined && src.language === 'ru';
+  const languageManual = hasManualOverride || isLegacyManualRu;
+  const language: Language = languageManual
+    ? (src.language === 'ru' ? 'ru' : 'en')
+    : detectDeviceLanguage();
+
+  const musicVolume =
+    typeof src.musicVolume === 'number' && Number.isFinite(src.musicVolume)
+      ? Math.max(0, Math.min(1, src.musicVolume))
+      : 0.15;
+  const sfxVolume =
+    typeof src.sfxVolume === 'number' && Number.isFinite(src.sfxVolume)
+      ? Math.max(0, Math.min(1, src.sfxVolume))
+      : 0.15;
 
   return {
     schemaVersion: DEFAULT_SAVE.schemaVersion,
@@ -183,7 +200,10 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     episodes,
     orbsUnlockedCheat: Boolean(src.orbsUnlockedCheat),
     muted: Boolean(src.muted),
+    musicVolume,
+    sfxVolume,
     language,
+    languageManual,
   };
 }
 
@@ -214,7 +234,13 @@ function safeLocalSet(key: string, value: unknown): void {
 
 export function getInitialLanguage(): Language {
   const localSave = safeLocalGet<Partial<SaveData>>(SAVE_KEY, {});
-  return localSave?.language === 'ru' ? 'ru' : 'en';
+  if (localSave?.languageManual === true && (localSave.language === 'ru' || localSave.language === 'en')) {
+    return localSave.language;
+  }
+  if (localSave?.languageManual === undefined && localSave?.language === 'ru') {
+    return 'ru';
+  }
+  return detectDeviceLanguage();
 }
 
 export async function loadSaveData(): Promise<SaveData> {

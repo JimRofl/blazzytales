@@ -152,6 +152,7 @@ export class BootScene extends Phaser.Scene {
     // Backgrounds (bg_level_2..8 lazy-load immediately after boot for instant startup)
     this.load.image('title_bg_nologo', 'assets/backgrounds/title_bg_nologo.jpg');
     this.load.image('selector_bg', 'assets/backgrounds/selector_bg.jpg');
+    this.load.image('character_bg', 'assets/backgrounds/character_bg.jpg');
     this.load.image('forest_sky', 'assets/backgrounds/forest_sky.png');
     this.load.image('forest_mid', 'assets/backgrounds/forest_mid.png');
     this.load.image('bg_level_1', 'assets/backgrounds/bg_level_1.jpg');
@@ -164,6 +165,8 @@ export class BootScene extends Phaser.Scene {
     this.load.image('btn_menu_play', 'assets/ui/btn_menu_play.png');
     this.load.image('btn_exit2', 'assets/ui/btn_exit2.png');
     this.load.image('selector_panel', 'assets/ui/selector_panel.png');
+    this.load.image('selector_title_back', 'assets/ui/selector_title_back.png');
+    this.load.image('selector_star_counter_back', 'assets/ui/selector_star_counter_back.png');
     this.load.image('lvl_btn_gold', 'assets/ui/lvl_btn_gold.png');
     this.load.image('lvl_btn_open', 'assets/ui/lvl_btn_open.png');
     this.load.image('lvl_btn_locked', 'assets/ui/lvl_btn_locked.png');
@@ -171,6 +174,8 @@ export class BootScene extends Phaser.Scene {
     this.load.image('selector_star_gold', 'assets/ui/selector_star_gold.png');
     this.load.image('selector_star_gray', 'assets/ui/selector_star_gray.png');
     this.load.image('selector_chest_closed', 'assets/ui/selector_chest_closed.png');
+    this.load.image('selector_chest_closed_body', 'assets/ui/selector_chest_closed_body.png');
+    this.load.image('selector_chest_lock', 'assets/ui/selector_chest_lock.png');
     this.load.image('selector_chest_open', 'assets/ui/selector_chest_open.png');
     this.load.image('selector_guardian', 'assets/ui/selector_guardian.png');
     this.load.image('selector_guardian_defeated', 'assets/ui/selector_guardian_defeated.png');
@@ -191,6 +196,17 @@ export class BootScene extends Phaser.Scene {
     this.load.image('hud_btn_sound_off', 'assets/ui/hud_btn_sound_off.png');
     this.load.image('hud_btn_sound_on', 'assets/ui/hud_btn_sound_on.png');
     this.load.image('hud_btn_back', 'assets/ui/hud_btn_back.png');
+    this.load.image('hud_btn_pause', 'assets/ui/hud_btn_pause.png');
+    this.load.image('hud_btn_pause_active', 'assets/ui/hud_btn_pause_active.png');
+    this.load.image('hud_btn_settings', 'assets/ui/hud_btn_settings.png');
+    this.load.image('pause_btn_restart', 'assets/ui/pause_btn_restart.png');
+    this.load.image('pause_btn_resume', 'assets/ui/pause_btn_resume.png');
+    this.load.image('pause_btn_selector', 'assets/ui/pause_btn_selector.png');
+    this.load.image('pause_icon_sound', 'assets/ui/pause_icon_sound.png');
+    this.load.image('pause_icon_music', 'assets/ui/pause_icon_music.png');
+    this.load.image('pause_slider_track', 'assets/ui/pause_slider_track.png');
+    this.load.image('pause_slider_fill', 'assets/ui/pause_slider_fill.png');
+    this.load.image('pause_slider_knob', 'assets/ui/pause_slider_knob.png');
     this.load.image('touch_dpad_base', 'assets/ui/touch_dpad_base.png');
     this.load.image('touch_dpad_knob', 'assets/ui/touch_dpad_knob.png');
     this.load.image('touch_btn_fire', 'assets/ui/touch_btn_fire.png');

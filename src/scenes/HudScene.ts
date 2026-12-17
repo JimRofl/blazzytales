@@ -4,14 +4,19 @@ import {
   BG_SAFE_WIDTH,
   computeSafeZoneCoverScale,
   getLogicalSize,
+  getViewportSafeInsets,
   syncUiCamera,
 } from '../display';
 import { gameBus } from '../events';
-import { EPISODE_COUNT, getEpisodeDef, getLevelIntroLines, getTranslations } from '../i18n';
+import { EPISODE_COUNT, EPISODES, getEpisodeDef, getLevelIntroLines, getTranslations } from '../i18n';
 import { LEVELS } from '../levels';
+import { getInitialLanguage } from '../platform';
 import { resetTouchInput, touchInputState } from '../touchInput';
 import type { HudState } from '../types';
 import { StoriesController } from './StoriesController';
+
+const SCREEN_DIM_COLOR = 0x061016;
+const SCREEN_DIM_ALPHA = 0.625;
 
 interface BossSpriteMetrics {
   contentHeightRatio: number;
@@ -164,7 +169,7 @@ const BOSS_SPRITE_METRICS: Record<string, BossSpriteMetrics> = {
 export class HudScene extends Phaser.Scene {
   private hudState: HudState = {
     screen: 'title',
-    language: 'en',
+    language: getInitialLanguage(),
     coins: 0,
     lives: 3,
     maxLives: 3,
@@ -183,6 +188,8 @@ export class HudScene extends Phaser.Scene {
     shouldPlayChestOpen: false,
     orbsUnlockedCheat: false,
     muted: false,
+    musicVolume: 0.15,
+    sfxVolume: 0.15,
     unlockedLevel: 1,
     completedLevels: [],
     levelStars: {},
@@ -274,13 +281,17 @@ export class HudScene extends Phaser.Scene {
   private bossBarFill!: Phaser.GameObjects.Graphics;
   private bossNameText!: Phaser.GameObjects.Text;
 
-  private muteBtn!: Phaser.GameObjects.Container;
-  private muteBtnImg!: Phaser.GameObjects.Image;
-  private muteBtnHovered = false;
-  private backBtn!: Phaser.GameObjects.Container;
-  private backBtnImg!: Phaser.GameObjects.Image;
-  private backBtnHovered = false;
+  private settingsBtn!: Phaser.GameObjects.Container;
+  private settingsBtnImg!: Phaser.GameObjects.Image;
+  private settingsBtnHovered = false;
+  private settingsBtnX = 0;
+  private settingsBtnY = 0;
   private topBtnSize = 44;
+  private activeSliderDrag: {
+    pointerId: number;
+    kind: 'music' | 'sfx';
+    updateFromClientX: (worldX: number) => void;
+  } | null = null;
 
   private resizeHandler?: () => void;
 
@@ -381,8 +392,8 @@ export class HudScene extends Phaser.Scene {
     this.cheatRepeatTimer = undefined;
     this.levelIntroHoldTimer = undefined;
     this.levelIntroActive = false;
-    this.muteBtnHovered = false;
-    this.backBtnHovered = false;
+    this.settingsBtnHovered = false;
+    this.activeSliderDrag = null;
     this.titleAnimState = null;
     this.movePointerId = null;
     this.actionPointers.clear();
@@ -397,9 +408,10 @@ export class HudScene extends Phaser.Scene {
         this.makeRoundBlueBackButton(vw, vh, compact, onClick),
       playSfx: (key, volume = 0.5) => {
         gameBus.emit('ui:unlock-audio');
-        if (!this.hudState.muted && this.cache.audio.exists(key)) {
+        const effVol = this.getScaledSfxVolume(volume);
+        if (!this.hudState.muted && effVol > 0.001 && this.cache.audio.exists(key)) {
           try {
-            this.sound.play(key, { volume });
+            this.sound.play(key, { volume: effVol });
           } catch {
             // Ignore before first audio unlock
           }
@@ -443,6 +455,7 @@ export class HudScene extends Phaser.Scene {
     }
     this.input.on('gameout', this.clearAllTouchPointers, this);
     this.input.on('gameout', this.cancelActiveCheat, this);
+    this.input.on('pointermove', this.onGlobalPointerMove, this);
     this.input.on('pointerup', this.onGlobalPointerUp, this);
 
     this.resizeHandler = () => this.relayout();
@@ -463,7 +476,9 @@ export class HudScene extends Phaser.Scene {
       }
       this.input.off('gameout', this.clearAllTouchPointers, this);
       this.input.off('gameout', this.cancelActiveCheat, this);
+      this.input.off('pointermove', this.onGlobalPointerMove, this);
       this.input.off('pointerup', this.onGlobalPointerUp, this);
+      this.activeSliderDrag = null;
       this.cancelActiveCheat();
       this.cancelLevelIntro();
       this.clearAllTouchPointers();
@@ -958,9 +973,13 @@ export class HudScene extends Phaser.Scene {
     this.load.start();
   }
 
+  private getOverlayTitleFontPx(vw: number, vh: number): number {
+    return Math.round(Phaser.Math.Clamp(Math.min(vw, vh) * 0.092, 34, 60));
+  }
+
   private createLevelIntro(): void {
     this.levelIntroDim = this.add
-      .rectangle(0, 0, 1280, 720, 0x071510, 1)
+      .rectangle(0, 0, 1280, 720, SCREEN_DIM_COLOR, 1)
       .setOrigin(0.5, 0.5)
       .setAlpha(0)
       .setVisible(false)
@@ -999,23 +1018,41 @@ export class HudScene extends Phaser.Scene {
     this.levelIntroContainer.add([this.levelIntroLine1, this.levelIntroLine2]);
   }
 
+  private getScaledSfxVolume(baseVolume: number): number {
+    const sfxVol = this.hudState.sfxVolume ?? 0.15;
+    if (sfxVol <= 0.001) return 0;
+    return Phaser.Math.Clamp(baseVolume * (sfxVol / 0.5), 0, 1);
+  }
+
+  private playUiSfx(key: string, volume = 0.5): void {
+    gameBus.emit('ui:unlock-audio');
+    const eff = this.getScaledSfxVolume(volume);
+    if (!this.hudState.muted && eff > 0.001 && this.cache.audio.exists(key)) {
+      try {
+        this.sound.play(key, { volume: eff });
+      } catch {
+        // Ignore before audio unlock
+      }
+    }
+  }
+
   private createTopHud(): void {
-    // Top-left frosted white pill + dark-grey inner slots matching the new UI mockup
+    // Top-left frosted cyan-white pill + dark-slate inner slots matching the new Level UI mockup
     this.leftPlate = this.add
-      .nineslice(0, 0, 'hud_pill_outer', undefined, 431, 72, 36, 36, 0, 0)
+      .nineslice(0, 0, 'hud_pill_outer', undefined, 538, 82, 41, 41, 0, 0)
       .setOrigin(0, 0.5);
 
     this.heartSlot = this.add
-      .nineslice(0, 0, 'hud_pill_slot', undefined, 84, 38, 18, 18, 0, 0)
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 94, 48, 22, 22, 0, 0)
       .setOrigin(0, 0.5);
     this.starSlot = this.add
-      .nineslice(0, 0, 'hud_pill_slot', undefined, 106, 38, 18, 18, 0, 0)
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 121, 48, 22, 22, 0, 0)
       .setOrigin(0, 0.5);
     this.coinSlot = this.add
-      .nineslice(0, 0, 'hud_pill_slot', undefined, 106, 38, 18, 18, 0, 0)
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 122, 48, 22, 22, 0, 0)
       .setOrigin(0, 0.5);
     this.keySlot = this.add
-      .nineslice(0, 0, 'hud_pill_slot', undefined, 54, 38, 18, 18, 0, 0)
+      .nineslice(0, 0, 'hud_pill_slot', undefined, 54, 48, 22, 22, 0, 0)
       .setOrigin(0, 0.5)
       .setVisible(false);
 
@@ -1051,10 +1088,10 @@ export class HudScene extends Phaser.Scene {
     this.starCheatZone = this.createCheatZone('star');
     this.coinCheatZone = this.createCheatZone('coin');
 
-    // Boss HP bar (single top row, 10 discrete segments on matching white frosted pill)
+    // Boss HP bar (single top row, 10 discrete segments on matching frosted pill)
     this.bossBarContainer = this.add.container(0, 0).setVisible(false);
     this.bossBarPlate = this.add
-      .nineslice(0, 0, 'hud_pill_outer', undefined, 320, 72, 36, 36, 0, 0)
+      .nineslice(0, 0, 'hud_pill_outer', undefined, 320, 82, 41, 41, 0, 0)
       .setOrigin(0, 0.5);
     this.bossBarFill = this.add.graphics();
     this.bossNameText = this.add
@@ -1071,9 +1108,8 @@ export class HudScene extends Phaser.Scene {
       this.bossNameText,
     ]);
 
-    // Top-right circular glossy grey buttons (Sound/Mute toggle + Back/Return)
-    this.muteBtn = this.createCircleIconButton('mute', () => gameBus.emit('ui:toggle-mute'));
-    this.backBtn = this.createCircleIconButton('back', () => gameBus.emit('ui:exit-to-selector'));
+    // Top-right circular frosted Settings gear button
+    this.settingsBtn = this.createCircleIconButton(() => gameBus.emit('ui:open-level-settings'));
 
     this.hudContainer.add([
       this.leftPlate,
@@ -1092,8 +1128,7 @@ export class HudScene extends Phaser.Scene {
       this.starCheatZone,
       this.coinCheatZone,
       this.bossBarContainer,
-      this.muteBtn,
-      this.backBtn,
+      this.settingsBtn,
     ]);
   }
 
@@ -1185,7 +1220,24 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  private onGlobalPointerMove = (pointer: Phaser.Input.Pointer): void => {
+    if (this.activeSliderDrag && this.activeSliderDrag.pointerId === pointer.id) {
+      if (pointer.isDown) {
+        this.activeSliderDrag.updateFromClientX(pointer.worldX);
+      } else {
+        this.activeSliderDrag = null;
+      }
+    }
+  };
+
   private onGlobalPointerUp = (pointer: Phaser.Input.Pointer): void => {
+    if (this.activeSliderDrag && this.activeSliderDrag.pointerId === pointer.id) {
+      const kind = this.activeSliderDrag.kind;
+      this.activeSliderDrag = null;
+      if (kind === 'sfx') {
+        this.playUiSfx('sfx_click', 0.45);
+      }
+    }
     if (!this.activeCheat || this.activeCheat.pointerId !== pointer.id) return;
     const { kind, heldTriggered } = this.activeCheat;
     this.cancelActiveCheat();
@@ -1217,31 +1269,23 @@ export class HudScene extends Phaser.Scene {
   };
 
   private createCircleIconButton(
-    kind: 'mute' | 'back',
     onClick: () => void
   ): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0);
-    const texKey = kind === 'mute' ? 'hud_btn_sound_on' : 'hud_btn_back';
-    const img = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5);
-    if (kind === 'mute') {
-      this.muteBtnImg = img;
-    } else {
-      this.backBtnImg = img;
-    }
+    const img = this.add.image(0, 0, 'hud_btn_settings').setOrigin(0.5, 0.5);
+    this.settingsBtnImg = img;
 
     c.add([img]);
     c.setSize(this.topBtnSize, this.topBtnSize);
     c.setInteractive({ useHandCursor: true });
     c.on('pointerover', () => {
-      if (kind === 'mute') this.muteBtnHovered = true;
-      else this.backBtnHovered = true;
+      this.settingsBtnHovered = true;
       this.tweens.killTweensOf(c);
       this.tweens.add({ targets: c, scaleX: 1.07, scaleY: 1.07, duration: 90, ease: 'Quad.easeOut' });
       this.redrawCircleButtons();
     });
     c.on('pointerout', () => {
-      if (kind === 'mute') this.muteBtnHovered = false;
-      else this.backBtnHovered = false;
+      this.settingsBtnHovered = false;
       this.tweens.killTweensOf(c);
       this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 90, ease: 'Quad.easeOut' });
       this.redrawCircleButtons();
@@ -1249,33 +1293,22 @@ export class HudScene extends Phaser.Scene {
     c.on('pointerdown', () => {
       this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
       this.tweens.killTweensOf(c);
-      c.setScale(0.92);
-      this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 110, ease: 'Back.easeOut' });
+      c.setScale(0.86);
+      this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 130, ease: 'Back.easeOut' });
       onClick();
     });
     return c;
   }
 
   private redrawCircleButtons(): void {
-    const drawSize = Math.round(this.topBtnSize * 1.08);
-    if (this.muteBtnImg?.active) {
-      const targetTex = this.hudState.muted ? 'hud_btn_sound_off' : 'hud_btn_sound_on';
-      if (this.muteBtnImg.texture.key !== targetTex) {
-        this.muteBtnImg.setTexture(targetTex);
-      }
-      this.muteBtnImg.setDisplaySize(drawSize, drawSize);
-      if (this.muteBtnHovered) {
-        this.muteBtnImg.setTint(0xf5fbff);
+    // 112x112 centered textures where visual glass circle diameter is ~71px
+    const drawSize = Math.round(this.topBtnSize * (112 / 71));
+    if (this.settingsBtnImg?.active) {
+      this.settingsBtnImg.setDisplaySize(drawSize, drawSize);
+      if (this.settingsBtnHovered) {
+        this.settingsBtnImg.setTint(0xf5fbff);
       } else {
-        this.muteBtnImg.clearTint();
-      }
-    }
-    if (this.backBtnImg?.active) {
-      this.backBtnImg.setDisplaySize(drawSize, drawSize);
-      if (this.backBtnHovered) {
-        this.backBtnImg.setTint(0xf5fbff);
-      } else {
-        this.backBtnImg.clearTint();
+        this.settingsBtnImg.clearTint();
       }
     }
   }
@@ -1550,13 +1583,20 @@ export class HudScene extends Phaser.Scene {
       this.cancelActiveCheat();
       this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
     }
-    if (!state.hasKey || state.screen === 'selector' || state.screen === 'title' || prevLevel !== state.levelIndex) {
+    if (
+      !state.hasKey ||
+      state.screen === 'selector' ||
+      state.screen === 'title' ||
+      state.screen === 'character' ||
+      prevLevel !== state.levelIndex
+    ) {
       this.cancelFlyingKey();
     }
     if (
       state.screen === 'selector' ||
       state.screen === 'title' ||
       state.screen === 'settings' ||
+      state.screen === 'character' ||
       prevLevel !== state.levelIndex
     ) {
       this.cancelFlyingCoins();
@@ -1582,10 +1622,10 @@ export class HudScene extends Phaser.Scene {
     this.levelIntroDim.setVisible(true).setAlpha(0);
     this.levelIntroContainer.setVisible(true).setScale(0.25).setAlpha(0);
 
-    // Subtle screen dim so text stands out clearly
+    // Shared screen dim so text stands out clearly
     this.tweens.add({
       targets: this.levelIntroDim,
-      alpha: 0.42,
+      alpha: SCREEN_DIM_ALPHA,
       duration: 280,
       ease: 'Quad.easeOut',
     });
@@ -1644,29 +1684,40 @@ export class HudScene extends Phaser.Scene {
 
   private relayoutLevelIntro(vw: number, vh: number): void {
     if (!this.levelIntroDim?.active || !this.levelIntroContainer?.active) return;
-    const compact = vw < 640 || vh < 480;
-    const narrow = vw < 420;
-    const line1Px = narrow ? 20 : compact ? 24 : 30;
-    const line2Px = narrow ? 28 : compact ? 34 : 44;
+    const titleFontPx = this.getOverlayTitleFontPx(vw, vh);
+    const strokePx = Math.max(5, Math.round(titleFontPx * 0.16));
 
     this.levelIntroDim.setPosition(vw * 0.5, vh * 0.5).setSize(vw, vh);
     this.levelIntroContainer.setPosition(vw * 0.5, vh * 0.5);
 
-    this.levelIntroLine1.setFontSize(`${line1Px}px`).setScale(1);
-    this.levelIntroLine2.setFontSize(`${line2Px}px`).setScale(1);
+    this.levelIntroLine1
+      .setFontSize(`${titleFontPx}px`)
+      .setStroke('#152820', strokePx)
+      .setScale(1);
+    this.levelIntroLine2
+      .setFontSize(`${titleFontPx}px`)
+      .setStroke('#152820', strokePx)
+      .setScale(1);
 
     const maxW = Math.max(160, vw - 48);
-    if (this.levelIntroLine1.width > maxW && this.levelIntroLine1.width > 0) {
-      this.levelIntroLine1.setScale(maxW / this.levelIntroLine1.width);
-    }
-    if (this.levelIntroLine2.width > maxW && this.levelIntroLine2.width > 0) {
-      this.levelIntroLine2.setScale(maxW / this.levelIntroLine2.width);
-    }
+    const scale1 =
+      this.levelIntroLine1.width > maxW && this.levelIntroLine1.width > 0
+        ? maxW / this.levelIntroLine1.width
+        : 1;
+    const scale2 =
+      this.levelIntroLine2.width > maxW && this.levelIntroLine2.width > 0
+        ? maxW / this.levelIntroLine2.width
+        : 1;
+    const uniformScale = Math.min(scale1, scale2);
+    this.levelIntroLine1.setScale(uniformScale);
+    this.levelIntroLine2.setScale(uniformScale);
 
-    const gapY = narrow ? 20 : compact ? 24 : 28;
     if (this.levelIntroLine2.text) {
-      this.levelIntroLine1.setPosition(0, -gapY);
-      this.levelIntroLine2.setPosition(0, gapY);
+      const l1H = this.levelIntroLine1.displayHeight;
+      const l2H = this.levelIntroLine2.displayHeight;
+      const spacing = Math.max(8, Math.round(titleFontPx * 0.12 * uniformScale));
+      this.levelIntroLine1.setPosition(0, -(l2H + spacing) * 0.5);
+      this.levelIntroLine2.setPosition(0, (l1H + spacing) * 0.5);
     } else {
       this.levelIntroLine1.setPosition(0, 0);
     }
@@ -1713,7 +1764,7 @@ export class HudScene extends Phaser.Scene {
     this.keyBadgeIcon.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     this.keyBadgeIcon.setAlpha(1);
     if (this.keySlot?.active) {
-      this.keySlot.setVisible(collected);
+      this.keySlot.setVisible(false);
     }
   }
 
@@ -1882,7 +1933,8 @@ export class HudScene extends Phaser.Scene {
       this.hudState.screen !== 'title' &&
       this.hudState.screen !== 'selector' &&
       this.hudState.screen !== 'settings' &&
-      this.hudState.screen !== 'stories';
+      this.hudState.screen !== 'stories' &&
+      this.hudState.screen !== 'character';
     this.hudContainer.setVisible(showHud);
 
     const bossMax = this.hudState.bossMaxHp ?? 0;
@@ -1898,25 +1950,25 @@ export class HudScene extends Phaser.Scene {
     const rightMargin = margin;
     const availW = Math.max(120, vw - leftOffset - rightMargin);
 
-    // Base (scale = 1.0) top-HUD metrics calibrated to the hud_pill_outer visual bounds
-    // hud_pill_outer.png (431x72): frosted white body spans y=[3.5..59.5] (mid=31.5), x=[11.5..422.5]
-    const OUTER_SRC_H = 72;
-    const OUTER_VISUAL_MID_Y = 31.5;
-    const OUTER_VISUAL_PAD_L = 11.5;
-    const OUTER_VISUAL_PAD_R = 8.5;
-    const SLOT_SRC_H = 38;
-    const baseH = 54;
-    const baseSlotH = 30;
+    // Base (scale = 1.0) top-HUD metrics calibrated to the new hud_pill_outer visual bounds
+    // hud_pill_outer.png (538x82): frosted cyan-white body spans y=[2..70] (mid=36.0), x=[7..530]
+    const OUTER_SRC_H = 82;
+    const OUTER_VISUAL_MID_Y = 36.0;
+    const OUTER_VISUAL_PAD_L = 7;
+    const OUTER_VISUAL_PAD_R = 8;
+    const SLOT_SRC_H = 48;
+    const baseH = 56;
+    const baseSlotH = 31;
     const baseFontPx = 18;
     const baseBossFontPx = 15;
     const baseHeartH = 30;
     const baseStarH = 33;
     const baseCoinH = 33;
-    const baseKeyH = 31;
+    const baseKeyH = 32;
     const baseSlotGap = 10;
     const baseSlotPadR = 11;
     const baseKeySlotW = 38;
-    const baseBtnGap = 8;
+    const baseBtnGap = 10;
     const baseMinGroupGap = 12;
 
     // 10-segment boss bar base metrics (scale = 1.0)
@@ -1994,8 +2046,8 @@ export class HudScene extends Phaser.Scene {
         ? Math.ceil(bossPadX + bossNameW + bossNameGap + trackW + bossPadX)
         : 0;
 
-      const btnSize = Math.round(lh * 0.92);
-      const rightW = btnSize * 2 + btnGap;
+      const btnSize = Math.round(lh * 0.90);
+      const rightW = btnSize;
       const totalW = showBoss
         ? lw + bossW + rightW + minGroupGap * 2
         : lw + rightW + minGroupGap;
@@ -2054,19 +2106,19 @@ export class HudScene extends Phaser.Scene {
     this.topHudBottom = margin + lh;
     const midY = margin + lh * 0.5;
     const outerScale = m.outerScale;
-    // Align content vertically with the exact center of the frosted white pill body above its drop shadow
+    // Align content vertically with the exact center of the frosted pill body above its drop shadow
     const contentY = midY + (OUTER_VISUAL_MID_Y - OUTER_SRC_H * 0.5) * outerScale;
     const slotScale = m.slotH / SLOT_SRC_H;
 
     const placeSlot = (slot: Phaser.GameObjects.NineSlice, x: number, widthPx: number) => {
-      const rawW = Math.max(40, Math.round(widthPx / slotScale));
+      const rawW = Math.max(48, Math.round(widthPx / slotScale));
       slot.setPosition(x, contentY);
       slot.setSize(rawW, SLOT_SRC_H);
       slot.setScale(slotScale);
     };
 
     // Lay out Left Stats Pill with uniform spacing:
-    // left pill edge -> heart icon === heart slot -> star icon === star slot -> coin icon === coin slot -> key slot === key slot -> right pill edge
+    // left pill edge -> heart icon === heart slot -> star icon === star slot -> coin icon === coin slot -> key icon -> right pill edge
     let cursorX = leftOffset + m.outerPadL + m.slotGap;
 
     // Section 1: Heart + lives (inset slot left edge cleanly behind heart center so it never protrudes left)
@@ -2081,14 +2133,15 @@ export class HudScene extends Phaser.Scene {
     this.livesText.setPosition((livesAreaLeft + livesAreaRight) * 0.5, contentY);
     cursorX += m.heartSlotW + m.slotGap;
 
-    // Section 2: Star + stars (0/3) (inset slot left edge cleanly behind star center so it never protrudes left)
+    // Section 2: Star + stars (0/3) (shift star slightly right so the backing slot emerges cleanly from under the star)
     const starSlotLeft = cursorX;
     const starSlotInset = m.starW * 0.44;
     placeSlot(this.starSlot, starSlotLeft + starSlotInset, m.starSlotW - starSlotInset);
-    const starCx = starSlotLeft + m.starW * 0.5;
+    const starIconShiftX = m.starW * 0.10;
+    const starCx = starSlotLeft + m.starW * 0.5 + starIconShiftX;
     this.starIcon.setDisplaySize(m.starW, m.starH).setPosition(starCx, contentY);
     this.starIcon.setData('baseScale', this.starIcon.scaleX);
-    const starsAreaLeft = starSlotLeft + m.starW;
+    const starsAreaLeft = starSlotLeft + m.starW + starIconShiftX * 0.5;
     const starsAreaRight = starSlotLeft + m.starSlotW - m.slotPadR * 0.45;
     this.starsText.setPosition((starsAreaLeft + starsAreaRight) * 0.5, contentY);
     cursorX += m.starSlotW + m.slotGap;
@@ -2105,7 +2158,7 @@ export class HudScene extends Phaser.Scene {
     this.coinsText.setPosition((coinsAreaLeft + coinsAreaRight) * 0.5, contentY);
     cursorX += m.coinSlotW + m.slotGap;
 
-    // Section 4: Key icon (dark-grey pill shown when collected, hidden when uncollected)
+    // Section 4: Key icon (golden when collected, dark silhouette when uncollected, directly on frosted pill)
     const keySlotLeft = cursorX;
     placeSlot(this.keySlot, keySlotLeft, m.keySlotW);
     const keyCx = keySlotLeft + m.keySlotW * 0.5;
@@ -2117,7 +2170,7 @@ export class HudScene extends Phaser.Scene {
 
     const lw = Math.ceil(cursorX - leftOffset);
     this.leftPlate.setPosition(leftOffset, midY);
-    this.leftPlate.setSize(Math.max(80, Math.round(lw / outerScale)), OUTER_SRC_H);
+    this.leftPlate.setSize(Math.max(88, Math.round(lw / outerScale)), OUTER_SRC_H);
     this.leftPlate.setScale(outerScale);
 
     // Position interactive cheat hit zones cleanly over each section
@@ -2132,18 +2185,16 @@ export class HudScene extends Phaser.Scene {
     updateCheatZone(this.starCheatZone, starSlotLeft - 4, starSlotLeft + m.starSlotW + 4);
     updateCheatZone(this.coinCheatZone, coinSlotLeft - 4, coinSlotLeft + m.coinSlotW + 4);
 
-    // Top-right circular glossy grey buttons (matching scaled pill height on the exact same row)
+    // Top-right circular frosted Settings gear button
     this.topBtnSize = m.btnSize;
     const rightX = vw - rightMargin;
-    const backCx = rightX - this.topBtnSize * 0.5;
-    const muteCx = backCx - this.topBtnSize - m.btnGap;
-    const btnHitSize = Math.max(32, this.topBtnSize);
-    this.backBtn.setPosition(backCx, midY);
-    this.backBtn.setSize(btnHitSize, btnHitSize);
-    this.backBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
-    this.muteBtn.setPosition(muteCx, midY);
-    this.muteBtn.setSize(btnHitSize, btnHitSize);
-    this.muteBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
+    const settingsCx = rightX - this.topBtnSize * 0.5;
+    const btnHitSize = Math.max(36, this.topBtnSize);
+    this.settingsBtnX = settingsCx;
+    this.settingsBtnY = contentY;
+    this.settingsBtn.setPosition(settingsCx, contentY);
+    this.settingsBtn.setSize(btnHitSize, btnHitSize);
+    this.settingsBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
     this.redrawCircleButtons();
 
     // Top-center Boss HP Bar: ALWAYS on the exact same single horizontal row (y === margin)
@@ -2151,7 +2202,7 @@ export class HudScene extends Phaser.Scene {
 
     if (showBoss) {
       const freeLeft = leftOffset + lw;
-      const freeRight = muteCx - this.topBtnSize * 0.5;
+      const freeRight = settingsCx - this.topBtnSize * 0.5;
       const maxBossAvail = Math.max(60, freeRight - freeLeft - m.minGroupGap * 2);
       const bossW = Math.min(m.bossW, maxBossAvail);
       const bossH = lh;
@@ -2545,9 +2596,13 @@ export class HudScene extends Phaser.Scene {
     compact: boolean,
     onClick: () => void
   ): Phaser.GameObjects.Container {
+    const insets = getViewportSafeInsets();
     const backMargin = compact ? 12 : 20;
     const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
-    const backContainer = this.add.container(vw - backMargin - backSize * 0.5, backMargin + backSize * 0.5);
+    const backContainer = this.add.container(
+      vw - insets.right - backMargin - backSize * 0.5,
+      insets.top + backMargin + backSize * 0.5
+    );
     const backImg = this.add.image(0, 0, 'btn_exit2').setDisplaySize(backSize, backSize);
     const backHit = this.add.circle(0, 0, backSize * 0.5, 0x000000, 0);
     backContainer.add([backHit, backImg]);
@@ -2577,6 +2632,53 @@ export class HudScene extends Phaser.Scene {
         // Ignore before first audio unlock if browser blocks
       }
     }
+  }
+
+  private measureCanvasCtx?: CanvasRenderingContext2D | null;
+
+  private computeUniformFontSize(
+    texts: string[],
+    maxWidth: number,
+    maxFontPx: number,
+    minFontPx = 10,
+    paddingX = 4
+  ): number {
+    const upper = Math.max(minFontPx, Math.floor(maxFontPx * 2) / 2);
+    if (texts.length === 0 || maxWidth <= 0) return upper;
+    if (this.measureCanvasCtx === undefined) {
+      const c = document.createElement('canvas');
+      this.measureCanvasCtx = c.getContext('2d');
+    }
+    const ctx = this.measureCanvasCtx;
+    const availW = Math.max(16, maxWidth - paddingX * 2);
+    if (!ctx) return upper;
+
+    const maxWidthAt = (px: number): number => {
+      ctx.font = `700 ${px}px 'Balsamiq Sans', sans-serif`;
+      let widest = 0;
+      for (const str of texts) {
+        const w = ctx.measureText(str).width;
+        if (w > widest) widest = w;
+      }
+      return widest;
+    };
+
+    const widestAtUpper = maxWidthAt(upper);
+    if (widestAtUpper <= availW || widestAtUpper <= 0) {
+      return upper;
+    }
+
+    let lo = minFontPx;
+    let hi = upper;
+    while (hi - lo > 0.5) {
+      const mid = (lo + hi) * 0.5;
+      if (maxWidthAt(mid) <= availW) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return Math.max(minFontPx, Math.floor(lo * 2) / 2);
   }
 
   private renderOverlay(): void {
@@ -3020,7 +3122,7 @@ export class HudScene extends Phaser.Scene {
         storiesBtn.setPosition(panelCx, startY + (btnH + gap));
 
         const charBtn = this.makeGlossyMenuButton('btn_menu_map', adjW, btnH, t.menuCharacter, () => {
-          this.playUiClickOnly();
+          gameBus.emit('ui:open-character');
         });
         charBtn.setPosition(panelCx, startY + 2 * (btnH + gap));
 
@@ -3074,7 +3176,7 @@ export class HudScene extends Phaser.Scene {
         storiesBtn.setPosition(panelCx, topPad + btnH * 0.5 + (btnH + gap));
 
         const charBtn = this.makeGlossyMenuButton('btn_menu_map', adjW, btnH, t.menuCharacter, () => {
-          this.playUiClickOnly();
+          gameBus.emit('ui:open-character');
         });
         charBtn.setPosition(panelCx, topPad + btnH * 0.5 + 2 * (btnH + gap));
 
@@ -3103,7 +3205,7 @@ export class HudScene extends Phaser.Scene {
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.63', {
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.74', {
           fontFamily: "'Balsamiq Sans', sans-serif",
           fontStyle: '700',
           fontSize: `${verFontSize}px`,
@@ -3164,6 +3266,29 @@ export class HudScene extends Phaser.Scene {
         playGlowBaseW,
         playGlowBaseH,
       };
+
+      this.overlayContainer.add(children);
+      return;
+    }
+
+    if (s.screen === 'character') {
+      const baseBg = this.add.rectangle(cx, cy, vw, vh, 0x082026, 1);
+      const children: Phaser.GameObjects.GameObject[] = [baseBg];
+
+      if (this.textures.exists('character_bg')) {
+        const bgImg = this.add.image(cx, cy, 'character_bg');
+        const imgW = bgImg.width || 2600;
+        const imgH = bgImg.height || 1440;
+        const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
+        bgImg.setScale(scale).setPosition(cx, cy);
+        children.push(bgImg);
+      }
+
+      // Top-right round blue back button (matching Level Selector) -> returns to Start Screen
+      const backContainer = this.makeRoundBlueBackButton(vw, vh, compact, () => {
+        gameBus.emit('ui:back-to-title');
+      });
+      children.push(backContainer);
 
       this.overlayContainer.add(children);
       return;
@@ -3280,26 +3405,34 @@ export class HudScene extends Phaser.Scene {
       const baseBg = this.add.rectangle(cx, cy, vw, vh, 0x082026, 1);
       const children: Phaser.GameObjects.GameObject[] = [baseBg];
 
+      let bgScale = Math.min(vw / BG_SAFE_WIDTH, vh / BG_SAFE_HEIGHT);
       if (this.textures.exists('selector_bg')) {
         const bgImg = this.add.image(cx, cy, 'selector_bg');
         const imgW = bgImg.width || 2600;
         const imgH = bgImg.height || 1440;
-        const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
-        bgImg.setScale(scale).setPosition(cx, cy);
+        bgScale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
+        bgImg.setScale(bgScale).setPosition(cx, cy);
         children.push(bgImg);
       }
 
-      // Top-right round blue back button (btn_exit2) -> returns to Start Screen
+      // Safe-zone 1920x1080 coordinate helpers (pixel-for-pixel aligned with selector_bg in landscape)
+      const safeScale = Math.min(bgScale, vw / BG_SAFE_WIDTH, vh / BG_SAFE_HEIGHT);
+      const safeLeft = cx - BG_SAFE_WIDTH * 0.5 * safeScale;
+      const safeTop = cy - BG_SAFE_HEIGHT * 0.5 * safeScale;
+      const sx = (px: number): number => safeLeft + px * safeScale;
+      const sy = (py: number): number => safeTop + py * safeScale;
+      const sz = (dim: number): number => dim * safeScale;
+
+      // Top-right round blue back button (btn_exit2) -> anchored to viewport edge with safe-area padding
+      const insets = getViewportSafeInsets();
       const backMargin = compact ? 12 : 20;
-      const backSize = compact ? 48 : Math.min(72, Math.round(Math.min(vw, vh) * 0.10));
+      const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
       const backContainer = this.makeRoundBlueBackButton(vw, vh, compact, () => {
         gameBus.emit('ui:back-to-title');
       });
-      // Sync backContainer size/pos explicitly with backSize
-      const backBtnX = vw - backMargin - backSize * 0.5;
-      const backBtnY = backMargin + backSize * 0.5;
+      const backBtnX = vw - insets.right - backMargin - backSize * 0.5;
+      const backBtnY = insets.top + backMargin + backSize * 0.5;
       backContainer.setPosition(backBtnX, backBtnY);
-      children.push(backContainer);
 
       // Coin counter pill immediately to the left of the blue back button
       const coinBarGap = compact ? 10 : 14;
@@ -3326,7 +3459,6 @@ export class HudScene extends Phaser.Scene {
       const coinPillCy = backBtnY;
 
       const coinPillGfx = this.add.graphics();
-      // Subtle drop shadow
       coinPillGfx.fillStyle(0x0b161c, 0.34);
       coinPillGfx.fillRoundedRect(
         coinPillLeft + coinIconSize * 0.32,
@@ -3335,7 +3467,6 @@ export class HudScene extends Phaser.Scene {
         coinPillH,
         coinPillH * 0.5
       );
-      // Translucent dark-slate pill body matching mockup
       coinPillGfx.fillStyle(0x47555f, 0.88);
       coinPillGfx.fillRoundedRect(
         coinPillLeft + coinIconSize * 0.32,
@@ -3352,53 +3483,19 @@ export class HudScene extends Phaser.Scene {
         coinPillH,
         coinPillH * 0.5
       );
-      children.push(coinPillGfx);
 
       const coinIconCx = coinPillLeft + coinIconSize * 0.48;
-      if (this.textures.exists('hud_coin')) {
-        const coinImg = this.add
-          .image(coinIconCx, coinPillCy, 'hud_coin')
-          .setOrigin(0.5, 0.5)
-          .setDisplaySize(coinIconSize, coinIconSize);
-        children.push(coinImg);
-      }
+      const coinImg = this.textures.exists('hud_coin')
+        ? this.add
+            .image(coinIconCx, coinPillCy, 'hud_coin')
+            .setOrigin(0.5, 0.5)
+            .setDisplaySize(coinIconSize, coinIconSize)
+        : undefined;
       const coinTextAreaLeft = coinIconCx + coinIconSize * 0.44;
       const coinTextAreaRight = coinPillRight - coinPillH * 0.28;
       coinCountText.setPosition((coinTextAreaLeft + coinTextAreaRight) * 0.5, coinPillCy);
-      children.push(coinCountText);
 
-      // Reserve side gutters for Left/Right episode arrows
-      const arrowGutter = portrait
-        ? Math.max(36, Math.round(vw * 0.10))
-        : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
-
-      // Main frosted rounded panel (735x569 aspect ~1.2917) with header notch, 5x3 grid, dots, and bottom chest bar
-      const PANEL_RATIO = 735 / 569;
-      let cardW: number;
-      let cardH: number;
-      if (portrait) {
-        const maxW = Math.min(vw - arrowGutter * 2 - 8, 430);
-        const maxH = Math.min(Math.round(vh * 0.50), 390);
-        cardW = Math.min(maxW, Math.round(maxH * PANEL_RATIO));
-        cardH = Math.round(cardW / PANEL_RATIO);
-      } else {
-        const maxH = Math.min(Math.round(vh * 0.85), 565);
-        const maxW = Math.min(Math.round(vw * 0.535), Math.round(maxH * PANEL_RATIO));
-        cardW = maxW;
-        cardH = Math.round(cardW / PANEL_RATIO);
-      }
-      const cardCx = portrait
-        ? vw * 0.5
-        : Math.max(arrowGutter + cardW * 0.5 + 10, Math.round(vw * 0.375));
-      const cardCy = portrait
-        ? Math.max(cardH * 0.5 + backMargin + backSize + 8, vh * 0.36)
-        : Math.round(vh * 0.51);
-      const cardLeft = cardCx - cardW * 0.5;
-      const cardTop = cardCy - cardH * 0.5;
-      const cardRight = cardLeft + cardW;
-      const cardBottom = cardTop + cardH;
-
-      // Pedestal + Boss character on the right (or below the panel in portrait)
+      // Shared asset keys & gameplay state
       const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 15;
       const isBossDefeated = s.completedLevels.includes(bossLevelNum);
       const bossTexKey =
@@ -3406,209 +3503,66 @@ export class HudScene extends Phaser.Scene {
           ? epDef.bossDefeatedKey
           : epDef.bossNormalKey;
 
-      const availRightW = Math.max(150, vw - arrowGutter - cardRight - 14);
-      const availBottomH = Math.max(110, vh - cardBottom - 10);
-
-      const pedestalW = portrait
-        ? Math.min(vw * 0.56, availBottomH * 1.15, 255)
-        : Math.min(availRightW * 0.88, vh * 0.48, 370);
-      const pedestalH = pedestalW * (433 / 1122);
-      const pedestalCx = portrait
-        ? vw * 0.5
-        : cardRight + (vw - arrowGutter - cardRight) * 0.5;
-      const pedestalBottomY = portrait
-        ? vh - 10
-        : Math.min(vh - 18, vh * 0.91);
-
-      if (this.textures.exists('selector_pedestal')) {
-        const pedImg = this.add
-          .image(pedestalCx, pedestalBottomY, 'selector_pedestal')
-          .setOrigin(0.5, 1)
-          .setDisplaySize(pedestalW, pedestalH);
-        children.push(pedImg);
-      }
-
-      if (this.textures.exists(bossTexKey)) {
-        const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
-        const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
-        const bW = bossImg.width || 584;
-        const bH = bossImg.height || 649;
-        const contentW = Math.max(1, bW * metrics.contentWidthRatio);
-        const contentH = Math.max(1, bH * metrics.contentHeightRatio);
-
-        const baseTargetVisibleH = portrait
-          ? Math.max(76, (availBottomH - pedestalH * 0.42) * 0.94)
-          : Math.min(vh * 0.44, pedestalW * 0.88);
-        const targetVisibleH = baseTargetVisibleH * metrics.visualHeightMult;
-        const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.68;
-        const clampedTargetH = Math.min(targetVisibleH, maxPortraitH);
-        const baseMaxVisibleW = portrait
-          ? Math.max(92, vw * 0.50)
-          : Math.max(120, Math.min(availRightW * 0.84, pedestalW * 0.94));
-        const maxVisibleW = baseMaxVisibleW * (metrics.maxWidthMult ?? 1);
-
-        const bScale = Math.min(clampedTargetH / contentH, maxVisibleW / contentW);
-        const renderedVisibleW = contentW * bScale;
-
-        const feetY = pedestalBottomY - pedestalH * 0.68;
-        const bossY = feetY + bH * bScale * metrics.feetBottomPadRatio;
-        const bossX = pedestalCx + bW * bScale * (metrics.offsetXRatio ?? 0);
-
-        const shadowW = Math.min(
-          pedestalW * 0.68,
-          Math.max(pedestalW * 0.30, renderedVisibleW * metrics.shadowWidthRatio)
-        );
-        const shadowH = Math.max(10, Math.round(pedestalH * 0.145));
-        const shadowGfx = this.add.graphics();
-        const outerAlpha = metrics.hasBakedShadow ? 0.15 : 0.24;
-        const innerAlpha = metrics.hasBakedShadow ? 0.26 : 0.40;
-        shadowGfx.fillStyle(0x072118, outerAlpha);
-        shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW, shadowH);
-        shadowGfx.fillStyle(0x051812, innerAlpha);
-        shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW * 0.72, shadowH * 0.66);
-        children.push(shadowGfx);
-
-        bossImg.setScale(bScale).setPosition(bossX, bossY);
-        this.tweens.add({
-          targets: bossImg,
-          scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
-          scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
-          duration: isBossDefeated ? 1900 : 1400,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-        children.push(bossImg);
-      }
-
-      // Boss name plaque text centered on the pedestal's cream front oval
-      const plaqueY = pedestalBottomY - pedestalH * 0.285;
-      const plaqueFontPx = Math.max(12, Math.round(pedestalH * 0.20));
-      const bossPlaqueLabel = this.add
-        .text(pedestalCx, plaqueY, epDef.bossName[s.language], {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
-          fontSize: `${plaqueFontPx}px`,
-          color: '#5b3e1e',
-          padding: { x: 4, y: 2 },
-        })
-        .setOrigin(0.5);
-      const maxPlaqueW = pedestalW * 0.36;
-      if (bossPlaqueLabel.width > maxPlaqueW && bossPlaqueLabel.width > 0) {
-        bossPlaqueLabel.setScale(maxPlaqueW / bossPlaqueLabel.width);
-      }
-      children.push(bossPlaqueLabel);
-
-      // Panel backdrop using the uploaded selector_panel PNG (with crisp vector fallback)
-      const headerH = Math.round(cardH * 0.122);
-      const headerW = Math.round(cardW * 0.56);
-      const bottomBarTop = cardTop + Math.round(cardH * 0.80);
-      const bottomBarH = cardBottom - bottomBarTop;
-
-      if (this.textures.exists('selector_panel')) {
-        const panelImg = this.add
-          .image(cardCx, cardCy, 'selector_panel')
-          .setOrigin(0.5, 0.5)
-          .setDisplaySize(cardW, cardH);
-        children.push(panelImg);
-      } else {
-        const cardGfx = this.add.graphics();
-        cardGfx.fillStyle(0xd2ebf5, 0.90);
-        cardGfx.fillRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
-        cardGfx.fillStyle(0xf5fcff, 0.96);
-        cardGfx.fillRoundedRect(cardLeft + 2, bottomBarTop, cardW - 4, bottomBarH - 2, {
-          tl: 0,
-          tr: 0,
-          bl: 26,
-          br: 26,
-        });
-        cardGfx.fillStyle(0xf5fcff, 0.96);
-        cardGfx.fillRoundedRect(cardCx - headerW * 0.5, cardTop + 2, headerW, headerH, {
-          tl: 0,
-          tr: 0,
-          bl: 20,
-          br: 20,
-        });
-        cardGfx.lineStyle(2, 0xffffff, 0.85);
-        cardGfx.strokeRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
-        children.push(cardGfx);
-      }
-
-      // Episode Title inside top white notch
-      const headerFontPx = Math.max(15, Math.min(26, Math.round(headerH * 0.44)));
-      const headerTitle = this.add
-        .text(cardCx, cardTop + headerH * 0.50, epDef.title[s.language], {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
-          fontSize: `${headerFontPx}px`,
-          color: '#6e1b1b',
-          padding: { x: 4, y: 2 },
-        })
-        .setOrigin(0.5);
-      const maxHeaderW = headerW - 22;
-      if (headerTitle.width > maxHeaderW && headerTitle.width > 0) {
-        headerTitle.setScale(maxHeaderW / headerTitle.width);
-      }
-      children.push(headerTitle);
-
-      // 5x3 Grid for 15 levels inside the frosted-blue body above the dots
-      const dotsY = bottomBarTop - Math.round(cardH * 0.055);
-      const gridTop = cardTop + headerH + Math.round(cardH * 0.025);
-      const gridBottom = dotsY - Math.round(cardH * 0.048);
-      const padX = Math.round(cardW * 0.055);
-      const availGridW = cardW - padX * 2;
-      const availGridH = Math.max(80, gridBottom - gridTop);
-      const cols = 5;
-      const rows = 3;
-      const gapX = Math.max(6, Math.round(cardW * 0.022));
-      const gapY = Math.max(6, Math.round(cardH * 0.022));
-      const BTN_RATIO = 220 / 177;
-      const maxTileW = (availGridW - gapX * (cols - 1)) / cols;
-      const maxTileH = (availGridH - gapY * (rows - 1)) / rows;
-      const tileH = Math.floor(Math.min(maxTileH, maxTileW / BTN_RATIO));
-      const tileW = Math.round(tileH * BTN_RATIO);
-
-      const totalGridW = tileW * cols + gapX * (cols - 1);
-      const totalGridH = tileH * rows + gapY * (rows - 1);
-      const startX = cardCx - totalGridW * 0.5 + tileW * 0.5;
-      const startY = gridTop + (availGridH - totalGridH) * 0.5 + tileH * 0.5;
-
       const lockedTex = this.textures.exists('lvl_btn_locked') ? 'lvl_btn_locked' : 'lvl_button_03';
       const openTex = this.textures.exists('lvl_btn_open') ? 'lvl_btn_open' : 'lvl_button_02';
       const goldTex = this.textures.exists('lvl_btn_gold') ? 'lvl_btn_gold' : 'lvl_button_01';
       const padlockTex = this.textures.exists('lvl_btn_padlock') ? 'lvl_btn_padlock' : 'lvl_button_lock';
       const starGoldTex = this.textures.exists('selector_star_gold') ? 'selector_star_gold' : 'ui_star_filled';
       const starGrayTex = this.textures.exists('selector_star_gray') ? 'selector_star_gray' : 'ui_star_empty';
+      const chestClosedKey = this.textures.exists('selector_chest_closed')
+        ? 'selector_chest_closed'
+        : 'hud_star';
+      const chestOpenKey = this.textures.exists('selector_chest_open')
+        ? 'selector_chest_open'
+        : chestClosedKey;
 
-      for (let idx = 0; idx < LEVELS.length; idx++) {
+      const epStars = Math.min(s.episodeStarsTotal || 45, Math.max(0, s.episodeStars ?? 0));
+      const epStarsTotal = s.episodeStarsTotal || 45;
+      const playChestAnimNow = Boolean(s.shouldPlayChestOpen);
+      const chestAlreadyOpen = Boolean(s.episodeChestOpened) && !playChestAnimNow;
+
+      const allEpisodeTitles = EPISODES.map((ep) => ep.title[s.language]);
+      const allBossNames = EPISODES.map((ep) => ep.bossName[s.language]);
+      let levelSelecting = false;
+
+      // Helper to build a single interactive level tile at (tx, ty) with scale uScale (relative to 1920x1080 art)
+      const buildLevelTile = (idx: number, tx: number, ty: number, uScale: number): Phaser.GameObjects.Container => {
         const levelNum = idx + 1;
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        const tx = startX + col * (tileW + gapX);
-        const ty = startY + row * (tileH + gapY);
-
         const isUnlocked = levelNum <= s.unlockedLevel;
         const starsEarned = Math.min(3, Math.max(0, s.levelStars[String(levelNum)] ?? 0));
+        const tileW = 162 * uScale;
+        const tileH = 164 * uScale;
 
         const tile = this.add.container(tx, ty);
         if (!isUnlocked) {
-          // State 1: Locked — clicking triggers padlock shake animation
           const bg = this.add.image(0, 0, lockedTex).setDisplaySize(tileW, tileH);
-          const lockH = Math.round(tileH * 0.48);
-          const lockW = Math.round(lockH * (73 / 86));
-          const lockIcon = this.add.image(0, 0, padlockTex).setDisplaySize(lockW, lockH);
+          const lockIcon = this.add
+            .image(0, 0, padlockTex)
+            .setDisplaySize(80 * uScale, 103 * uScale);
           tile.add([bg, lockIcon]);
           tile.setSize(tileW, tileH);
           tile.setInteractive({ useHandCursor: true });
+          let lockShakeTween: Phaser.Tweens.Tween | undefined;
           tile.on('pointerdown', () => {
             this.playUiClickOnly();
+            if (lockShakeTween) {
+              lockShakeTween.stop();
+              lockShakeTween = undefined;
+            }
             this.tweens.killTweensOf(lockIcon);
             this.tweens.killTweensOf(tile);
             lockIcon.setPosition(0, 0).setAngle(0);
-            tile.setPosition(tx, ty);
+            tile.setPosition(tx, ty).setScale(0.93);
+            this.tweens.add({
+              targets: tile,
+              scaleX: 1,
+              scaleY: 1,
+              duration: 120,
+              ease: 'Back.easeOut',
+            });
             const shakeAmpX = Math.max(5, Math.round(tileW * 0.075));
             const tileAmpX = Math.max(2, Math.round(tileW * 0.024));
-            this.tweens.addCounter({
+            lockShakeTween = this.tweens.addCounter({
               from: 0,
               to: 1,
               duration: 340,
@@ -3621,90 +3575,116 @@ export class HudScene extends Phaser.Scene {
                 tile.setPosition(tx + osc * tileAmpX, ty);
               },
               onComplete: () => {
+                lockShakeTween = undefined;
                 if (lockIcon.active) lockIcon.setPosition(0, 0).setAngle(0);
                 if (tile.active) tile.setPosition(tx, ty);
               },
             });
           });
         } else {
-          // State 2 (0-2 stars): open gray button | State 3 (3 stars): golden button
           const isThreeStar = starsEarned >= 3;
           const texKey = isThreeStar ? goldTex : openTex;
           const bg = this.add.image(0, 0, texKey).setDisplaySize(tileW, tileH);
-          const numFontPx = Math.max(16, Math.round(tileH * 0.41));
+          const numFontPx = Math.max(14, Math.round(64 * uScale));
           const numText = this.add
-            .text(0, -tileH * 0.16, `${levelNum}`, {
+            .text(0, -25 * uScale, `${levelNum}`, {
               fontFamily: "'Balsamiq Sans', sans-serif",
               fontStyle: '700',
               fontSize: `${numFontPx}px`,
-              color: '#7a1c1c',
+              color: '#4a1c15',
               padding: { x: 2, y: 2 },
             })
             .setOrigin(0.5);
 
           tile.add([bg, numText]);
 
-          // 3 stars row in lower portion of unlocked level tile
-          const starSize = Math.max(11, Math.round(tileH * 0.25));
-          const starGap = Math.round(starSize * 1.05);
-          const starY = tileH * 0.23;
+          // 3 stars aligned to exact 1920x1080 offsets (dx = -40.5, 0, +40.5; dy = +36)
+          const starOffsetsX = [-40.5, 0, 40.5];
+          const starY = 36 * uScale;
           for (let st = 0; st < 3; st++) {
-            const starTex = st < starsEarned ? starGoldTex : starGrayTex;
+            const isGold = st < starsEarned;
+            const starTex = isGold ? starGoldTex : starGrayTex;
+            const starW = (isGold ? 42 : 38) * uScale;
+            const starH = (isGold ? 43 : 38) * uScale;
             const starImg = this.add
-              .image((st - 1) * starGap, starY, starTex)
-              .setDisplaySize(starSize, starSize);
+              .image(starOffsetsX[st] * uScale, starY, starTex)
+              .setDisplaySize(starW, starH);
             tile.add(starImg);
           }
 
           tile.setSize(tileW, tileH);
           tile.setInteractive({ useHandCursor: true });
+          tile.setData('hovered', false);
+          tile.setData('pressed', false);
+
           tile.on('pointerover', () => {
+            tile.setData('hovered', true);
+            if (tile.getData('pressed') || levelSelecting) return;
             this.tweens.killTweensOf(tile);
             this.tweens.add({ targets: tile, scaleX: 1.06, scaleY: 1.06, duration: 85, ease: 'Quad.easeOut' });
           });
           tile.on('pointerout', () => {
+            tile.setData('hovered', false);
+            tile.setData('pressed', false);
+            if (levelSelecting) return;
             this.tweens.killTweensOf(tile);
-            this.tweens.add({ targets: tile, scaleX: 1, scaleY: 1, duration: 85, ease: 'Quad.easeOut' });
+            this.tweens.add({ targets: tile, scaleX: 1, scaleY: 1, duration: 95, ease: 'Quad.easeOut' });
           });
           tile.on('pointerdown', () => {
-            tile.setScale(0.94);
+            if (levelSelecting) return;
+            tile.setData('pressed', true);
+            this.tweens.killTweensOf(tile);
+            this.tweens.add({
+              targets: tile,
+              scaleX: 0.88,
+              scaleY: 0.88,
+              duration: 55,
+              ease: 'Quad.easeOut',
+            });
+          });
+          tile.on('pointerup', () => {
+            if (!tile.getData('pressed') || levelSelecting) return;
+            tile.setData('pressed', false);
+            levelSelecting = true;
             this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
-            gameBus.emit('ui:select-level', idx);
+            this.tweens.killTweensOf(tile);
+            this.tweens.add({
+              targets: tile,
+              scaleX: 1,
+              scaleY: 1,
+              duration: 85,
+              ease: 'Back.easeOut',
+            });
+            this.time.delayedCall(90, () => {
+              if (this.hudState.screen === 'selector') {
+                gameBus.emit('ui:select-level', idx);
+              }
+            });
           });
         }
-        children.push(tile);
-      }
+        return tile;
+      };
 
-      // Episode page indicator dots inside the lower blue area of the panel (matching mockup)
-      const activeDotSize = Math.max(15, Math.min(24, Math.round(cardH * 0.044)));
-      const inactiveDotSize = Math.max(13, Math.min(20, Math.round(cardH * 0.037)));
-      const dotSpacing = Math.min(
-        Math.round(cardW * 0.072),
-        Math.max(activeDotSize + 8, (cardW * 0.65) / Math.max(1, epCount - 1))
-      );
-      const dotsStartX = cardCx - ((epCount - 1) * dotSpacing) * 0.5;
-
-      for (let epIdx = 0; epIdx < epCount; epIdx++) {
+      // Helper to build episode dot at (dx, dy) with scale uScale
+      const buildEpisodeDot = (epIdx: number, dx: number, dy: number, uScale: number): Phaser.GameObjects.Container => {
         const isCurrent = epIdx === s.episodeIndex;
-        const dx = dotsStartX + epIdx * dotSpacing;
-        const dotSize = isCurrent ? activeDotSize : inactiveDotSize;
-        const dotContainer = this.add.container(dx, dotsY);
+        const dotContainer = this.add.container(dx, dy);
         const dotKey = isCurrent ? 'selector_dot_active' : 'selector_dot_inactive';
+        const dotW = (isCurrent ? 51 : 43) * uScale;
+        const dotH = (isCurrent ? 53 : 45) * uScale;
 
         if (this.textures.exists(dotKey)) {
-          const dotImg = this.add.image(0, 0, dotKey).setDisplaySize(dotSize, dotSize);
+          const dotImg = this.add.image(0, 0, dotKey).setDisplaySize(dotW, dotH);
           dotContainer.add(dotImg);
         } else {
-          const r = dotSize * 0.5;
+          const r = dotW * 0.5;
           const dotGfx = this.add.graphics();
-          dotGfx.fillStyle(isCurrent ? 0x4cd964 : 0xffffff, 1);
+          dotGfx.fillStyle(isCurrent ? 0xffffff : 0x3b4852, 1);
           dotGfx.fillCircle(0, 0, r);
-          dotGfx.lineStyle(2, 0x243440, 0.9);
-          dotGfx.strokeCircle(0, 0, r);
           dotContainer.add(dotGfx);
         }
 
-        const hitSize = Math.max(26, activeDotSize + 10);
+        const hitSize = Math.max(28, Math.round(58 * uScale));
         const dotHit = this.add.circle(0, 0, hitSize * 0.5, 0x000000, 0);
         dotContainer.addAt(dotHit, 0);
         dotContainer.setSize(hitSize, hitSize);
@@ -3722,123 +3702,12 @@ export class HudScene extends Phaser.Scene {
         dotContainer.on('pointerdown', () => {
           gameBus.emit('ui:select-episode', epIdx);
         });
-        children.push(dotContainer);
-      }
+        return dotContainer;
+      };
 
-      // Bottom white bar: Chest & 45-Star Counter
-      const epStars = Math.min(s.episodeStarsTotal || 45, Math.max(0, s.episodeStars ?? 0));
-      const epStarsTotal = s.episodeStarsTotal || 45;
-      const playChestAnimNow = Boolean(s.shouldPlayChestOpen);
-      const chestAlreadyOpen = Boolean(s.episodeChestOpened) && !playChestAnimNow;
-
-      const infoCx = cardCx - cardW * 0.105;
-      const labelFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.21)));
-      const chestLabel = this.add
-        .text(infoCx, bottomBarTop + bottomBarH * 0.30, chestAlreadyOpen ? t.selectorChestOpened : t.selectorOpenChest, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
-          fontSize: `${labelFontPx}px`,
-          color: '#1e2a32',
-          padding: { x: 4, y: 2 },
-        })
-        .setOrigin(0.5);
-      children.push(chestLabel);
-
-      // Star counter badge ("0 / 45" .. "45 / 45")
-      const starBadgeY = bottomBarTop + bottomBarH * 0.68;
-      const starBadgeFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.22)));
-      const starBadgeH = Math.max(22, Math.round(bottomBarH * 0.30));
-      const starBadgeIconSize = Math.round(starBadgeH * 1.18);
-      const starCountText = this.add
-        .text(0, 0, `${epStars} / ${epStarsTotal}`, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: '700',
-          fontSize: `${starBadgeFontPx}px`,
-          color: '#182b47',
-          padding: { x: 4, y: 2 },
-        })
-        .setOrigin(0.5, 0.5);
-      const starPillW = Math.max(Math.round(cardW * 0.14), Math.ceil(starCountText.width + starBadgeH * 0.95));
-      const starGroupW = starBadgeIconSize * 0.55 + starPillW;
-      const starIconX = infoCx - starGroupW * 0.5 + starBadgeIconSize * 0.45;
-      const starPillLeft = starIconX + starBadgeIconSize * 0.12;
-
-      const starPillGfx = this.add.graphics();
-      starPillGfx.fillStyle(0xdbeeff, 0.95);
-      starPillGfx.fillRoundedRect(
-        starPillLeft,
-        starBadgeY - starBadgeH * 0.5,
-        starPillW,
-        starBadgeH,
-        starBadgeH * 0.5
-      );
-      starPillGfx.lineStyle(1.5, 0xb2d8f7, 0.9);
-      starPillGfx.strokeRoundedRect(
-        starPillLeft,
-        starBadgeY - starBadgeH * 0.5,
-        starPillW,
-        starBadgeH,
-        starBadgeH * 0.5
-      );
-      children.push(starPillGfx);
-
-      const badgeStarImg = this.add
-        .image(starIconX, starBadgeY, starGoldTex)
-        .setOrigin(0.5, 0.5)
-        .setDisplaySize(starBadgeIconSize, starBadgeIconSize);
-      children.push(badgeStarImg);
-
-      starCountText.setPosition(starPillLeft + starPillW * 0.54, starBadgeY);
-      children.push(starCountText);
-
-      // Treasure Chest on the right side of the bottom bar (anchored bottom-center)
-      const chestCx = cardCx + cardW * 0.145;
-      const chestBottomY = cardBottom - Math.round(cardH * 0.015);
-      const chestTargetH = Math.round(cardH * 0.168);
-      const chestClosedKey = this.textures.exists('selector_chest_closed')
-        ? 'selector_chest_closed'
-        : 'hud_star';
-      const chestOpenKey = this.textures.exists('selector_chest_open')
-        ? 'selector_chest_open'
-        : chestClosedKey;
-
-      // Persistent gentle golden glow behind an already-opened chest
-      if (chestAlreadyOpen && this.textures.exists('checkpoint_glow')) {
-        const openGlow = this.add
-          .image(chestCx, chestBottomY - chestTargetH * 0.52, 'checkpoint_glow')
-          .setOrigin(0.5, 0.5)
-          .setDisplaySize(chestTargetH * 1.9, chestTargetH * 1.6)
-          .setTint(0xffe178)
-          .setAlpha(0.32)
-          .setBlendMode(Phaser.BlendModes.ADD);
-        this.tweens.add({
-          targets: openGlow,
-          alpha: { from: 0.24, to: 0.44 },
-          scaleX: { from: openGlow.scaleX * 0.94, to: openGlow.scaleX * 1.06 },
-          scaleY: { from: openGlow.scaleY * 0.94, to: openGlow.scaleY * 1.06 },
-          duration: 1600,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-        children.push(openGlow);
-      }
-
-      const initialChestKey = chestAlreadyOpen ? chestOpenKey : chestClosedKey;
-      const chestImg = this.add
-        .image(chestCx, chestBottomY, initialChestKey)
-        .setOrigin(0.5, 1);
-      const chestNaturalH = chestImg.height || 277;
-      const chestNaturalW = chestImg.width || 336;
-      const chestScale = chestTargetH / chestNaturalH;
-      chestImg.setScale(chestScale);
-      const chestDisplayW = chestNaturalW * chestScale;
-      children.push(chestImg);
-
-      // Left & Right side navigation arrows for switching episodes
-      const makeEpisodeArrow = (dir: -1 | 1, ax: number, ay: number) => {
+      // Helper to build episode left/right navigation arrows
+      const makeEpisodeArrow = (dir: -1 | 1, ax: number, ay: number, arrowH: number) => {
         const arrowTexKey = dir < 0 ? 'selector_arrow_left' : 'selector_arrow_right';
-        const arrowH = portrait ? 58 : compact ? 70 : Math.min(122, Math.round(vh * 0.185));
         const arrowW = Math.round(arrowH * (99 / 186));
         const hitW = Math.max(48, arrowW + 22);
         const hitH = Math.max(70, arrowH + 24);
@@ -3886,10 +3755,458 @@ export class HudScene extends Phaser.Scene {
         return arrowContainer;
       };
 
-      const arrowY = portrait ? cardCy : vh * 0.5;
-      const leftArrow = makeEpisodeArrow(-1, arrowGutter * 0.5, arrowY);
-      const rightArrow = makeEpisodeArrow(1, vw - arrowGutter * 0.5, arrowY);
-      children.push(leftArrow, rightArrow);
+      // Chest animation target references populated by landscape or portrait layout
+      let chestImg!: Phaser.GameObjects.Image;
+      let chestCx = 0;
+      let chestBottomY = 0;
+      let chestDisplayW = 0;
+      let chestTargetH = 0;
+
+      // Helper to build the reward chest (with interactive lock-shake when locked)
+      const addRewardChest = (cxPos: number, bottomY: number, cScale: number, showOpenGlow: boolean): void => {
+        chestCx = cxPos;
+        chestBottomY = bottomY;
+        chestTargetH = 122 * cScale;
+
+        if (chestAlreadyOpen && showOpenGlow && this.textures.exists('checkpoint_glow')) {
+          const openGlow = this.add
+            .image(chestCx, chestBottomY - chestTargetH * 0.52, 'checkpoint_glow')
+            .setOrigin(0.5, 0.5)
+            .setDisplaySize(chestTargetH * 1.9, chestTargetH * 1.6)
+            .setTint(0xffe178)
+            .setAlpha(0.32)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          this.tweens.add({
+            targets: openGlow,
+            alpha: { from: 0.24, to: 0.44 },
+            scaleX: { from: openGlow.scaleX * 0.94, to: openGlow.scaleX * 1.06 },
+            scaleY: { from: openGlow.scaleY * 0.94, to: openGlow.scaleY * 1.06 },
+            duration: 1600,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+          });
+          children.push(openGlow);
+        }
+
+        if (chestAlreadyOpen) {
+          chestImg = this.add.image(chestCx, chestBottomY, chestOpenKey).setOrigin(0.5, 1);
+          const openH = chestImg.height || 298;
+          const openW = chestImg.width || 326;
+          const openScale = (128 * cScale) / openH;
+          chestImg.setScale(openScale);
+          chestDisplayW = openW * openScale;
+          children.push(chestImg);
+          return;
+        }
+
+        if (playChestAnimNow) {
+          chestImg = this.add.image(chestCx, chestBottomY, chestClosedKey).setOrigin(0.5, 1);
+          chestImg.setScale(cScale);
+          chestDisplayW = (chestImg.width || 143) * cScale;
+          children.push(chestImg);
+          return;
+        }
+
+        // Locked chest: separated body + hanging padlock so the lock shakes like locked level buttons
+        const hasSplitLock =
+          this.textures.exists('selector_chest_closed_body') &&
+          this.textures.exists('selector_chest_lock');
+        const bodyKey = hasSplitLock ? 'selector_chest_closed_body' : chestClosedKey;
+        chestImg = this.add.image(chestCx, chestBottomY, bodyKey).setOrigin(0.5, 1);
+        chestImg.setScale(cScale);
+        chestDisplayW = (chestImg.width || 143) * cScale;
+        children.push(chestImg);
+
+        const lockBaseX = chestCx - 28.5 * cScale;
+        const lockBaseY = chestBottomY - 61.0 * cScale;
+        let chestLockImg: Phaser.GameObjects.Image | undefined;
+        if (hasSplitLock) {
+          chestLockImg = this.add
+            .image(lockBaseX, lockBaseY, 'selector_chest_lock')
+            .setOrigin(0.5357, 0.1286)
+            .setScale(cScale);
+          children.push(chestLockImg);
+        }
+
+        let chestShakeTween: Phaser.Tweens.Tween | undefined;
+        const triggerChestLockShake = (): void => {
+          this.playUiClickOnly();
+          if (chestShakeTween) {
+            chestShakeTween.stop();
+            chestShakeTween = undefined;
+          }
+          chestImg.setPosition(chestCx, chestBottomY).setAngle(0);
+          if (chestLockImg?.active) {
+            chestLockImg.setPosition(lockBaseX, lockBaseY).setAngle(0);
+          }
+
+          const lockAmpX = Math.max(4, Math.round(chestDisplayW * 0.055));
+          const bodyAmpX = Math.max(1.5, Math.round(chestDisplayW * 0.018));
+
+          chestShakeTween = this.tweens.addCounter({
+            from: 0,
+            to: 1,
+            duration: 340,
+            ease: 'Linear',
+            onUpdate: (tw) => {
+              if (!chestImg.active) return;
+              const p = tw.getValue() ?? 0;
+              const osc = Math.sin(p * Math.PI * 6) * (1 - p);
+              if (chestLockImg?.active) {
+                chestLockImg.setPosition(lockBaseX + osc * lockAmpX, lockBaseY).setAngle(osc * 18);
+                chestImg.setPosition(chestCx + osc * bodyAmpX, chestBottomY);
+              } else {
+                chestImg.setPosition(chestCx + osc * lockAmpX, chestBottomY).setAngle(osc * 8);
+              }
+            },
+            onComplete: () => {
+              chestShakeTween = undefined;
+              if (chestImg.active) chestImg.setPosition(chestCx, chestBottomY).setAngle(0);
+              if (chestLockImg?.active) chestLockImg.setPosition(lockBaseX, lockBaseY).setAngle(0);
+            },
+          });
+        };
+
+        chestImg.setInteractive({ useHandCursor: true });
+        chestImg.on('pointerdown', triggerChestLockShake);
+        if (chestLockImg) {
+          chestLockImg.setInteractive({ useHandCursor: true });
+          chestLockImg.on('pointerdown', triggerChestLockShake);
+        }
+      };
+
+      if (!portrait) {
+        // =========================================================================
+        // LANDSCAPE: Pixel-accurate 1920x1080 safe-zone placement
+        // =========================================================================
+
+        // 1. Stone Pedestal (postament.png cropped from 1122,840..1865,1074)
+        if (this.textures.exists('selector_pedestal')) {
+          const pedImg = this.add
+            .image(sx(1122), sy(840), 'selector_pedestal')
+            .setOrigin(0, 0)
+            .setScale(safeScale);
+          children.push(pedImg);
+        }
+
+        // 2. Boss character standing on the pedestal
+        if (this.textures.exists(bossTexKey)) {
+          const isExactEp1Normal = bossTexKey === 'selector_guardian';
+          const isExactEp1Defeated = bossTexKey === 'selector_guardian_defeated';
+
+          if (isExactEp1Normal || isExactEp1Defeated) {
+            // Exact 1920x1080 anchor from boss_01.png (1223,394..1693,925) & boss_02.png (1273,379..1708,940)
+            const bossCx1920 = isExactEp1Defeated ? 1490.5 : 1458;
+            const bossBot1920 = isExactEp1Defeated ? 940 : 925;
+            const bossImg = this.add
+              .image(sx(bossCx1920), sy(bossBot1920), bossTexKey)
+              .setOrigin(0.5, 1)
+              .setScale(safeScale);
+            this.tweens.add({
+              targets: bossImg,
+              scaleY: safeScale * (isBossDefeated ? 1.014 : 1.022),
+              scaleX: safeScale * (isBossDefeated ? 0.992 : 0.988),
+              duration: isBossDefeated ? 1900 : 1400,
+              yoyo: true,
+              repeat: -1,
+              ease: 'Sine.easeInOut',
+            });
+            children.push(bossImg);
+          } else {
+            // Episodes 2-7 bosses: stand on pedestal top surface (cx=1480, feetY=912) matching boss_01 scale
+            const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
+            const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+            const bW = bossImg.width || 440;
+            const bH = bossImg.height || 584;
+            const contentW = Math.max(1, bW * metrics.contentWidthRatio);
+            const contentH = Math.max(1, bH * metrics.contentHeightRatio);
+
+            const targetVisibleH = sz(470) * metrics.visualHeightMult;
+            const maxVisibleW = sz(435) * (metrics.maxWidthMult ?? 1);
+            const bScale = Math.min(targetVisibleH / contentH, maxVisibleW / contentW);
+            const renderedVisibleW = contentW * bScale;
+
+            const pedestalTopCx = sx(1480);
+            const feetY = sy(912);
+            const bossY = feetY + bH * bScale * metrics.feetBottomPadRatio;
+            const bossX = pedestalTopCx + bW * bScale * (metrics.offsetXRatio ?? 0);
+
+            const shadowW = Math.min(sz(340), Math.max(sz(150), renderedVisibleW * metrics.shadowWidthRatio));
+            const shadowH = Math.max(10, Math.round(sz(34)));
+            const shadowGfx = this.add.graphics();
+            shadowGfx.fillStyle(0x072118, metrics.hasBakedShadow ? 0.14 : 0.24);
+            shadowGfx.fillEllipse(pedestalTopCx, feetY + 1, shadowW, shadowH);
+            shadowGfx.fillStyle(0x051812, metrics.hasBakedShadow ? 0.24 : 0.38);
+            shadowGfx.fillEllipse(pedestalTopCx, feetY + 1, shadowW * 0.72, shadowH * 0.66);
+            children.push(shadowGfx);
+
+            bossImg.setScale(bScale).setPosition(bossX, bossY);
+            this.tweens.add({
+              targets: bossImg,
+              scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
+              scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
+              duration: isBossDefeated ? 1900 : 1400,
+              yoyo: true,
+              repeat: -1,
+              ease: 'Sine.easeInOut',
+            });
+            children.push(bossImg);
+          }
+        }
+
+        // 3. Boss name centered on the pedestal's stone plaque (x=1360..1600, y=955..1015 -> cx=1480, cy=985)
+        // Uniform font size across all bosses in the active language based on the widest boss name
+        const maxPlaqueW = sz(225);
+        const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, sz(40), 10, 4);
+        const bossPlaqueLabel = this.add
+          .text(sx(1480), sy(985), epDef.bossName[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: '700',
+            fontSize: `${plaqueFontPx}px`,
+            color: '#3b2a18',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5);
+        children.push(bossPlaqueLabel);
+
+        // 4. Main frosted panel (window_back.png cropped from 185,75..1182,1020)
+        if (this.textures.exists('selector_panel')) {
+          const panelImg = this.add
+            .image(sx(185), sy(75), 'selector_panel')
+            .setOrigin(0, 0)
+            .setScale(safeScale);
+          children.push(panelImg);
+        }
+
+        // 5. Episode Title Plate (window_title_back.png cropped from 305,91..1059,217)
+        if (this.textures.exists('selector_title_back')) {
+          const titleBackImg = this.add
+            .image(sx(305), sy(91), 'selector_title_back')
+            .setOrigin(0, 0)
+            .setScale(safeScale);
+          children.push(titleBackImg);
+        }
+
+        // Episode Title text centered inside window_title_back (cx=682, cy=149)
+        // Uniform font size across all episodes in the active language based on the widest title
+        const maxHeaderW = sz(670);
+        const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, sz(60), 12, 4);
+        const headerTitle = this.add
+          .text(sx(682), sy(149), epDef.title[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: '700',
+            fontSize: `${headerFontPx}px`,
+            color: '#6e1b1b',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5);
+        children.push(headerTitle);
+
+        // 6. 15 Level Buttons (exact 5x3 centers in 1920x1080)
+        const colCentersX = [326.5, 504.25, 682.0, 859.75, 1037.5];
+        const rowCentersY = [316.5, 494.25, 672.0];
+        for (let idx = 0; idx < LEVELS.length; idx++) {
+          const col = idx % 5;
+          const row = Math.floor(idx / 5);
+          children.push(buildLevelTile(idx, sx(colCentersX[col]), sy(rowCentersY[row]), safeScale));
+        }
+
+        // 7. Episode Page Indicator Dots (7 dots centered on panel cx=682.5, y=805.5, spacing=72.5)
+        const dotSpacing1920 = 72.5;
+        for (let epIdx = 0; epIdx < epCount; epIdx++) {
+          const dx1920 = 682.5 + (epIdx - (epCount - 1) * 0.5) * dotSpacing1920;
+          children.push(buildEpisodeDot(epIdx, sx(dx1920), sy(805.5), safeScale));
+        }
+
+        // 8. 45-Star Counter Pill (star_counter_back.png cropped from 475,855..828,949; includes gold star)
+        if (this.textures.exists('selector_star_counter_back')) {
+          const starCounterBg = this.add
+            .image(sx(475), sy(855), 'selector_star_counter_back')
+            .setOrigin(0, 0)
+            .setScale(safeScale);
+          children.push(starCounterBg);
+        }
+
+        const starCountFontPx = Math.max(14, Math.round(sz(48)));
+        const starCountText = this.add
+          .text(sx(654), sy(902), `${epStars}/${epStarsTotal}`, {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: '700',
+            fontSize: `${starCountFontPx}px`,
+            color: '#ffffff',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setShadow(0, 2, 'rgba(0, 0, 0, 0.55)', 3, false, true);
+        const maxStarTextW = sz(172);
+        if (starCountText.width > maxStarTextW && starCountText.width > 0) {
+          starCountText.setScale(maxStarTextW / starCountText.width);
+        }
+        children.push(starCountText);
+
+        // 9. Reward Chest (chest.png cropped from 746,843..889,965 -> bottom-center 817.5, 965)
+        addRewardChest(sx(817.5), sy(965), safeScale, true);
+
+        // 10. Left & Right Episode Navigation Arrows (anchored to viewport edges with safe-area padding)
+        const arrowH = compact
+          ? Math.max(54, Math.min(96, Math.round(vh * 0.2)))
+          : Math.max(64, Math.min(168, Math.round(Math.min(vh * 0.155, vw * 0.105))));
+        const arrowW = Math.round(arrowH * (99 / 186));
+        const arrowEdgePad = compact ? 14 : Math.max(18, Math.round(Math.min(vw, vh) * 0.028));
+        const leftArrowX = insets.left + arrowEdgePad + arrowW * 0.5;
+        const rightArrowX = vw - insets.right - arrowEdgePad - arrowW * 0.5;
+        const arrowY = cy;
+        children.push(makeEpisodeArrow(-1, leftArrowX, arrowY, arrowH));
+        children.push(makeEpisodeArrow(1, rightArrowX, arrowY, arrowH));
+      } else {
+        // =========================================================================
+        // PORTRAIT FALLBACK: Stacked vertical layout using the exact same new assets
+        // =========================================================================
+        const arrowGutter = Math.max(34, Math.round(vw * 0.095));
+        const maxPanelW = Math.min(vw - arrowGutter * 2 - 4, 430);
+        const maxPanelH = Math.min(Math.round(vh * 0.54), 420);
+        const uScale = Math.min(maxPanelW / 968, maxPanelH / 896);
+
+        const panelCx = vw * 0.5;
+        const panelTopY = Math.max(insets.top + backMargin + backSize + 8, Math.round(vh * 0.09));
+        // Panel visual body starts at (199, 93) in 1920x1080 (center x=683, top y=93)
+        const pOriginX = panelCx - 683 * uScale;
+        const pOriginY = panelTopY - 93 * uScale;
+        const px = (x1920: number): number => pOriginX + x1920 * uScale;
+        const py = (y1920: number): number => pOriginY + y1920 * uScale;
+
+        const panelBottomY = py(989);
+        const availBottomH = Math.max(120, vh - panelBottomY - 8);
+        const pedScale = Math.min((vw * 0.68) / 743, (availBottomH * 0.42) / 234);
+        const pedCx = vw * 0.5;
+        const pedBottomY = vh - 6;
+
+        if (this.textures.exists('selector_pedestal')) {
+          const pedImg = this.add
+            .image(pedCx, pedBottomY, 'selector_pedestal')
+            .setOrigin(0.5, 1)
+            .setScale(pedScale);
+          children.push(pedImg);
+        }
+
+        if (this.textures.exists(bossTexKey)) {
+          const isExactEp1Normal = bossTexKey === 'selector_guardian';
+          const isExactEp1Defeated = bossTexKey === 'selector_guardian_defeated';
+          const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+          const pedFeetY = pedBottomY - 162 * pedScale;
+          let bScale: number;
+          let bossX = pedCx;
+          let bossY = pedFeetY;
+          if (isExactEp1Normal || isExactEp1Defeated) {
+            const availBossH = Math.max(84, availBottomH - 130 * pedScale);
+            bScale = Math.min(pedScale, availBossH / (bossImg.height || 531));
+            bossY = pedFeetY + (isExactEp1Defeated ? 28 : 13) * bScale;
+          } else {
+            const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
+            const bW = bossImg.width || 440;
+            const bH = bossImg.height || 584;
+            const contentW = Math.max(1, bW * metrics.contentWidthRatio);
+            const contentH = Math.max(1, bH * metrics.contentHeightRatio);
+            const targetH = Math.max(80, availBottomH - 130 * pedScale) * metrics.visualHeightMult;
+            const maxW = Math.max(100, vw * 0.52) * (metrics.maxWidthMult ?? 1);
+            bScale = Math.min(targetH / contentH, maxW / contentW);
+            bossY = pedFeetY + bH * bScale * metrics.feetBottomPadRatio;
+            bossX = pedCx + bW * bScale * (metrics.offsetXRatio ?? 0);
+          }
+          bossImg.setScale(bScale).setPosition(bossX, bossY);
+          this.tweens.add({
+            targets: bossImg,
+            scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
+            scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
+            duration: isBossDefeated ? 1900 : 1400,
+            yoyo: true,
+            repeat: -1,
+            ease: 'Sine.easeInOut',
+          });
+          children.push(bossImg);
+        }
+
+        const maxPlaqueW = 225 * pedScale;
+        const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, 40 * pedScale, 9, 4);
+        const bossPlaqueLabel = this.add
+          .text(pedCx - 13 * pedScale, pedBottomY - 89 * pedScale, epDef.bossName[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: '700',
+            fontSize: `${plaqueFontPx}px`,
+            color: '#3b2a18',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5);
+        children.push(bossPlaqueLabel);
+
+        if (this.textures.exists('selector_panel')) {
+          children.push(this.add.image(px(185), py(75), 'selector_panel').setOrigin(0, 0).setScale(uScale));
+        }
+        if (this.textures.exists('selector_title_back')) {
+          children.push(this.add.image(px(305), py(91), 'selector_title_back').setOrigin(0, 0).setScale(uScale));
+        }
+
+        const maxHeaderW = 670 * uScale;
+        const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, 60 * uScale, 10, 4);
+        const headerTitle = this.add
+          .text(px(682), py(149), epDef.title[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: '700',
+            fontSize: `${headerFontPx}px`,
+            color: '#6e1b1b',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5);
+        children.push(headerTitle);
+
+        const colCentersX = [326.5, 504.25, 682.0, 859.75, 1037.5];
+        const rowCentersY = [316.5, 494.25, 672.0];
+        for (let idx = 0; idx < LEVELS.length; idx++) {
+          const col = idx % 5;
+          const row = Math.floor(idx / 5);
+          children.push(buildLevelTile(idx, px(colCentersX[col]), py(rowCentersY[row]), uScale));
+        }
+
+        for (let epIdx = 0; epIdx < epCount; epIdx++) {
+          const dx1920 = 682.5 + (epIdx - (epCount - 1) * 0.5) * 72.5;
+          children.push(buildEpisodeDot(epIdx, px(dx1920), py(805.5), uScale));
+        }
+
+        if (this.textures.exists('selector_star_counter_back')) {
+          children.push(
+            this.add.image(px(475), py(855), 'selector_star_counter_back').setOrigin(0, 0).setScale(uScale)
+          );
+        }
+
+        const starCountText = this.add
+          .text(px(654), py(902), `${epStars}/${epStarsTotal}`, {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: '700',
+            fontSize: `${Math.max(13, Math.round(48 * uScale))}px`,
+            color: '#ffffff',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setShadow(0, 1, 'rgba(0, 0, 0, 0.55)', 2, false, true);
+        children.push(starCountText);
+
+        addRewardChest(px(817.5), py(965), uScale, false);
+
+        const arrowH = 56;
+        const arrowW = Math.round(arrowH * (99 / 186));
+        const arrowEdgePad = 8;
+        const leftArrowX = insets.left + arrowEdgePad + arrowW * 0.5;
+        const rightArrowX = vw - insets.right - arrowEdgePad - arrowW * 0.5;
+        const arrowY = py(541);
+        children.push(makeEpisodeArrow(-1, leftArrowX, arrowY, arrowH));
+        children.push(makeEpisodeArrow(1, rightArrowX, arrowY, arrowH));
+      }
+
+      // Top-right HUD (coin pill + back button) added last so it stays above everything
+      children.push(coinPillGfx);
+      if (coinImg) children.push(coinImg);
+      children.push(coinCountText, backContainer);
 
       this.overlayContainer.add(children);
 
@@ -3905,15 +4222,353 @@ export class HudScene extends Phaser.Scene {
           chestDisplayW,
           chestTargetH,
           chestOpenKey,
-          chestLabel,
+          undefined,
           t.selectorChestOpened
         );
       }
       return;
     }
 
-    // Modals: paused, level_clear, gameover, victory
-    const dim = this.add.rectangle(cx, cy, vw, vh, 0x101d15, 0.56).setInteractive();
+    // Unified Pause / Level Settings screen matching setting_window_example.jpg:
+    // Full-screen dim, top-right Settings gear button above dim (toggle/resume),
+    // smaller centered "Pause"/"Пауза" title, Sound & Music glassy sliders, and
+    // 3 circular glassy buttons (Restart Level, Resume, Level Selector).
+    if (s.screen === 'paused' || s.screen === 'level_settings') {
+      const dim = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
+
+      // Exact 1920x1080 safe-zone scaling matching setting_window_example.jpg 1:1
+      const uiScale = Math.min(vw / 1920, vh / 1080);
+      const sx = (refX: number) => cx + (refX - 960) * uiScale;
+      const sy = (refY: number) => cy + (refY - 540) * uiScale;
+
+      // "Pause" / "Пауза" title centered at (960, 288) in 1920x1080
+      const pauseFontPx = Math.max(24, Math.round(104 * uiScale));
+      const titleY = Math.round(sy(288));
+      const pauseWord = this.add
+        .text(cx, titleY, t.pauseWord, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: '700',
+          fontSize: `${pauseFontPx}px`,
+          color: '#fff6da',
+          stroke: '#352010',
+          strokeThickness: Math.max(3, Math.round(15 * uiScale)),
+          padding: { x: 10, y: 6 },
+        })
+        .setOrigin(0.5)
+        .setShadow(0, Math.max(2, Math.round(4 * uiScale)), 'rgba(0, 0, 0, 0.45)', Math.max(4, Math.round(7 * uiScale)), true, true);
+
+      // Top-right Settings gear button rendered ABOVE the dim overlay, duplicating Resume logic
+      const topSettingsBtn = this.add.container(this.settingsBtnX, this.settingsBtnY);
+      const gearDrawSize = Math.round(this.topBtnSize * (112 / 71));
+      const gearImg = this.add
+        .image(0, 0, 'hud_btn_settings')
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(gearDrawSize, gearDrawSize);
+      const gearHitSize = Math.max(44, this.topBtnSize);
+      topSettingsBtn.add([gearImg]);
+      topSettingsBtn.setSize(gearHitSize, gearHitSize);
+      topSettingsBtn.setInteractive({ useHandCursor: true });
+
+      let gearPressed = false;
+      topSettingsBtn.setScale(0.88);
+      this.tweens.add({
+        targets: topSettingsBtn,
+        scaleX: 1,
+        scaleY: 1,
+        duration: 130,
+        ease: 'Back.easeOut',
+      });
+      topSettingsBtn.on('pointerover', () => {
+        gearImg.setTint(0xf5fbff);
+        if (!gearPressed) {
+          this.tweens.killTweensOf(topSettingsBtn);
+          this.tweens.add({
+            targets: topSettingsBtn,
+            scaleX: 1.07,
+            scaleY: 1.07,
+            duration: 90,
+            ease: 'Quad.easeOut',
+          });
+        }
+      });
+      topSettingsBtn.on('pointerout', () => {
+        gearPressed = false;
+        gearImg.clearTint();
+        this.tweens.killTweensOf(topSettingsBtn);
+        this.tweens.add({
+          targets: topSettingsBtn,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 90,
+          ease: 'Quad.easeOut',
+        });
+      });
+      topSettingsBtn.on('pointerdown', () => {
+        gearPressed = true;
+        this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+        this.tweens.killTweensOf(topSettingsBtn);
+        topSettingsBtn.setScale(0.86);
+      });
+      topSettingsBtn.on('pointerup', () => {
+        if (!gearPressed) return;
+        gearPressed = false;
+        this.tweens.killTweensOf(topSettingsBtn);
+        this.tweens.add({
+          targets: topSettingsBtn,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 120,
+          ease: 'Back.easeOut',
+        });
+        gameBus.emit('ui:open-level-settings');
+      });
+
+      const children: Phaser.GameObjects.GameObject[] = [dim, pauseWord, topSettingsBtn];
+
+      // Exact Sound & Music sliders matching setting_window_example.jpg (1920x1080)
+      // Sound row y=468, Music row y=557; Track x=815..1323 (w=508, h=34)
+      const labelFontPx = Math.max(14, Math.round(37 * uiScale));
+      const sliderLabelStyle: Phaser.Types.GameObjects.Text.TextStyle = {
+        fontFamily: "'Balsamiq Sans', sans-serif",
+        fontStyle: '700',
+        fontSize: `${labelFontPx}px`,
+        color: '#ffffff',
+        padding: { x: 2, y: 2 },
+      };
+
+      const soundLabelText = this.add
+        .text(0, 0, t.levelSettingsSfx, sliderLabelStyle)
+        .setOrigin(0, 0.5)
+        .setShadow(0, Math.max(1, Math.round(2 * uiScale)), 'rgba(0, 0, 0, 0.55)', Math.max(3, Math.round(5 * uiScale)), false, true);
+      const musicLabelText = this.add
+        .text(0, 0, t.levelSettingsMusic, sliderLabelStyle)
+        .setOrigin(0, 0.5)
+        .setShadow(0, Math.max(1, Math.round(2 * uiScale)), 'rgba(0, 0, 0, 0.55)', Math.max(3, Math.round(5 * uiScale)), false, true);
+
+      const trackLeft = sx(815);
+      const trackW = 508 * uiScale;
+      const trackH = 34 * uiScale;
+      // pause_slider_knob.png is 96x96 with core circle 61px; match 58px core in 1920x1080
+      const knobDisplaySize = (58 * (96 / 61)) * uiScale;
+
+      // Default 1920x1080 label & icon X; shift left slightly if localized label (e.g. "Музыка") is wider
+      const maxLabelW = Math.max(soundLabelText.width, musicLabelText.width);
+      const minGapToTrack = 24 * uiScale;
+      const defaultLabelX = sx(673);
+      const labelShiftLeft = Math.max(0, defaultLabelX + maxLabelW + minGapToTrack - trackLeft);
+      const labelX = defaultLabelX - labelShiftLeft;
+      const iconX = sx(625) - labelShiftLeft;
+
+      const slider1Y = sy(468);
+      const slider2Y = sy(557);
+      const fillTexW = 528;
+      const fillTexH = 36;
+
+      const buildGlassySlider = (
+        kind: 'sfx' | 'music',
+        iconKey: string,
+        iconDisplaySize: number,
+        labelObj: Phaser.GameObjects.Text,
+        initialValue: number,
+        rowY: number
+      ) => {
+        let value = Phaser.Math.Clamp(initialValue, 0, 1);
+
+        const iconImg = this.add
+          .image(iconX, rowY, iconKey)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(iconDisplaySize, iconDisplaySize);
+        labelObj.setPosition(labelX, rowY);
+
+        const trackImg = this.add
+          .image(trackLeft, rowY, 'pause_slider_track')
+          .setOrigin(0, 0.5)
+          .setDisplaySize(trackW, trackH);
+
+        const fillImg = this.add
+          .image(trackLeft, rowY, 'pause_slider_fill')
+          .setOrigin(0, 0.5)
+          .setDisplaySize(trackW, trackH);
+
+        const knobImg = this.add
+          .image(trackLeft + trackW * value, rowY, 'pause_slider_knob')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(knobDisplaySize, knobDisplaySize);
+
+        const syncSliderVisuals = () => {
+          const thumbX = trackLeft + trackW * value;
+          knobImg.setPosition(thumbX, rowY);
+          if (value <= 0.005) {
+            fillImg.setVisible(false);
+          } else {
+            fillImg.setVisible(true);
+            const cropW = Math.max(12, Math.min(fillTexW, Math.round(fillTexW * value)));
+            fillImg.setCrop(0, 0, cropW, fillTexH);
+          }
+        };
+        syncSliderVisuals();
+
+        const updateFromWorldX = (worldX: number) => {
+          const next = Phaser.Math.Clamp((worldX - trackLeft) / Math.max(1, trackW), 0, 1);
+          const snapped = Math.round(next * 100) / 100;
+          if (Math.abs(snapped - value) < 0.005) return;
+          value = snapped;
+          if (kind === 'music') {
+            this.hudState.musicVolume = value;
+            gameBus.emit('ui:set-music-volume', value);
+          } else {
+            this.hudState.sfxVolume = value;
+            gameBus.emit('ui:set-sfx-volume', value);
+          }
+          if (knobImg.active && fillImg.active) {
+            syncSliderVisuals();
+          }
+        };
+
+        const hitPad = Math.max(14, Math.round(24 * uiScale));
+        const hitZone = this.add
+          .zone(trackLeft + trackW * 0.5, rowY, trackW + hitPad * 2, Math.max(44, Math.round(64 * uiScale)))
+          .setOrigin(0.5)
+          .setInteractive({ useHandCursor: true });
+
+        hitZone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+          this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+          updateFromWorldX(pointer.worldX);
+          this.activeSliderDrag = {
+            pointerId: pointer.id,
+            kind,
+            updateFromClientX: updateFromWorldX,
+          };
+        });
+
+        children.push(iconImg, labelObj, trackImg, fillImg, knobImg, hitZone);
+      };
+
+      buildGlassySlider('sfx', 'pause_icon_sound', 60 * uiScale, soundLabelText, s.sfxVolume ?? 0.15, slider1Y);
+      buildGlassySlider('music', 'pause_icon_music', 58 * uiScale, musicLabelText, s.musicVolume ?? 0.15, slider2Y);
+
+      // Three large circular glossy buttons matching setting_window_example.jpg (1920x1080):
+      // Centers at x = 653, 960, 1267 (spacing 307), y = 820; core circle diameter = 173px
+      // Extracted 256x256 sprites have core circle = 201px (+ outer glow), so displaySize = 173 * (256/201) = 220.3px
+      const btnDisplaySize = Math.round(173 * (256 / 201) * uiScale);
+      const btnCoreSize = Math.round(173 * uiScale);
+      const btnSpacing = Math.round(307 * uiScale);
+      const btnRowY = sy(820);
+      const btnLabelY = sy(924);
+      const btnLabelFontPx = Math.max(14, Math.round(39 * uiScale));
+      const maxBtnLabelW = Math.round(288 * uiScale);
+
+      const buildCircularActionBtn = (
+        x: number,
+        y: number,
+        texKey: string,
+        labelStr: string,
+        onClick: () => void
+      ) => {
+        const btn = this.add.container(x, y);
+        const img = this.add
+          .image(0, 0, texKey)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(btnDisplaySize, btnDisplaySize);
+        btn.add([img]);
+
+        const hitD = Math.max(44, btnCoreSize);
+        btn.setSize(hitD, hitD);
+        btn.setInteractive({ useHandCursor: true });
+
+        let pressed = false;
+        btn.on('pointerover', () => {
+          img.setTint(0xf5fbff);
+          if (!pressed) {
+            this.tweens.killTweensOf(btn);
+            this.tweens.add({
+              targets: btn,
+              scaleX: 1.07,
+              scaleY: 1.07,
+              duration: 90,
+              ease: 'Quad.easeOut',
+            });
+          }
+        });
+        btn.on('pointerout', () => {
+          pressed = false;
+          img.clearTint();
+          this.tweens.killTweensOf(btn);
+          this.tweens.add({
+            targets: btn,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 90,
+            ease: 'Quad.easeOut',
+          });
+        });
+        btn.on('pointerdown', () => {
+          pressed = true;
+          this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+          this.tweens.killTweensOf(btn);
+          btn.setScale(0.86);
+        });
+        btn.on('pointerup', () => {
+          if (!pressed) return;
+          pressed = false;
+          this.tweens.killTweensOf(btn);
+          this.tweens.add({
+            targets: btn,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 120,
+            ease: 'Back.easeOut',
+          });
+          onClick();
+        });
+
+        const lbl = this.add
+          .text(x, btnLabelY, labelStr, {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: '700',
+            fontSize: `${btnLabelFontPx}px`,
+            color: '#ffffff',
+            align: 'center',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5, 0)
+          .setShadow(0, Math.max(1, Math.round(3 * uiScale)), 'rgba(0, 0, 0, 0.65)', Math.max(4, Math.round(6 * uiScale)), false, true);
+
+        if (lbl.width > maxBtnLabelW && lbl.width > 0) {
+          lbl.setScale(maxBtnLabelW / lbl.width);
+        }
+
+        children.push(btn, lbl);
+      };
+
+      buildCircularActionBtn(
+        cx - btnSpacing,
+        btnRowY,
+        'pause_btn_restart',
+        t.levelSettingsRestart,
+        () => gameBus.emit('ui:restart-game')
+      );
+      buildCircularActionBtn(
+        cx,
+        btnRowY,
+        'pause_btn_resume',
+        t.levelSettingsResume,
+        () => gameBus.emit('ui:resume')
+      );
+      buildCircularActionBtn(
+        cx + btnSpacing,
+        btnRowY,
+        'pause_btn_selector',
+        t.levelSettingsSelector,
+        () => gameBus.emit('ui:exit-to-selector')
+      );
+
+      this.overlayContainer.add(children);
+      return;
+    }
+
+    // Modals: level_clear, gameover, victory
+    const dim = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
     const cardW = Math.min(vw - 28, 490);
     const cardH = Math.min(vh - 20, compact ? 290 : 330);
     const cardTop = cy - cardH * 0.5;
@@ -4009,7 +4664,7 @@ export class HudScene extends Phaser.Scene {
     chestDisplayW: number,
     chestTargetH: number,
     openTexKey: string,
-    chestLabel: Phaser.GameObjects.Text,
+    chestLabel: Phaser.GameObjects.Text | undefined,
     openedLabelStr: string
   ): void {
     const chestMidY = chestBottomY - chestTargetH * 0.48;
@@ -4017,9 +4672,10 @@ export class HudScene extends Phaser.Scene {
     const baseScaleY = chestImg.scaleY;
 
     const playSfx = (key: string, volume: number, rate = 1) => {
-      if (!this.hudState.muted && this.cache.audio.exists(key)) {
+      const effVol = this.getScaledSfxVolume(volume);
+      if (!this.hudState.muted && effVol > 0.001 && this.cache.audio.exists(key)) {
         try {
-          this.sound.play(key, { volume, rate });
+          this.sound.play(key, { volume: effVol, rate });
         } catch {
           // Ignore before audio unlock
         }
@@ -4128,7 +4784,7 @@ export class HudScene extends Phaser.Scene {
             chestImg.setScale(openScale * 0.88, openScale * 1.24);
             chestImg.setPosition(chestCx, chestBottomY - 14);
 
-            if (chestLabel.active) {
+            if (chestLabel?.active) {
               chestLabel.setText(openedLabelStr);
               this.tweens.add({
                 targets: chestLabel,
@@ -4137,6 +4793,8 @@ export class HudScene extends Phaser.Scene {
                 duration: 280,
                 ease: 'Back.easeOut',
               });
+            } else {
+              this.onHudToast(openedLabelStr, '#ffe885');
             }
 
             // Bright flash burst + expanding golden shockwave ring

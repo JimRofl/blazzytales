@@ -72,3 +72,27 @@ export function computeSafeZoneCoverScale(
   }
   return coverScale;
 }
+
+export interface ViewportSafeInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export function getViewportSafeInsets(): ViewportSafeInsets {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  const style = window.getComputedStyle(document.documentElement);
+  const parse = (prop: string): number => {
+    const val = parseFloat(style.getPropertyValue(prop));
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  };
+  return {
+    top: parse('--sat'),
+    right: parse('--sar'),
+    bottom: parse('--sab'),
+    left: parse('--sal'),
+  };
+}

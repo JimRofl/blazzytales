@@ -5,8 +5,10 @@ export type ScreenState =
   | 'selector'
   | 'settings'
   | 'stories'
+  | 'character'
   | 'playing'
   | 'paused'
+  | 'level_settings'
   | 'level_clear'
   | 'gameover'
   | 'victory';
@@ -58,6 +60,8 @@ export interface HudState {
   shouldPlayChestOpen: boolean;
   orbsUnlockedCheat: boolean;
   muted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
   unlockedLevel: number;
   completedLevels: number[];
   levelStars: Record<string, number>;
@@ -90,6 +94,8 @@ export interface GameHandle {
     episodeStarsTotal: number;
     episodeChestOpened: boolean;
     orbsUnlockedCheat: boolean;
+    musicVolume: number;
+    sfxVolume: number;
     levelStars: Record<string, number>;
     levelStarMasks: Record<string, number>;
     flameStats?: FlameStats;
@@ -110,7 +116,9 @@ export interface GameHandle {
   selectEpisode(episodeIndex: number): void;
   openSelector(): void;
   openSettings(): void;
+  openLevelSettings?(): void;
   openStories(): void;
+  openCharacter(): void;
   unlockAllOrbs(): void;
   setFlameStats?(stats: Partial<FlameStats>): FlameStats;
 }
@@ -127,7 +135,10 @@ export interface SaveData {
   episodes: Record<string, EpisodeProgress>;
   orbsUnlockedCheat?: boolean;
   muted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
   language: Language;
+  languageManual?: boolean;
 }
 
 declare global {

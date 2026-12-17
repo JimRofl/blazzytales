@@ -2,7 +2,15 @@ import Phaser from 'phaser';
 import { AudioManager } from '../audio';
 import { computeSafeZoneCoverScale, getLogicalSize, getRenderDpr } from '../display';
 import { gameBus } from '../events';
-import { countStarMaskBits, EPISODE_COUNT, getEpisodeDef, getLevelName, getTranslations, type Translations } from '../i18n';
+import {
+  countStarMaskBits,
+  detectDeviceLanguage,
+  EPISODE_COUNT,
+  getEpisodeDef,
+  getLevelName,
+  getTranslations,
+  type Translations,
+} from '../i18n';
 import { LEVELS, type LevelDef, type PointDef } from '../levels';
 import {
   createDefaultEpisodeProgress,
@@ -10,6 +18,7 @@ import {
   DEFAULT_SAVE,
   EPISODE_STARS_TOTAL,
   getEpisodeCollectedStars,
+  getInitialLanguage,
   isEpisodeCompleted,
   persistSaveData,
   registerAutoSave,
@@ -240,6 +249,8 @@ export class GameScene extends Phaser.Scene {
     levelStarMasks: {},
     currentEpisode: 0,
     episodes: createDefaultEpisodes(),
+    language: getInitialLanguage(),
+    languageManual: false,
   };
   private audio!: AudioManager;
   private unsubscribeAutoSave?: () => void;
@@ -430,6 +441,7 @@ export class GameScene extends Phaser.Scene {
         currentEpisode: Phaser.Math.Clamp(data.save.currentEpisode ?? 0, 0, EPISODE_COUNT - 1),
         episodes,
         language: data.save.language === 'ru' ? 'ru' : 'en',
+        languageManual: Boolean(data.save.languageManual),
       };
     }
     this.syncDocumentLanguage();
@@ -522,7 +534,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   public create(): void {
-    this.audio = new AudioManager(this, this.saveData.muted);
+    this.audio = new AudioManager(
+      this,
+      this.saveData.muted,
+      this.saveData.musicVolume,
+      this.saveData.sfxVolume
+    );
     this.physics.world.gravity.y = GRAVITY_Y;
 
     this.createParallaxBackground();
@@ -794,6 +811,12 @@ export class GameScene extends Phaser.Scene {
     this.openStories();
   };
 
+  private onUiOpenCharacter = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.55);
+    this.openCharacter();
+  };
+
   private onUiResetProgress = (): void => {
     this.audio.unlockAndStartBgm();
     this.audio.playSfx('sfx_click', 0.55);
@@ -876,7 +899,7 @@ export class GameScene extends Phaser.Scene {
   private onUiRestartGame = (): void => {
     this.audio.unlockAndStartBgm();
     this.audio.playSfx('sfx_click', 0.55);
-    if (this.screen === 'gameover' || this.screen === 'paused') {
+    if (this.screen === 'gameover' || this.screen === 'paused' || this.screen === 'level_settings') {
       this.restartCurrentLevel();
     } else if (this.screen === 'victory') {
       this.selectLevel(0);
@@ -886,7 +909,8 @@ export class GameScene extends Phaser.Scene {
   };
 
   private onUiResume = (): void => {
-    if (this.screen === 'paused') {
+    if (this.screen === 'paused' || this.screen === 'level_settings') {
+      this.audio.unlockAndStartBgm();
       this.audio.playSfx('sfx_click', 0.5);
       this.setScreen('playing');
     }
@@ -894,6 +918,44 @@ export class GameScene extends Phaser.Scene {
 
   private onUiTogglePause = (): void => {
     this.togglePause();
+  };
+
+  private onUiOpenLevelSettings = (): void => {
+    if (this.screen === 'playing') {
+      this.audio.unlockAndStartBgm();
+      this.audio.playSfx('sfx_click', 0.55);
+      this.setScreen('level_settings');
+    } else if (this.screen === 'level_settings' || this.screen === 'paused') {
+      this.audio.unlockAndStartBgm();
+      this.audio.playSfx('sfx_click', 0.5);
+      this.setScreen('playing');
+    }
+  };
+
+  private onUiCloseLevelSettings = (): void => {
+    if (this.screen === 'level_settings' || this.screen === 'paused') {
+      this.audio.unlockAndStartBgm();
+      this.audio.playSfx('sfx_click', 0.5);
+      this.setScreen('playing');
+    }
+  };
+
+  private onUiSetMusicVolume = (volume: number): void => {
+    const clamped = Phaser.Math.Clamp(Number.isFinite(volume) ? volume : 0.15, 0, 1);
+    this.audio.unlockAndStartBgm();
+    this.audio.setMusicVolume(clamped);
+    this.saveData.musicVolume = clamped;
+    this.saveData.muted = this.audio.isMuted();
+    persistSaveData(this.saveData);
+  };
+
+  private onUiSetSfxVolume = (volume: number): void => {
+    const clamped = Phaser.Math.Clamp(Number.isFinite(volume) ? volume : 0.15, 0, 1);
+    this.audio.unlockAndStartBgm();
+    this.audio.setSfxVolume(clamped);
+    this.saveData.sfxVolume = clamped;
+    this.saveData.muted = this.audio.isMuted();
+    persistSaveData(this.saveData);
   };
 
   private onUiToggleMute = (): void => {
@@ -987,6 +1049,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:open-selector', this.onUiOpenSelector);
     gameBus.on('ui:open-settings', this.onUiOpenSettings);
     gameBus.on('ui:open-stories', this.onUiOpenStories);
+    gameBus.on('ui:open-character', this.onUiOpenCharacter);
     gameBus.on('ui:back-to-title', this.onUiBackToTitle);
     gameBus.on('ui:exit-to-selector', this.onUiExitToSelector);
     gameBus.on('ui:select-level', this.onUiSelectLevel);
@@ -996,6 +1059,10 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:restart-game', this.onUiRestartGame);
     gameBus.on('ui:resume', this.onUiResume);
     gameBus.on('ui:toggle-pause', this.onUiTogglePause);
+    gameBus.on('ui:open-level-settings', this.onUiOpenLevelSettings);
+    gameBus.on('ui:close-level-settings', this.onUiCloseLevelSettings);
+    gameBus.on('ui:set-music-volume', this.onUiSetMusicVolume);
+    gameBus.on('ui:set-sfx-volume', this.onUiSetSfxVolume);
     gameBus.on('ui:toggle-mute', this.onUiToggleMute);
     gameBus.on('ui:reset-progress', this.onUiResetProgress);
     gameBus.on('ui:unlock-all-levels', this.onUiUnlockAllLevels);
@@ -1013,6 +1080,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:open-selector', this.onUiOpenSelector);
     gameBus.off('ui:open-settings', this.onUiOpenSettings);
     gameBus.off('ui:open-stories', this.onUiOpenStories);
+    gameBus.off('ui:open-character', this.onUiOpenCharacter);
     gameBus.off('ui:back-to-title', this.onUiBackToTitle);
     gameBus.off('ui:exit-to-selector', this.onUiExitToSelector);
     gameBus.off('ui:select-level', this.onUiSelectLevel);
@@ -1022,6 +1090,10 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:restart-game', this.onUiRestartGame);
     gameBus.off('ui:resume', this.onUiResume);
     gameBus.off('ui:toggle-pause', this.onUiTogglePause);
+    gameBus.off('ui:open-level-settings', this.onUiOpenLevelSettings);
+    gameBus.off('ui:close-level-settings', this.onUiCloseLevelSettings);
+    gameBus.off('ui:set-music-volume', this.onUiSetMusicVolume);
+    gameBus.off('ui:set-sfx-volume', this.onUiSetSfxVolume);
     gameBus.off('ui:toggle-mute', this.onUiToggleMute);
     gameBus.off('ui:reset-progress', this.onUiResetProgress);
     gameBus.off('ui:unlock-all-levels', this.onUiUnlockAllLevels);
@@ -1058,7 +1130,8 @@ export class GameScene extends Phaser.Scene {
       this.screen === 'title' ||
       this.screen === 'selector' ||
       this.screen === 'settings' ||
-      this.screen === 'stories'
+      this.screen === 'stories' ||
+      this.screen === 'character'
     ) {
       this.audio.setBgmTrack('bgm_menu', 0.34);
       return;
@@ -1097,10 +1170,12 @@ export class GameScene extends Phaser.Scene {
 
   private togglePause(): void {
     if (this.screen === 'playing') {
-      this.audio.playSfx('sfx_click', 0.45);
+      this.audio.unlockAndStartBgm();
+      this.audio.playSfx('sfx_click', 0.5);
       this.setScreen('paused');
-    } else if (this.screen === 'paused') {
-      this.audio.playSfx('sfx_click', 0.45);
+    } else if (this.screen === 'paused' || this.screen === 'level_settings') {
+      this.audio.unlockAndStartBgm();
+      this.audio.playSfx('sfx_click', 0.5);
       this.setScreen('playing');
     }
   }
@@ -1126,6 +1201,10 @@ export class GameScene extends Phaser.Scene {
 
   private openStories(): void {
     this.setScreen('stories');
+  }
+
+  private openCharacter(): void {
+    this.setScreen('character');
   }
 
   private getTotalCollectedStars(): number {
@@ -1154,8 +1233,16 @@ export class GameScene extends Phaser.Scene {
       episodes: createDefaultEpisodes(),
       orbsUnlockedCheat: false,
       muted: this.saveData.muted,
-      language: this.saveData.language,
+      language: detectDeviceLanguage(),
+      languageManual: false,
     };
+    const wasMuted = this.saveData.muted;
+    this.audio?.setMusicVolume(this.saveData.musicVolume);
+    this.audio?.setSfxVolume(this.saveData.sfxVolume);
+    if (wasMuted) {
+      this.audio?.setMuted(true);
+    }
+    this.syncDocumentLanguage();
     this.starsCollected = 0;
     this.runStarMask = 0;
     persistSaveData(this.saveData);
@@ -1203,6 +1290,7 @@ export class GameScene extends Phaser.Scene {
 
   private toggleLanguage(): void {
     this.saveData.language = this.saveData.language === 'en' ? 'ru' : 'en';
+    this.saveData.languageManual = true;
     this.syncDocumentLanguage();
     persistSaveData(this.saveData);
     if (this.startHintText?.active) {
@@ -4996,6 +5084,8 @@ export class GameScene extends Phaser.Scene {
       shouldPlayChestOpen,
       orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
       muted: this.audio?.isMuted() ?? false,
+      musicVolume: this.audio?.getMusicVolume() ?? this.saveData.musicVolume ?? 0.15,
+      sfxVolume: this.audio?.getSfxVolume() ?? this.saveData.sfxVolume ?? 0.15,
       unlockedLevel: epProg.unlockedLevel,
       completedLevels: [...epProg.completedLevels],
       levelStars: { ...epProg.levelStars },
@@ -5037,6 +5127,8 @@ export class GameScene extends Phaser.Scene {
           episodeStarsTotal: LEVELS.length * 3,
           episodeChestOpened: Boolean(epProg.chestOpened),
           orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
+          musicVolume: scene.audio?.getMusicVolume() ?? scene.saveData.musicVolume ?? 0.15,
+          sfxVolume: scene.audio?.getSfxVolume() ?? scene.saveData.sfxVolume ?? 0.15,
           levelStars: { ...epProg.levelStars },
           levelStarMasks: { ...epProg.levelStarMasks },
           flameStats: { ...scene.flameStats },
@@ -5101,7 +5193,7 @@ export class GameScene extends Phaser.Scene {
         if (scene.screen === 'playing') scene.setScreen('paused');
       },
       resume() {
-        if (scene.screen === 'paused') scene.setScreen('playing');
+        if (scene.screen === 'paused' || scene.screen === 'level_settings') scene.setScreen('playing');
       },
       restart() {
         scene.startNewRun();
@@ -5127,8 +5219,16 @@ export class GameScene extends Phaser.Scene {
       openSettings() {
         scene.openSettings();
       },
+      openLevelSettings() {
+        if (scene.screen === 'playing' || scene.screen === 'paused') {
+          scene.setScreen('level_settings');
+        }
+      },
       openStories() {
         scene.openStories();
+      },
+      openCharacter() {
+        scene.openCharacter();
       },
       unlockAllOrbs() {
         scene.unlockAllOrbs();

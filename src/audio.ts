@@ -23,14 +23,62 @@ export class AudioManager {
   private scene: Phaser.Scene;
   private bgm?: Phaser.Sound.BaseSound;
   private currentBgmKey: BgmKey = 'bgm_menu';
-  private bgmVolume = 0.34;
+  private bgmBaseVolume = 0.34;
+  private musicVolume = 0.15;
+  private sfxVolume = 0.15;
   private muted = false;
   private unlocked = false;
 
-  constructor(scene: Phaser.Scene, initialMuted = false) {
+  constructor(
+    scene: Phaser.Scene,
+    initialMuted = false,
+    initialMusicVolume = 0.15,
+    initialSfxVolume = 0.15
+  ) {
     this.scene = scene;
     this.muted = initialMuted;
+    this.musicVolume = Phaser.Math.Clamp(initialMusicVolume, 0, 1);
+    this.sfxVolume = Phaser.Math.Clamp(initialSfxVolume, 0, 1);
     this.scene.sound.mute = initialMuted;
+  }
+
+  private getEffectiveBgmVolume(): number {
+    if (this.musicVolume <= 0.001) return 0;
+    return Phaser.Math.Clamp(this.bgmBaseVolume * (this.musicVolume / 0.5), 0, 1);
+  }
+
+  private getEffectiveSfxVolume(baseVolume: number): number {
+    if (this.sfxVolume <= 0.001) return 0;
+    return Phaser.Math.Clamp(baseVolume * (this.sfxVolume / 0.5), 0, 1);
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
+  public setMusicVolume(volume: number): void {
+    this.musicVolume = Phaser.Math.Clamp(volume, 0, 1);
+    if (this.muted && this.musicVolume > 0.001) {
+      this.setMuted(false);
+    }
+    const eff = this.getEffectiveBgmVolume();
+    if (this.bgm && 'setVolume' in this.bgm && typeof (this.bgm as Phaser.Sound.WebAudioSound).setVolume === 'function') {
+      (this.bgm as Phaser.Sound.WebAudioSound).setVolume(eff);
+    }
+    if (this.unlocked && !this.muted && eff > 0 && this.bgm && !this.bgm.isPlaying) {
+      this.bgm.play();
+    }
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.sfxVolume = Phaser.Math.Clamp(volume, 0, 1);
+    if (this.muted && this.sfxVolume > 0.001) {
+      this.setMuted(false);
+    }
   }
 
   public unlockAndStartBgm(): void {
@@ -57,17 +105,21 @@ export class AudioManager {
       this.bgm.destroy();
       this.bgm = undefined;
     }
-    this.bgm = this.scene.sound.add(this.currentBgmKey, { loop: true, volume: this.bgmVolume });
+    this.bgm = this.scene.sound.add(this.currentBgmKey, {
+      loop: true,
+      volume: this.getEffectiveBgmVolume(),
+    });
     if (!this.muted) {
       this.bgm.play();
     }
   }
 
   public setBgmTrack(key: BgmKey, volume = 0.34): void {
-    this.bgmVolume = volume;
+    this.bgmBaseVolume = volume;
+    const eff = this.getEffectiveBgmVolume();
     if (this.currentBgmKey === key && this.bgm) {
       if ('setVolume' in this.bgm && typeof (this.bgm as Phaser.Sound.WebAudioSound).setVolume === 'function') {
-        (this.bgm as Phaser.Sound.WebAudioSound).setVolume(volume);
+        (this.bgm as Phaser.Sound.WebAudioSound).setVolume(eff);
       }
       if (this.unlocked && !this.muted && !this.bgm.isPlaying) {
         this.bgm.play();
@@ -92,16 +144,18 @@ export class AudioManager {
 
   public playSfx(key: SfxKey, volume = 0.65, rate = 1.0): void {
     if (this.muted || !this.unlocked) return;
+    const eff = this.getEffectiveSfxVolume(volume);
+    if (eff <= 0.001) return;
     if (key === 'sfx_step') {
-      this.playProceduralStep(volume, rate);
+      this.playProceduralStep(eff, rate);
       return;
     }
     if (key === 'sfx_land') {
-      this.playProceduralLand(volume, rate);
+      this.playProceduralLand(eff, rate);
       return;
     }
     if (this.scene.cache.audio.exists(key)) {
-      this.scene.sound.play(key, { volume, rate });
+      this.scene.sound.play(key, { volume: eff, rate });
     }
   }
 

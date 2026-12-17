@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { fitReplacementFont } from './fontLayout';
 import {
   computeRenderDpr,
   getTextResolution,
@@ -17,6 +18,7 @@ if (!textProto._crispPatched) {
   textProto._crispPatched = true;
   const origUpdateText = textProto.updateText;
   textProto.updateText = function (this: Phaser.GameObjects.Text) {
+    fitReplacementFont(this);
     const targetRes = getTextResolution();
     if (this.style && this.style.resolution < targetRes) {
       this.style.resolution = targetRes;
@@ -97,6 +99,7 @@ function measureViewport(): { cssW: number; cssH: number; dpr: number; backingW:
 }
 
 let phaserGame: Phaser.Game | null = null;
+let fontsReady = false;
 let lastBackingW = 0;
 let lastBackingH = 0;
 let lastCssW = 0;
@@ -225,6 +228,7 @@ function applyOrientation(): void {
   }
 
   if (!phaserGame) {
+    if (!fontsReady) return;
     phaserGame = startGame();
     return;
   }
@@ -248,7 +252,14 @@ if (typeof ResizeObserver !== 'undefined') {
   }
 }
 
-applyOrientation();
+// Load both fonts before measuring labels or building game UI.
+void Promise.all([
+  document.fonts.load("700 24px 'Balsamiq Sans'", 'Play Играть'),
+  document.fonts.load("700 24px 'Balsamiq Layout Reference'", 'Play Играть'),
+]).then(() => {
+  fontsReady = true;
+  applyOrientation();
+});
 
 window.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();

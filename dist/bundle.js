@@ -196,7 +196,37 @@
   });
 
   // src/main.ts
-  var import_phaser5 = __toESM(require_phaser_global());
+  var import_phaser6 = __toESM(require_phaser_global());
+
+  // src/fontLayout.ts
+  var sizes = /* @__PURE__ */ new WeakMap();
+  var measureContext = null;
+  function fitReplacementFont(text) {
+    if (!text.style.fontFamily.includes("Balsamiq Sans")) return;
+    if (!document.fonts.check("700 24px 'Balsamiq Layout Reference'") || !document.fonts.check("700 24px 'Balsamiq Sans'")) return;
+    if (!measureContext) measureContext = document.createElement("canvas").getContext("2d");
+    if (!measureContext) return;
+    const previous = sizes.get(text);
+    const currentSize = parseFloat(String(text.style.fontSize));
+    const requested = previous && previous.applied === currentSize ? previous.requested : currentSize;
+    const lines = String(text.text).split("\n");
+    const measure = (family) => {
+      measureContext.font = `${text.style.fontStyle || "700"} ${requested}px '${family}'`;
+      const width = Math.max(0, ...lines.map((line) => measureContext.measureText(line).width));
+      const metrics = measureContext.measureText("Mg\u0414\u0440\u0443");
+      const height = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+      return { width, height };
+    };
+    const old = measure("Balsamiq Layout Reference");
+    const replacement = measure("Balsamiq Sans");
+    const ratio = Math.min(
+      replacement.width ? old.width / replacement.width : 1,
+      replacement.height ? old.height / replacement.height : 1
+    );
+    const applied = Math.max(1, Math.floor(requested * ratio * 100) / 100);
+    text.style.fontSize = applied;
+    sizes.set(text, { requested, applied });
+  }
 
   // src/display.ts
   var MAX_RENDER_DPR = 3;
@@ -245,59 +275,83 @@
     }
     return coverScale;
   }
+  function getViewportSafeInsets() {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return { top: 0, right: 0, bottom: 0, left: 0 };
+    }
+    const style = window.getComputedStyle(document.documentElement);
+    const parse = (prop) => {
+      const val = parseFloat(style.getPropertyValue(prop));
+      return Number.isFinite(val) && val > 0 ? val : 0;
+    };
+    return {
+      top: parse("--sat"),
+      right: parse("--sar"),
+      bottom: parse("--sab"),
+      left: parse("--sal")
+    };
+  }
 
   // src/scenes/BootScene.ts
   var import_phaser = __toESM(require_phaser_global());
 
   // src/i18n.ts
+  function detectDeviceLanguage() {
+    if (typeof navigator === "undefined") return "en";
+    const primary = typeof navigator.language === "string" && navigator.language.trim() || (Array.isArray(navigator.languages) ? navigator.languages.find((l) => typeof l === "string" && l.trim().length > 0)?.trim() : void 0);
+    if (primary && /^ru(?:[-_]|$)/i.test(primary)) {
+      return "ru";
+    }
+    return "en";
+  }
   var EPISODES = [
     {
       id: 1,
-      title: { en: "Episode 1: Dark Forest", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 1: \u0422\u0451\u043C\u043D\u044B\u0439 \u043B\u0435\u0441" },
-      bossName: { en: "Thunderhorn", ru: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433" },
+      title: { en: "1: Dark Forest", ru: "1: \u0427\u0435\u0440\u043D\u043E\u043B\u0435\u0441\u044C\u0435" },
+      bossName: { en: "Thunderhorn", ru: "\u0413\u0430\u0432\u0440\u044E\u0448\u0430" },
       bossNormalKey: "selector_guardian",
       bossDefeatedKey: "selector_guardian_defeated",
       legacyNormalMargin: true
     },
     {
       id: 2,
-      title: { en: "Episode 2: Bearblaze", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 2: \u041C\u0435\u0434\u0432\u0435\u0436\u0430\u0440" },
-      bossName: { en: "Bearblaze", ru: "\u041C\u0435\u0434\u0432\u0435\u0436\u0430\u0440" },
+      title: { en: "2: Bearblaze", ru: "2: \u041F\u043E\u043B\u043E\u0441\u0430\u0442\u0430\u044F \u043E\u043F\u0430\u0441\u043D\u043E\u0441\u0442\u044C" },
+      bossName: { en: "Bearblaze", ru: "\u041C\u0438\u0445\u0430\u0441\u0438\u043A" },
       bossNormalKey: "selector_boss_ep2",
       bossDefeatedKey: "selector_boss_ep2_defeated"
     },
     {
       id: 3,
-      title: { en: "Episode 3: Shellking", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 3: \u041F\u0430\u043D\u0446\u0438\u0440\u043D\u0438\u043A" },
-      bossName: { en: "Shellking", ru: "\u041F\u0430\u043D\u0446\u0438\u0440\u043D\u0438\u043A" },
+      title: { en: "3: Shellking", ru: "3: \u0412\u043E\u0434\u043D\u044B\u0439 \u043F\u0443\u0442\u044C" },
+      bossName: { en: "Shellking", ru: "\u0422\u043E\u0440\u0442\u0438\u043B\u044B\u0447" },
       bossNormalKey: "selector_boss_ep3",
       bossDefeatedKey: "selector_boss_ep3_defeated"
     },
     {
       id: 4,
-      title: { en: "Episode 4: Flufftail", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 4: \u041F\u0443\u0448\u0438\u0441\u0442\u0438\u043A" },
-      bossName: { en: "Flufftail", ru: "\u041F\u0443\u0448\u0438\u0441\u0442\u0438\u043A" },
+      title: { en: "4: Flufftail", ru: "4: \u0421 \u0432\u0435\u0442\u043A\u0438 \u043D\u0430 \u0432\u0435\u0442\u043A\u0443" },
+      bossName: { en: "Flufftail", ru: "\u0411\u0435\u043B\u044F\u0448\u0438\u043A" },
       bossNormalKey: "selector_boss_ep4",
       bossDefeatedKey: "selector_boss_ep4_defeated"
     },
     {
       id: 5,
-      title: { en: "Episode 5: Alpacore", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 5: \u0410\u043B\u044C\u043F\u0430\u043A\u043E\u0440" },
-      bossName: { en: "Alpacore", ru: "\u0410\u043B\u044C\u043F\u0430\u043A\u043E\u0440" },
+      title: { en: "5: Alpacore", ru: "5: \u041F\u043E \u043A\u043E\u043B\u0435\u043D\u043E \u0432 \u0441\u043D\u0435\u0433\u0443" },
+      bossName: { en: "Alpacore", ru: "\u0410\u043B\u044C\u043F\u0430\u0447\u0438\u043D\u043E" },
       bossNormalKey: "selector_boss_ep5",
       bossDefeatedKey: "selector_boss_ep5_defeated"
     },
     {
       id: 6,
-      title: { en: "Episode 6: Swiftfoot", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 6: \u0411\u044B\u0441\u0442\u0440\u043E\u043D\u043E\u0433" },
-      bossName: { en: "Swiftfoot", ru: "\u0411\u044B\u0441\u0442\u0440\u043E\u043D\u043E\u0433" },
+      title: { en: "6: Swiftfoot", ru: "6: \u0411\u0440\u043E\u0434\u044F\u0447\u0438\u0439 \u0426\u0438\u0440\u043A" },
+      bossName: { en: "Swiftfoot", ru: "\u041A\u043E\u0441\u043E\u0439" },
       bossNormalKey: "selector_boss_ep6",
       bossDefeatedKey: "selector_boss_ep6_defeated"
     },
     {
       id: 7,
-      title: { en: "Episode 7: Featherdash", ru: "\u042D\u043F\u0438\u0437\u043E\u0434 7: \u041F\u0435\u0440\u044B\u0448\u043A\u043E" },
-      bossName: { en: "Featherdash", ru: "\u041F\u0435\u0440\u044B\u0448\u043A\u043E" },
+      title: { en: "7: Featherdash", ru: "7: \u0421\u0440\u0435\u0434\u0438 \u043F\u0435\u0441\u043A\u043E\u0432" },
+      bossName: { en: "Featherdash", ru: "\u042D\u043C\u043E\u0447\u043A\u0430" },
       bossNormalKey: "selector_boss_ep7",
       bossDefeatedKey: "selector_boss_ep7_defeated"
     }
@@ -322,7 +376,7 @@
     12: { en: "Crystal Ascent", ru: "\u0425\u0440\u0443\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u043F\u043E\u0434\u044A\u0451\u043C" },
     13: { en: "Obsidian Bridge", ru: "\u041E\u0431\u0441\u0438\u0434\u0438\u0430\u043D\u043E\u0432\u044B\u0439 \u043C\u043E\u0441\u0442" },
     14: { en: "Citadel Steps", ru: "\u0421\u0442\u0443\u043F\u0435\u043D\u0438 \u0446\u0438\u0442\u0430\u0434\u0435\u043B\u0438" },
-    15: { en: "Thunderhorn", ru: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433" }
+    15: { en: "Thunderhorn", ru: "\u0413\u0430\u0432\u0440\u044E\u0448\u0430" }
   };
   var EN = {
     gameTitle: "Dragon Leap",
@@ -331,7 +385,7 @@
     menuStories: "Stories",
     menuCharacter: "Character",
     menuPlay: "Play",
-    episodeHeader: "Episode 1: Dark Forest",
+    episodeHeader: "1: Dark Forest",
     selectorOpenChest: "Open chest",
     selectorChestOpened: "Chest opened!",
     settingsTitle: "Settings",
@@ -341,6 +395,7 @@
     settingsUnlockAllOrbs: "Unlock All Orbs",
     settingsLanguageBtn: "Language: EN",
     storiesTitle: "Stories",
+    characterUpgradeTitle: "Character Upgrade",
     storiesLockedToast: (required) => `Collect ${required} stars to unlock!`,
     toastProgressReset: "Progress reset!",
     toastAllUnlocked: "All levels unlocked!",
@@ -360,6 +415,15 @@
     modalPausedTitle: "PAUSED",
     modalPausedBody: "Taking a quick rest in the glade!",
     modalPausedBtn: "RESUME",
+    pauseWord: "Pause",
+    levelSettingsTitle: "Settings",
+    levelSettingsMusic: "Music",
+    levelSettingsSfx: "Sound",
+    levelSettingsRestart: "Restart Level",
+    levelSettingsResume: "Resume",
+    levelSettingsSelector: "Level Selector",
+    levelSettingsExit: "Exit",
+    levelSettingsClose: "Close",
     modalClearTitle: "LEVEL CLEAR!",
     modalClearBody: (stars, total) => `Stars: ${stars}/${total}`,
     modalClearBtn: "NEXT",
@@ -396,7 +460,7 @@ Stars: ${stars}/${total}`,
     menuStories: "\u0418\u0441\u0442\u043E\u0440\u0438\u0438",
     menuCharacter: "\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u0436",
     menuPlay: "\u0418\u0433\u0440\u0430\u0442\u044C",
-    episodeHeader: "\u042D\u043F\u0438\u0437\u043E\u0434 1: \u0422\u0451\u043C\u043D\u044B\u0439 \u043B\u0435\u0441",
+    episodeHeader: "1: \u0427\u0435\u0440\u043D\u043E\u043B\u0435\u0441\u044C\u0435",
     selectorOpenChest: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u0443\u043D\u0434\u0443\u043A",
     selectorChestOpened: "\u0421\u0443\u043D\u0434\u0443\u043A \u043E\u0442\u043A\u0440\u044B\u0442!",
     settingsTitle: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438",
@@ -406,6 +470,7 @@ Stars: ${stars}/${total}`,
     settingsUnlockAllOrbs: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u0441\u0435 \u0448\u0430\u0440\u044B",
     settingsLanguageBtn: "\u042F\u0437\u044B\u043A: RU",
     storiesTitle: "\u0418\u0441\u0442\u043E\u0440\u0438\u0438",
+    characterUpgradeTitle: "\u041F\u0440\u043E\u043A\u0430\u0447\u043A\u0430 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430",
     storiesLockedToast: (required) => `\u0421\u043E\u0431\u0435\u0440\u0438 ${required} \u0437\u0432\u0451\u0437\u0434, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C!`,
     toastProgressReset: "\u041F\u0440\u043E\u0433\u0440\u0435\u0441\u0441 \u0441\u0431\u0440\u043E\u0448\u0435\u043D!",
     toastAllUnlocked: "\u0412\u0441\u0435 \u0443\u0440\u043E\u0432\u043D\u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044B!",
@@ -418,13 +483,22 @@ Stars: ${stars}/${total}`,
     hudSoundOn: "\u0417\u0412\u0423\u041A: \u266A",
     hudSoundOff: "\u0417\u0412\u0423\u041A: \xD7",
     hudBack: "\u041D\u0410\u0417\u0410\u0414",
-    bossName: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
+    bossName: "\u0413\u0430\u0432\u0440\u044E\u0448\u0430",
     touchMove: "\u0414\u0412\u0418\u0416\u0415\u041D\u0418\u0415",
     touchFire: "\u041E\u0413\u041E\u041D\u042C",
     touchJump: "\u041F\u0420\u042B\u0416\u041E\u041A",
     modalPausedTitle: "\u041F\u0410\u0423\u0417\u0410",
     modalPausedBody: "\u041F\u0435\u0440\u0435\u0434\u043E\u0445\u043D\u0451\u043C \u043D\u0430 \u043F\u043E\u043B\u044F\u043D\u043A\u0435!",
     modalPausedBtn: "\u041F\u0420\u041E\u0414\u041E\u041B\u0416\u0418\u0422\u042C",
+    pauseWord: "\u041F\u0430\u0443\u0437\u0430",
+    levelSettingsTitle: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438",
+    levelSettingsMusic: "\u041C\u0443\u0437\u044B\u043A\u0430",
+    levelSettingsSfx: "\u0417\u0432\u0443\u043A\u0438",
+    levelSettingsRestart: "\u0417\u0430\u043D\u043E\u0432\u043E",
+    levelSettingsResume: "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C",
+    levelSettingsSelector: "\u0412\u044B\u0431\u043E\u0440 \u0443\u0440\u043E\u0432\u043D\u0435\u0439",
+    levelSettingsExit: "\u0412\u044B\u0439\u0442\u0438",
+    levelSettingsClose: "\u0417\u0430\u043A\u0440\u044B\u0442\u044C",
     modalClearTitle: "\u0423\u0420\u041E\u0412\u0415\u041D\u042C \u041F\u0420\u041E\u0419\u0414\u0415\u041D!",
     modalClearBody: (stars, total) => `\u0417\u0432\u0451\u0437\u0434\u044B: ${stars}/${total}`,
     modalClearBtn: "\u0414\u0410\u041B\u0415\u0415",
@@ -525,7 +599,7 @@ Stars: ${stars}/${total}`,
     return episodes;
   }
   var DEFAULT_SAVE = {
-    schemaVersion: 7,
+    schemaVersion: 9,
     coins: 0,
     bestLevel: 1,
     unlockedLevel: 1,
@@ -536,7 +610,10 @@ Stars: ${stars}/${total}`,
     episodes: createDefaultEpisodes(),
     orbsUnlockedCheat: false,
     muted: false,
-    language: "en"
+    musicVolume: 0.15,
+    sfxVolume: 0.15,
+    language: "en",
+    languageManual: false
   };
   function sanitizeEpisodeProgress(raw, isFirstEpisode, fallbackBestLevel) {
     const src = raw && typeof raw === "object" ? raw : {};
@@ -624,7 +701,12 @@ Stars: ${stars}/${total}`,
       Number.isFinite(src.bestLevel) ? Math.min(MAX_LEVELS, Math.max(1, Math.floor(src.bestLevel))) : 1
     );
     const currentEpisode = Number.isFinite(src.currentEpisode) ? Math.max(0, Math.min(EPISODE_COUNT - 1, Math.floor(src.currentEpisode))) : 0;
-    const language = src.language === "ru" ? "ru" : "en";
+    const hasManualOverride = src.languageManual === true && (src.language === "ru" || src.language === "en");
+    const isLegacyManualRu = src.languageManual === void 0 && src.language === "ru";
+    const languageManual = hasManualOverride || isLegacyManualRu;
+    const language = languageManual ? src.language === "ru" ? "ru" : "en" : detectDeviceLanguage();
+    const musicVolume = typeof src.musicVolume === "number" && Number.isFinite(src.musicVolume) ? Math.max(0, Math.min(1, src.musicVolume)) : 0.15;
+    const sfxVolume = typeof src.sfxVolume === "number" && Number.isFinite(src.sfxVolume) ? Math.max(0, Math.min(1, src.sfxVolume)) : 0.15;
     return {
       schemaVersion: DEFAULT_SAVE.schemaVersion,
       coins,
@@ -637,7 +719,10 @@ Stars: ${stars}/${total}`,
       episodes,
       orbsUnlockedCheat: Boolean(src.orbsUnlockedCheat),
       muted: Boolean(src.muted),
-      language
+      musicVolume,
+      sfxVolume,
+      language,
+      languageManual
     };
   }
   function safeLocalGet(key, fallback) {
@@ -663,7 +748,13 @@ Stars: ${stars}/${total}`,
   }
   function getInitialLanguage() {
     const localSave = safeLocalGet(SAVE_KEY, {});
-    return localSave?.language === "ru" ? "ru" : "en";
+    if (localSave?.languageManual === true && (localSave.language === "ru" || localSave.language === "en")) {
+      return localSave.language;
+    }
+    if (localSave?.languageManual === void 0 && localSave?.language === "ru") {
+      return "ru";
+    }
+    return detectDeviceLanguage();
   }
   async function loadSaveData() {
     const storage = window.pillowfort?.storage;
@@ -832,6 +923,7 @@ Stars: ${stars}/${total}`,
       });
       this.load.image("title_bg_nologo", "assets/backgrounds/title_bg_nologo.jpg");
       this.load.image("selector_bg", "assets/backgrounds/selector_bg.jpg");
+      this.load.image("character_bg", "assets/backgrounds/character_bg.jpg");
       this.load.image("forest_sky", "assets/backgrounds/forest_sky.png");
       this.load.image("forest_mid", "assets/backgrounds/forest_mid.png");
       this.load.image("bg_level_1", "assets/backgrounds/bg_level_1.jpg");
@@ -842,6 +934,8 @@ Stars: ${stars}/${total}`,
       this.load.image("btn_menu_play", "assets/ui/btn_menu_play.png");
       this.load.image("btn_exit2", "assets/ui/btn_exit2.png");
       this.load.image("selector_panel", "assets/ui/selector_panel.png");
+      this.load.image("selector_title_back", "assets/ui/selector_title_back.png");
+      this.load.image("selector_star_counter_back", "assets/ui/selector_star_counter_back.png");
       this.load.image("lvl_btn_gold", "assets/ui/lvl_btn_gold.png");
       this.load.image("lvl_btn_open", "assets/ui/lvl_btn_open.png");
       this.load.image("lvl_btn_locked", "assets/ui/lvl_btn_locked.png");
@@ -849,6 +943,8 @@ Stars: ${stars}/${total}`,
       this.load.image("selector_star_gold", "assets/ui/selector_star_gold.png");
       this.load.image("selector_star_gray", "assets/ui/selector_star_gray.png");
       this.load.image("selector_chest_closed", "assets/ui/selector_chest_closed.png");
+      this.load.image("selector_chest_closed_body", "assets/ui/selector_chest_closed_body.png");
+      this.load.image("selector_chest_lock", "assets/ui/selector_chest_lock.png");
       this.load.image("selector_chest_open", "assets/ui/selector_chest_open.png");
       this.load.image("selector_guardian", "assets/ui/selector_guardian.png");
       this.load.image("selector_guardian_defeated", "assets/ui/selector_guardian_defeated.png");
@@ -867,6 +963,17 @@ Stars: ${stars}/${total}`,
       this.load.image("hud_btn_sound_off", "assets/ui/hud_btn_sound_off.png");
       this.load.image("hud_btn_sound_on", "assets/ui/hud_btn_sound_on.png");
       this.load.image("hud_btn_back", "assets/ui/hud_btn_back.png");
+      this.load.image("hud_btn_pause", "assets/ui/hud_btn_pause.png");
+      this.load.image("hud_btn_pause_active", "assets/ui/hud_btn_pause_active.png");
+      this.load.image("hud_btn_settings", "assets/ui/hud_btn_settings.png");
+      this.load.image("pause_btn_restart", "assets/ui/pause_btn_restart.png");
+      this.load.image("pause_btn_resume", "assets/ui/pause_btn_resume.png");
+      this.load.image("pause_btn_selector", "assets/ui/pause_btn_selector.png");
+      this.load.image("pause_icon_sound", "assets/ui/pause_icon_sound.png");
+      this.load.image("pause_icon_music", "assets/ui/pause_icon_music.png");
+      this.load.image("pause_slider_track", "assets/ui/pause_slider_track.png");
+      this.load.image("pause_slider_fill", "assets/ui/pause_slider_fill.png");
+      this.load.image("pause_slider_knob", "assets/ui/pause_slider_knob.png");
       this.load.image("touch_dpad_base", "assets/ui/touch_dpad_base.png");
       this.load.image("touch_dpad_knob", "assets/ui/touch_dpad_knob.png");
       this.load.image("touch_btn_fire", "assets/ui/touch_btn_fire.png");
@@ -2138,18 +2245,56 @@ Stars: ${stars}/${total}`,
   };
 
   // src/scenes/GameScene.ts
-  var import_phaser2 = __toESM(require_phaser_global());
+  var import_phaser3 = __toESM(require_phaser_global());
 
   // src/audio.ts
+  var import_phaser2 = __toESM(require_phaser_global());
   var AudioManager = class {
-    constructor(scene, initialMuted = false) {
+    constructor(scene, initialMuted = false, initialMusicVolume = 0.15, initialSfxVolume = 0.15) {
       this.currentBgmKey = "bgm_menu";
-      this.bgmVolume = 0.34;
+      this.bgmBaseVolume = 0.34;
+      this.musicVolume = 0.15;
+      this.sfxVolume = 0.15;
       this.muted = false;
       this.unlocked = false;
       this.scene = scene;
       this.muted = initialMuted;
+      this.musicVolume = import_phaser2.default.Math.Clamp(initialMusicVolume, 0, 1);
+      this.sfxVolume = import_phaser2.default.Math.Clamp(initialSfxVolume, 0, 1);
       this.scene.sound.mute = initialMuted;
+    }
+    getEffectiveBgmVolume() {
+      if (this.musicVolume <= 1e-3) return 0;
+      return import_phaser2.default.Math.Clamp(this.bgmBaseVolume * (this.musicVolume / 0.5), 0, 1);
+    }
+    getEffectiveSfxVolume(baseVolume) {
+      if (this.sfxVolume <= 1e-3) return 0;
+      return import_phaser2.default.Math.Clamp(baseVolume * (this.sfxVolume / 0.5), 0, 1);
+    }
+    getMusicVolume() {
+      return this.musicVolume;
+    }
+    getSfxVolume() {
+      return this.sfxVolume;
+    }
+    setMusicVolume(volume) {
+      this.musicVolume = import_phaser2.default.Math.Clamp(volume, 0, 1);
+      if (this.muted && this.musicVolume > 1e-3) {
+        this.setMuted(false);
+      }
+      const eff = this.getEffectiveBgmVolume();
+      if (this.bgm && "setVolume" in this.bgm && typeof this.bgm.setVolume === "function") {
+        this.bgm.setVolume(eff);
+      }
+      if (this.unlocked && !this.muted && eff > 0 && this.bgm && !this.bgm.isPlaying) {
+        this.bgm.play();
+      }
+    }
+    setSfxVolume(volume) {
+      this.sfxVolume = import_phaser2.default.Math.Clamp(volume, 0, 1);
+      if (this.muted && this.sfxVolume > 1e-3) {
+        this.setMuted(false);
+      }
     }
     unlockAndStartBgm() {
       if (this.unlocked) {
@@ -2175,16 +2320,20 @@ Stars: ${stars}/${total}`,
         this.bgm.destroy();
         this.bgm = void 0;
       }
-      this.bgm = this.scene.sound.add(this.currentBgmKey, { loop: true, volume: this.bgmVolume });
+      this.bgm = this.scene.sound.add(this.currentBgmKey, {
+        loop: true,
+        volume: this.getEffectiveBgmVolume()
+      });
       if (!this.muted) {
         this.bgm.play();
       }
     }
     setBgmTrack(key, volume = 0.34) {
-      this.bgmVolume = volume;
+      this.bgmBaseVolume = volume;
+      const eff = this.getEffectiveBgmVolume();
       if (this.currentBgmKey === key && this.bgm) {
         if ("setVolume" in this.bgm && typeof this.bgm.setVolume === "function") {
-          this.bgm.setVolume(volume);
+          this.bgm.setVolume(eff);
         }
         if (this.unlocked && !this.muted && !this.bgm.isPlaying) {
           this.bgm.play();
@@ -2206,16 +2355,18 @@ Stars: ${stars}/${total}`,
     }
     playSfx(key, volume = 0.65, rate = 1) {
       if (this.muted || !this.unlocked) return;
+      const eff = this.getEffectiveSfxVolume(volume);
+      if (eff <= 1e-3) return;
       if (key === "sfx_step") {
-        this.playProceduralStep(volume, rate);
+        this.playProceduralStep(eff, rate);
         return;
       }
       if (key === "sfx_land") {
-        this.playProceduralLand(volume, rate);
+        this.playProceduralLand(eff, rate);
         return;
       }
       if (this.scene.cache.audio.exists(key)) {
-        this.scene.sound.play(key, { volume, rate });
+        this.scene.sound.play(key, { volume: eff, rate });
       }
     }
     getWebAudioContext() {
@@ -3869,7 +4020,7 @@ Stars: ${stars}/${total}`,
   }
   var LEVEL_15_BOSS = {
     id: 15,
-    name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 15: \u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
+    name: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C 15: \u0413\u0430\u0432\u0440\u044E\u0448\u0430",
     subtitle: "\u041F\u0435\u0440\u0435\u043F\u0440\u044B\u0433\u043D\u0438 \u043D\u0430 \u0430\u0440\u0435\u043D\u0443, \u0443\u043A\u043B\u043E\u043D\u044F\u0439\u0441\u044F \u043E\u0442 \u0430\u0442\u0430\u043A \u0438 \u043E\u043F\u0430\u043B\u0438 \u0421\u0442\u0440\u0430\u0436\u0430 \u043F\u043B\u0430\u043C\u0435\u043D\u0435\u043C!",
     worldWidth: 1680,
     worldHeight: 900,
@@ -3907,7 +4058,7 @@ Stars: ${stars}/${total}`,
       { x: 1450, y: 470 }
     ],
     boss: {
-      name: "\u0413\u0440\u043E\u043C\u043E\u0440\u043E\u0433",
+      name: "\u0413\u0430\u0432\u0440\u044E\u0448\u0430",
       x: 1180,
       y: 740,
       minX: 495,
@@ -4000,7 +4151,7 @@ Stars: ${stars}/${total}`,
   var BAT_COIN_VALUE = 3;
   var DROP_LIFETIME = 10;
   var DROP_BLINK_START = 8;
-  var GameScene = class extends import_phaser2.default.Scene {
+  var GameScene = class extends import_phaser3.default.Scene {
     constructor() {
       super({ key: "GameScene" });
       this.saveData = {
@@ -4009,7 +4160,9 @@ Stars: ${stars}/${total}`,
         levelStars: {},
         levelStarMasks: {},
         currentEpisode: 0,
-        episodes: createDefaultEpisodes()
+        episodes: createDefaultEpisodes(),
+        language: getInitialLanguage(),
+        languageManual: false
       };
       // State
       this.screen = "title";
@@ -4094,6 +4247,11 @@ Stars: ${stars}/${total}`,
         this.audio.playSfx("sfx_click", 0.55);
         this.openStories();
       };
+      this.onUiOpenCharacter = () => {
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.55);
+        this.openCharacter();
+      };
       this.onUiResetProgress = () => {
         this.audio.unlockAndStartBgm();
         this.audio.playSfx("sfx_click", 0.55);
@@ -4139,7 +4297,7 @@ Stars: ${stars}/${total}`,
         this.selectLevel(levelIndex);
       };
       this.onUiSelectEpisode = (episodeIndex) => {
-        const next = import_phaser2.default.Math.Clamp(Math.floor(episodeIndex), 0, EPISODE_COUNT - 1);
+        const next = import_phaser3.default.Math.Clamp(Math.floor(episodeIndex), 0, EPISODE_COUNT - 1);
         if (next === this.episodeIndex) return;
         this.audio.unlockAndStartBgm();
         this.audio.playSfx("sfx_click", 0.5);
@@ -4165,7 +4323,7 @@ Stars: ${stars}/${total}`,
       this.onUiRestartGame = () => {
         this.audio.unlockAndStartBgm();
         this.audio.playSfx("sfx_click", 0.55);
-        if (this.screen === "gameover" || this.screen === "paused") {
+        if (this.screen === "gameover" || this.screen === "paused" || this.screen === "level_settings") {
           this.restartCurrentLevel();
         } else if (this.screen === "victory") {
           this.selectLevel(0);
@@ -4174,13 +4332,48 @@ Stars: ${stars}/${total}`,
         }
       };
       this.onUiResume = () => {
-        if (this.screen === "paused") {
+        if (this.screen === "paused" || this.screen === "level_settings") {
+          this.audio.unlockAndStartBgm();
           this.audio.playSfx("sfx_click", 0.5);
           this.setScreen("playing");
         }
       };
       this.onUiTogglePause = () => {
         this.togglePause();
+      };
+      this.onUiOpenLevelSettings = () => {
+        if (this.screen === "playing") {
+          this.audio.unlockAndStartBgm();
+          this.audio.playSfx("sfx_click", 0.55);
+          this.setScreen("level_settings");
+        } else if (this.screen === "level_settings" || this.screen === "paused") {
+          this.audio.unlockAndStartBgm();
+          this.audio.playSfx("sfx_click", 0.5);
+          this.setScreen("playing");
+        }
+      };
+      this.onUiCloseLevelSettings = () => {
+        if (this.screen === "level_settings" || this.screen === "paused") {
+          this.audio.unlockAndStartBgm();
+          this.audio.playSfx("sfx_click", 0.5);
+          this.setScreen("playing");
+        }
+      };
+      this.onUiSetMusicVolume = (volume) => {
+        const clamped = import_phaser3.default.Math.Clamp(Number.isFinite(volume) ? volume : 0.15, 0, 1);
+        this.audio.unlockAndStartBgm();
+        this.audio.setMusicVolume(clamped);
+        this.saveData.musicVolume = clamped;
+        this.saveData.muted = this.audio.isMuted();
+        persistSaveData(this.saveData);
+      };
+      this.onUiSetSfxVolume = (volume) => {
+        const clamped = import_phaser3.default.Math.Clamp(Number.isFinite(volume) ? volume : 0.15, 0, 1);
+        this.audio.unlockAndStartBgm();
+        this.audio.setSfxVolume(clamped);
+        this.saveData.sfxVolume = clamped;
+        this.saveData.muted = this.audio.isMuted();
+        persistSaveData(this.saveData);
       };
       this.onUiToggleMute = () => {
         this.toggleMute();
@@ -4199,14 +4392,14 @@ Stars: ${stars}/${total}`,
         this.audio?.unlockAndStartBgm();
         let changed = false;
         if (kind === "heart") {
-          const next = import_phaser2.default.Math.Clamp(this.lives + delta, 0, 99);
+          const next = import_phaser3.default.Math.Clamp(this.lives + delta, 0, 99);
           if (next !== this.lives) {
             this.lives = next;
             changed = true;
           }
         } else if (kind === "star") {
           const maxStars = Math.max(3, this.starsTotal || 3);
-          const next = import_phaser2.default.Math.Clamp(this.starsCollected + delta, 0, maxStars);
+          const next = import_phaser3.default.Math.Clamp(this.starsCollected + delta, 0, maxStars);
           if (next !== this.starsCollected) {
             this.starsCollected = next;
             const mask = next > 0 ? (1 << Math.min(next, 3)) - 1 : 0;
@@ -4260,7 +4453,7 @@ Stars: ${stars}/${total}`,
       return getTranslations(this.saveData.language);
     }
     getEpisodeProgress(epIdx = this.episodeIndex) {
-      const clamped = import_phaser2.default.Math.Clamp(epIdx, 0, EPISODE_COUNT - 1);
+      const clamped = import_phaser3.default.Math.Clamp(epIdx, 0, EPISODE_COUNT - 1);
       const key = String(clamped + 1);
       if (!this.saveData.episodes) {
         this.saveData.episodes = createDefaultEpisodes();
@@ -4317,14 +4510,15 @@ Stars: ${stars}/${total}`,
           completedLevels: [...episodes["1"].completedLevels],
           levelStars: { ...episodes["1"].levelStars },
           levelStarMasks: { ...episodes["1"].levelStarMasks },
-          currentEpisode: import_phaser2.default.Math.Clamp(data.save.currentEpisode ?? 0, 0, EPISODE_COUNT - 1),
+          currentEpisode: import_phaser3.default.Math.Clamp(data.save.currentEpisode ?? 0, 0, EPISODE_COUNT - 1),
           episodes,
-          language: data.save.language === "ru" ? "ru" : "en"
+          language: data.save.language === "ru" ? "ru" : "en",
+          languageManual: Boolean(data.save.languageManual)
         };
       }
       this.syncDocumentLanguage();
       this.screen = "title";
-      this.episodeIndex = import_phaser2.default.Math.Clamp(this.saveData.currentEpisode ?? 0, 0, EPISODE_COUNT - 1);
+      this.episodeIndex = import_phaser3.default.Math.Clamp(this.saveData.currentEpisode ?? 0, 0, EPISODE_COUNT - 1);
       this.levelIndex = 0;
       this.maxLives = DEFAULT_MAX_LIVES;
       this.lives = this.maxLives;
@@ -4410,7 +4604,12 @@ Stars: ${stars}/${total}`,
       this.player = void 0;
     }
     create() {
-      this.audio = new AudioManager(this, this.saveData.muted);
+      this.audio = new AudioManager(
+        this,
+        this.saveData.muted,
+        this.saveData.musicVolume,
+        this.saveData.sfxVolume
+      );
       this.physics.world.gravity.y = GRAVITY_Y;
       this.createParallaxBackground();
       this.levelGroup = this.add.group();
@@ -4515,7 +4714,7 @@ Stars: ${stars}/${total}`,
             const buildSnapshot = this.levelBuildId;
             this.load.once(`filecomplete-image-${bg.key}`, () => {
               if (this.textures.exists(bg.key)) {
-                this.textures.get(bg.key).setFilter(import_phaser2.default.Textures.FilterMode.LINEAR);
+                this.textures.get(bg.key).setFilter(import_phaser3.default.Textures.FilterMode.LINEAR);
               }
               if (this.bgImage?.active && this.levelBuildId === buildSnapshot) {
                 this.bgImage.setTexture(bg.key);
@@ -4600,17 +4799,17 @@ Stars: ${stars}/${total}`,
       if (!kb) return;
       this.cursors = kb.createCursorKeys();
       this.keys = {
-        a: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.A),
-        d: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.D),
-        w: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.W),
-        space: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.SPACE),
-        f: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.F),
-        x: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.X),
-        shift: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.SHIFT),
-        p: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.P),
-        esc: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.ESC),
-        r: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.R),
-        m: kb.addKey(import_phaser2.default.Input.Keyboard.KeyCodes.M)
+        a: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.A),
+        d: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.D),
+        w: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.W),
+        space: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.SPACE),
+        f: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.F),
+        x: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.X),
+        shift: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.SHIFT),
+        p: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.P),
+        esc: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.ESC),
+        r: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.R),
+        m: kb.addKey(import_phaser3.default.Input.Keyboard.KeyCodes.M)
       };
       kb.on("keydown-P", () => this.togglePause());
       kb.on("keydown-ESC", () => this.togglePause());
@@ -4643,6 +4842,7 @@ Stars: ${stars}/${total}`,
       gameBus.on("ui:open-selector", this.onUiOpenSelector);
       gameBus.on("ui:open-settings", this.onUiOpenSettings);
       gameBus.on("ui:open-stories", this.onUiOpenStories);
+      gameBus.on("ui:open-character", this.onUiOpenCharacter);
       gameBus.on("ui:back-to-title", this.onUiBackToTitle);
       gameBus.on("ui:exit-to-selector", this.onUiExitToSelector);
       gameBus.on("ui:select-level", this.onUiSelectLevel);
@@ -4652,6 +4852,10 @@ Stars: ${stars}/${total}`,
       gameBus.on("ui:restart-game", this.onUiRestartGame);
       gameBus.on("ui:resume", this.onUiResume);
       gameBus.on("ui:toggle-pause", this.onUiTogglePause);
+      gameBus.on("ui:open-level-settings", this.onUiOpenLevelSettings);
+      gameBus.on("ui:close-level-settings", this.onUiCloseLevelSettings);
+      gameBus.on("ui:set-music-volume", this.onUiSetMusicVolume);
+      gameBus.on("ui:set-sfx-volume", this.onUiSetSfxVolume);
       gameBus.on("ui:toggle-mute", this.onUiToggleMute);
       gameBus.on("ui:reset-progress", this.onUiResetProgress);
       gameBus.on("ui:unlock-all-levels", this.onUiUnlockAllLevels);
@@ -4668,6 +4872,7 @@ Stars: ${stars}/${total}`,
       gameBus.off("ui:open-selector", this.onUiOpenSelector);
       gameBus.off("ui:open-settings", this.onUiOpenSettings);
       gameBus.off("ui:open-stories", this.onUiOpenStories);
+      gameBus.off("ui:open-character", this.onUiOpenCharacter);
       gameBus.off("ui:back-to-title", this.onUiBackToTitle);
       gameBus.off("ui:exit-to-selector", this.onUiExitToSelector);
       gameBus.off("ui:select-level", this.onUiSelectLevel);
@@ -4677,6 +4882,10 @@ Stars: ${stars}/${total}`,
       gameBus.off("ui:restart-game", this.onUiRestartGame);
       gameBus.off("ui:resume", this.onUiResume);
       gameBus.off("ui:toggle-pause", this.onUiTogglePause);
+      gameBus.off("ui:open-level-settings", this.onUiOpenLevelSettings);
+      gameBus.off("ui:close-level-settings", this.onUiCloseLevelSettings);
+      gameBus.off("ui:set-music-volume", this.onUiSetMusicVolume);
+      gameBus.off("ui:set-sfx-volume", this.onUiSetSfxVolume);
       gameBus.off("ui:toggle-mute", this.onUiToggleMute);
       gameBus.off("ui:reset-progress", this.onUiResetProgress);
       gameBus.off("ui:unlock-all-levels", this.onUiUnlockAllLevels);
@@ -4707,7 +4916,7 @@ Stars: ${stars}/${total}`,
     }
     syncBgmForScreen() {
       if (!this.audio) return;
-      if (this.screen === "title" || this.screen === "selector" || this.screen === "settings" || this.screen === "stories") {
+      if (this.screen === "title" || this.screen === "selector" || this.screen === "settings" || this.screen === "stories" || this.screen === "character") {
         this.audio.setBgmTrack("bgm_menu", 0.34);
         return;
       }
@@ -4743,10 +4952,12 @@ Stars: ${stars}/${total}`,
     }
     togglePause() {
       if (this.screen === "playing") {
-        this.audio.playSfx("sfx_click", 0.45);
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.5);
         this.setScreen("paused");
-      } else if (this.screen === "paused") {
-        this.audio.playSfx("sfx_click", 0.45);
+      } else if (this.screen === "paused" || this.screen === "level_settings") {
+        this.audio.unlockAndStartBgm();
+        this.audio.playSfx("sfx_click", 0.5);
         this.setScreen("playing");
       }
     }
@@ -4768,6 +4979,9 @@ Stars: ${stars}/${total}`,
     }
     openStories() {
       this.setScreen("stories");
+    }
+    openCharacter() {
+      this.setScreen("character");
     }
     getTotalCollectedStars() {
       let total = 0;
@@ -4794,8 +5008,16 @@ Stars: ${stars}/${total}`,
         episodes: createDefaultEpisodes(),
         orbsUnlockedCheat: false,
         muted: this.saveData.muted,
-        language: this.saveData.language
+        language: detectDeviceLanguage(),
+        languageManual: false
       };
+      const wasMuted = this.saveData.muted;
+      this.audio?.setMusicVolume(this.saveData.musicVolume);
+      this.audio?.setSfxVolume(this.saveData.sfxVolume);
+      if (wasMuted) {
+        this.audio?.setMuted(true);
+      }
+      this.syncDocumentLanguage();
       this.starsCollected = 0;
       this.runStarMask = 0;
       persistSaveData(this.saveData);
@@ -4839,6 +5061,7 @@ Stars: ${stars}/${total}`,
     }
     toggleLanguage() {
       this.saveData.language = this.saveData.language === "en" ? "ru" : "en";
+      this.saveData.languageManual = true;
       this.syncDocumentLanguage();
       persistSaveData(this.saveData);
       if (this.startHintText?.active) {
@@ -4867,7 +5090,7 @@ Stars: ${stars}/${total}`,
       this.selectLevel(0);
     }
     selectLevel(idx) {
-      const clamped = import_phaser2.default.Math.Clamp(idx, 0, LEVELS.length - 1);
+      const clamped = import_phaser3.default.Math.Clamp(idx, 0, LEVELS.length - 1);
       this.lives = this.maxLives;
       this.enemiesDefeated = 0;
       this.levelIndex = clamped;
@@ -5118,7 +5341,7 @@ Stars: ${stars}/${total}`,
         const baseY = cp.y + CHECKPOINT_GROUND_SINK;
         const flagLowY = baseY - CHECKPOINT_FLAG_LOW_OFFSET;
         const flagTopY = baseY - CHECKPOINT_FLAG_TOP_OFFSET;
-        const glow = this.add.image(cp.x + 6, flagTopY - 4, "checkpoint_glow").setOrigin(0.5, 0.5).setScale(0.25).setAlpha(0).setBlendMode(import_phaser2.default.BlendModes.ADD).setDepth(6.2);
+        const glow = this.add.image(cp.x + 6, flagTopY - 4, "checkpoint_glow").setOrigin(0.5, 0.5).setScale(0.25).setAlpha(0).setBlendMode(import_phaser3.default.BlendModes.ADD).setDepth(6.2);
         levelGroup.add(glow);
         const pole = this.add.image(cp.x, baseY, "checkpoint_pole_v3").setOrigin(0.5, 1).setScale(CHECKPOINT_POLE_SCALE).setDepth(6.4);
         levelGroup.add(pole);
@@ -5158,7 +5381,7 @@ Stars: ${stars}/${total}`,
       }
       const doorVisualY = level.doorPos.y + DOOR_GROUND_SINK;
       this.doorGlow = this.add.image(level.doorPos.x, doorVisualY, "door_portal_glow").setOrigin(0.5, 1).setScale(DOOR_SCALE).setDepth(5.5).setVisible(false);
-      this.doorAura = this.add.image(level.doorPos.x, doorVisualY, "door_threshold_aura").setOrigin(0.5, 1).setScale(DOOR_SCALE * 1.18).setDepth(5.6).setBlendMode(import_phaser2.default.BlendModes.ADD).setVisible(false);
+      this.doorAura = this.add.image(level.doorPos.x, doorVisualY, "door_threshold_aura").setOrigin(0.5, 1).setScale(DOOR_SCALE * 1.18).setDepth(5.6).setBlendMode(import_phaser3.default.BlendModes.ADD).setVisible(false);
       this.doorLeafLeft = this.add.image(level.doorPos.x + DOOR_LEFT_HINGE_OFFSET, doorVisualY, "door_leaf_left").setOrigin(58 / 256, 1).setScale(DOOR_SCALE).setDepth(6);
       this.doorLeafRight = this.add.image(level.doorPos.x + DOOR_RIGHT_HINGE_OFFSET, doorVisualY, "door_leaf_right").setOrigin(198 / 256, 1).setScale(DOOR_SCALE).setDepth(6);
       this.doorSprite = this.physics.add.sprite(level.doorPos.x, doorVisualY, "door_arch").setOrigin(0.5, 1).setScale(DOOR_SCALE).setDepth(6.2);
@@ -5254,7 +5477,7 @@ Stars: ${stars}/${total}`,
         bBody.updateFromGameObject();
         bBody.prev.copy(bBody.position);
         bBody.prevFrame.copy(bBody.position);
-        batSprite.play({ key: "bat_fly", startFrame: import_phaser2.default.Math.Between(0, 9) });
+        batSprite.play({ key: "bat_fly", startFrame: import_phaser3.default.Math.Between(0, 9) });
         levelGroup.add(batSprite);
         const barY = startY - 34;
         const hpBarBg = this.add.rectangle(b.x, barY, ENEMY_HP_BAR_W + 2, ENEMY_HP_BAR_H + 2, 1838863, 0.85).setOrigin(0.5, 0.5).setDepth(14);
@@ -5263,7 +5486,7 @@ Stars: ${stars}/${total}`,
         levelGroup.add(hpBarFill);
         const midX = (b.minX + b.maxX) * 0.5;
         const halfSpan = Math.max(1, (b.maxX - b.minX) * 0.5);
-        const initNorm = import_phaser2.default.Math.Clamp((b.x - midX) / halfSpan, -1, 1);
+        const initNorm = import_phaser3.default.Math.Clamp((b.x - midX) / halfSpan, -1, 1);
         this.bats.push({
           sprite: batSprite,
           minX: b.minX,
@@ -5580,7 +5803,7 @@ Stars: ${stars}/${total}`,
           }
         });
       }
-      const ring = this.add.image(cp.x, cp.flagTopY - 12, "unlock_ring_px").setOrigin(0.5).setScale(0.14).setAlpha(0.95).setBlendMode(import_phaser2.default.BlendModes.ADD).setDepth(19);
+      const ring = this.add.image(cp.x, cp.flagTopY - 12, "unlock_ring_px").setOrigin(0.5).setScale(0.14).setAlpha(0.95).setBlendMode(import_phaser3.default.BlendModes.ADD).setDepth(19);
       this.tweens.add({
         targets: ring,
         scale: 0.86,
@@ -5605,7 +5828,7 @@ Stars: ${stars}/${total}`,
           cp.hoistSparkleTimer -= dt;
           if (cp.hoistSparkleTimer <= 0) {
             cp.hoistSparkleTimer = 0.065;
-            const curY = import_phaser2.default.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
+            const curY = import_phaser3.default.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
             this.spawnSparkleBurst(cp.x + 8, curY, 4, [16766784, 16775364, 16777215]);
           }
         }
@@ -5618,8 +5841,8 @@ Stars: ${stars}/${total}`,
       const strips = cp.flagStrips;
       const count = strips.length;
       if (count === 0) return;
-      const uProgress = import_phaser2.default.Math.Clamp(cp.unfurlProgress, 0, 1);
-      const flagY = import_phaser2.default.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
+      const uProgress = import_phaser3.default.Math.Clamp(cp.unfurlProgress, 0, 1);
+      const flagY = import_phaser3.default.Math.Linear(cp.flagLowY, cp.flagTopY, cp.raiseProgress);
       const attachX = cp.x + CHECKPOINT_FLAG_ATTACH_X;
       const gustStretch = cp.gustBoost * 0.09;
       const scaleX = CHECKPOINT_FLAG_SCALE * (0.58 + 0.42 * uProgress + gustStretch);
@@ -5640,10 +5863,10 @@ Stars: ${stars}/${total}`,
         const dx = -Math.pow(u, 1.55) * (0.65 + 0.55 * Math.cos(cp.wavePhase * 1.1 - u * 3.8)) * horizAmp;
         const crestShade = Math.cos(cp.wavePhase - u * 4.4) * pin;
         if (uProgress > 0.02) {
-          const shade = import_phaser2.default.Math.Clamp(0.93 + crestShade * 0.07, 0.85, 1);
-          const r = Math.round(import_phaser2.default.Math.Linear(198, 255, uProgress) * shade);
-          const g = Math.round(import_phaser2.default.Math.Linear(204, 251, uProgress) * shade);
-          const b = Math.round(import_phaser2.default.Math.Linear(210, 246, uProgress) * shade);
+          const shade = import_phaser3.default.Math.Clamp(0.93 + crestShade * 0.07, 0.85, 1);
+          const r = Math.round(import_phaser3.default.Math.Linear(198, 255, uProgress) * shade);
+          const g = Math.round(import_phaser3.default.Math.Linear(204, 251, uProgress) * shade);
+          const b = Math.round(import_phaser3.default.Math.Linear(210, 246, uProgress) * shade);
           strip.setTint(r << 16 | g << 8 | b);
         } else {
           strip.setTint(13028562);
@@ -5711,7 +5934,7 @@ Stars: ${stars}/${total}`,
       const minZoom = isBossLevel ? 0.81 : 0.92;
       const maxZoom = isBossLevel ? 1.49 : 1.68;
       const fitWorldZoom = Math.max(vw / level.worldWidth, vh / level.worldHeight);
-      const targetZoom = import_phaser2.default.Math.Clamp(Math.min(vw / refW, vh / refH), minZoom, maxZoom);
+      const targetZoom = import_phaser3.default.Math.Clamp(Math.min(vw / refW, vh / refH), minZoom, maxZoom);
       this.baseZoom = Math.max(targetZoom, fitWorldZoom);
       if (!this.zoomPulseActive) {
         this.cameras.main.setZoom(this.baseZoom * dpr);
@@ -5746,7 +5969,7 @@ Stars: ${stars}/${total}`,
         flameDown = true;
       }
       if (Math.abs(touchInputState.moveX) > 0.01) {
-        moveX = import_phaser2.default.Math.Clamp(moveX + touchInputState.moveX, -1, 1);
+        moveX = import_phaser3.default.Math.Clamp(moveX + touchInputState.moveX, -1, 1);
       }
       if (touchInputState.jumpDown) {
         jumpDown = true;
@@ -5761,7 +5984,7 @@ Stars: ${stars}/${total}`,
           if (!pad) continue;
           const axisX = pad.axes[0] ?? 0;
           if (Math.abs(axisX) > 0.25) {
-            moveX = import_phaser2.default.Math.Clamp(moveX + (axisX > 0 ? 1 : -1), -1, 1);
+            moveX = import_phaser3.default.Math.Clamp(moveX + (axisX > 0 ? 1 : -1), -1, 1);
           }
           if (pad.buttons[14]?.pressed) moveX = -1;
           if (pad.buttons[15]?.pressed) moveX = 1;
@@ -5806,7 +6029,7 @@ Stars: ${stars}/${total}`,
         if (h.hitFlashTimer > 0) {
           h.hitFlashTimer = Math.max(0, h.hitFlashTimer - dt);
           if (h.hitFlashTimer === 0) {
-            h.sprite.clearTint().setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+            h.sprite.clearTint().setTintMode(import_phaser3.default.TintModes.MULTIPLY);
           }
         }
         h.sprite.x += h.dir * h.speed * dt;
@@ -5831,7 +6054,7 @@ Stars: ${stars}/${total}`,
         if (b.hitFlashTimer > 0) {
           b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
           if (b.hitFlashTimer === 0) {
-            b.sprite.clearTint().setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+            b.sprite.clearTint().setTintMode(import_phaser3.default.TintModes.MULTIPLY);
           }
         }
         b.prevX = b.sprite.x;
@@ -5914,7 +6137,7 @@ Stars: ${stars}/${total}`,
         this.airborneAnimGrace = 0;
         if (landedFromFall) {
           this.spawnDustBurst(this.player.x, this.player.y, 5);
-          const landVol = import_phaser2.default.Math.Clamp(0.4 + fallDuration * 0.25, 0.4, 0.62);
+          const landVol = import_phaser3.default.Math.Clamp(0.4 + fallDuration * 0.25, 0.4, 0.62);
           const landRate = 0.94 + Math.random() * 0.12;
           this.audio.playSfx("sfx_land", landVol, landRate);
           this.runStepSoundTimer = 0.14;
@@ -6096,7 +6319,7 @@ Stars: ${stars}/${total}`,
       boss.vx = 0;
       boss.vy = 0;
       boss.sprite.y = boss.groundY;
-      boss.targetX = import_phaser2.default.Math.Clamp(this.player.x, boss.minX, boss.maxX);
+      boss.targetX = import_phaser3.default.Math.Clamp(this.player.x, boss.minX, boss.maxX);
       boss.targetY = this.player.y;
       boss.dir = boss.targetX >= boss.sprite.x ? 1 : -1;
       boss.dustTimer = 0;
@@ -6154,7 +6377,7 @@ Stars: ${stars}/${total}`,
       if (boss.hitFlashTimer > 0) {
         boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - dt);
         if (boss.hitFlashTimer === 0) {
-          boss.sprite.clearTint().setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+          boss.sprite.clearTint().setTintMode(import_phaser3.default.TintModes.MULTIPLY);
         }
       }
       if (boss.jumpRamCooldown > 0) {
@@ -6225,7 +6448,7 @@ Stars: ${stars}/${total}`,
         this.applyBossScale(1, 1);
         if (boss.hitFlashTimer <= 0) {
           const ragePulse = 0.5 + 0.5 * Math.sin(this.animTime * 10);
-          boss.sprite.setTint(ragePulse > 0.5 ? 16747122 : 16757398).setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+          boss.sprite.setTint(ragePulse > 0.5 ? 16747122 : 16757398).setTintMode(import_phaser3.default.TintModes.MULTIPLY);
         }
         boss.dustTimer -= dt;
         if (boss.dustTimer <= 0) {
@@ -6243,7 +6466,7 @@ Stars: ${stars}/${total}`,
           boss.dustTimer = 0;
           boss.snortTimer = 0;
           if (boss.hitFlashTimer <= 0) {
-            boss.sprite.setTint(16759456).setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+            boss.sprite.setTint(16759456).setTintMode(import_phaser3.default.TintModes.MULTIPLY);
           }
           boss.sprite.play("boss_bull_charge", true);
           this.applyBossScale(1, 1);
@@ -6272,13 +6495,13 @@ Stars: ${stars}/${total}`,
         }
         const hitWall = boss.dir === -1 && boss.sprite.x <= boss.minX || boss.dir === 1 && boss.sprite.x >= boss.maxX;
         if (hitWall || boss.stateTimer <= 0) {
-          boss.sprite.x = import_phaser2.default.Math.Clamp(boss.sprite.x, boss.minX, boss.maxX);
+          boss.sprite.x = import_phaser3.default.Math.Clamp(boss.sprite.x, boss.minX, boss.maxX);
           boss.vx = 0;
           boss.state = "recover";
           boss.stateTimer = 0.85;
           boss.sprite.setAngle(0);
           if (boss.hitFlashTimer <= 0) {
-            boss.sprite.clearTint().setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+            boss.sprite.clearTint().setTintMode(import_phaser3.default.TintModes.MULTIPLY);
           }
           boss.sprite.play("boss_bull_recover", true);
           this.applyBossScale(1, 1);
@@ -6291,7 +6514,7 @@ Stars: ${stars}/${total}`,
         boss.vx = 0;
         boss.vy = 0;
         boss.sprite.y = boss.groundY;
-        boss.targetX = import_phaser2.default.Math.Clamp(this.player.x, boss.minX, boss.maxX);
+        boss.targetX = import_phaser3.default.Math.Clamp(this.player.x, boss.minX, boss.maxX);
         boss.targetY = this.player.y;
         boss.dir = boss.targetX >= boss.sprite.x ? 1 : -1;
         boss.sprite.setFlipX(boss.dir > 0);
@@ -6299,7 +6522,7 @@ Stars: ${stars}/${total}`,
         this.applyBossScale(1, 1);
         if (boss.hitFlashTimer <= 0) {
           const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 10);
-          boss.sprite.setTint(pulse > 0.5 ? 16742496 : 16755340).setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+          boss.sprite.setTint(pulse > 0.5 ? 16742496 : 16755340).setTintMode(import_phaser3.default.TintModes.MULTIPLY);
         }
         boss.dustTimer -= dt;
         if (boss.dustTimer <= 0) {
@@ -6320,7 +6543,7 @@ Stars: ${stars}/${total}`,
           this.spawnDustBurst(boss.sprite.x - boss.dir * 30, boss.groundY, 8);
         }
       } else if (boss.state === "jump_run") {
-        boss.targetX = import_phaser2.default.Math.Clamp(this.player.x, boss.minX, boss.maxX);
+        boss.targetX = import_phaser3.default.Math.Clamp(this.player.x, boss.minX, boss.maxX);
         boss.targetY = this.player.y;
         const dxToTarget = boss.targetX - boss.sprite.x;
         if (Math.abs(dxToTarget) > 30) {
@@ -6334,7 +6557,7 @@ Stars: ${stars}/${total}`,
         } else {
           boss.vx += Math.sign(targetVx - boss.vx) * accel;
         }
-        boss.sprite.x = import_phaser2.default.Math.Clamp(boss.sprite.x + boss.vx * dt, boss.minX, boss.maxX);
+        boss.sprite.x = import_phaser3.default.Math.Clamp(boss.sprite.x + boss.vx * dt, boss.minX, boss.maxX);
         boss.sprite.y = boss.groundY;
         boss.sprite.setFlipX(boss.dir > 0);
         boss.sprite.setAngle(0);
@@ -6351,12 +6574,12 @@ Stars: ${stars}/${total}`,
           boss.state = "jump_air";
           boss.stateTimer = 1.6;
           const isElevated = boss.targetY < boss.groundY - 30;
-          const apexY = isElevated ? import_phaser2.default.Math.Clamp(boss.targetY + 8, boss.groundY - 260, boss.groundY - 105) : boss.groundY - 115;
+          const apexY = isElevated ? import_phaser3.default.Math.Clamp(boss.targetY + 8, boss.groundY - 260, boss.groundY - 105) : boss.groundY - 115;
           const rise = Math.max(105, boss.groundY - apexY);
           boss.vy = -Math.sqrt(2 * BOSS_GRAVITY * rise);
           const tApex = -boss.vy / BOSS_GRAVITY;
           const tHit = isElevated ? tApex : tApex * 1.45;
-          boss.vx = import_phaser2.default.Math.Clamp((boss.targetX - boss.sprite.x) / Math.max(0.24, tHit), -560, 560);
+          boss.vx = import_phaser3.default.Math.Clamp((boss.targetX - boss.sprite.x) / Math.max(0.24, tHit), -560, 560);
           if (Math.abs(boss.vx) > 25) {
             boss.dir = boss.vx >= 0 ? 1 : -1;
           }
@@ -6368,7 +6591,7 @@ Stars: ${stars}/${total}`,
         }
       } else if (boss.state === "jump_air") {
         boss.vy += BOSS_GRAVITY * dt;
-        boss.sprite.x = import_phaser2.default.Math.Clamp(boss.sprite.x + boss.vx * dt, boss.minX, boss.maxX);
+        boss.sprite.x = import_phaser3.default.Math.Clamp(boss.sprite.x + boss.vx * dt, boss.minX, boss.maxX);
         boss.sprite.y += boss.vy * dt;
         boss.sprite.setFlipX(boss.dir > 0);
         boss.sprite.setAngle(0);
@@ -6381,7 +6604,7 @@ Stars: ${stars}/${total}`,
           boss.stateTimer = 0.52;
           boss.sprite.setAngle(0);
           if (boss.hitFlashTimer <= 0) {
-            boss.sprite.clearTint().setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+            boss.sprite.clearTint().setTintMode(import_phaser3.default.TintModes.MULTIPLY);
           }
           boss.sprite.play("boss_bull_jump_land", true);
           this.applyBossScale(1, 1);
@@ -6437,7 +6660,7 @@ Stars: ${stars}/${total}`,
       else flame.destroy();
       boss.hp = Math.max(0, boss.hp - dmg);
       boss.hitFlashTimer = 0.14;
-      boss.sprite.setTint(16765056).setTintMode(import_phaser2.default.TintModes.FILL);
+      boss.sprite.setTint(16765056).setTintMode(import_phaser3.default.TintModes.FILL);
       this.audio.playSfx("sfx_boss_hit", 0.72);
       this.spawnFlameImpact(fx, fy, powerScale, boss.hp <= 0, dir);
       this.spawnFloatingPopup(boss.sprite.x, boss.sprite.y - 108, `-${dmg}`, "#ffdf78");
@@ -6449,7 +6672,7 @@ Stars: ${stars}/${total}`,
     defeatBoss() {
       const boss = this.boss;
       if (!boss) return;
-      const bx = import_phaser2.default.Math.Clamp(boss.sprite.x, boss.minX + 20, boss.maxX - 45);
+      const bx = import_phaser3.default.Math.Clamp(boss.sprite.x, boss.minX + 20, boss.maxX - 45);
       const by = boss.sprite.y - 54;
       const keyY = boss.groundY - 40;
       boss.sprite.destroy();
@@ -6497,8 +6720,8 @@ Stars: ${stars}/${total}`,
         this.landAnimTimer = 0;
         this.runStopping = false;
         const animDur = Math.max(0.14, this.flameAnimDuration);
-        const progress = import_phaser2.default.Math.Clamp(1 - this.flameAnimTimer / animDur, 0, 1);
-        this.player.anims.timeScale = import_phaser2.default.Math.Clamp(0.33 / animDur, 0.9, 2.2);
+        const progress = import_phaser3.default.Math.Clamp(1 - this.flameAnimTimer / animDur, 0, 1);
+        this.player.anims.timeScale = import_phaser3.default.Math.Clamp(0.33 / animDur, 0.9, 2.2);
         if (this.player.texture.key !== "dragon_boy_flame_sheet") {
           this.player.play("dragon_boy_breath", true);
         }
@@ -6525,11 +6748,11 @@ Stars: ${stars}/${total}`,
           this.flameMouthGlow.setPosition(mouthX, mouthY);
           const powerScale = this.getFlamePowerScale(this.flameStats.damage);
           if (this.pendingFlameShot) {
-            const chargeU = import_phaser2.default.Math.Clamp(progress / 0.18, 0, 1);
+            const chargeU = import_phaser3.default.Math.Clamp(progress / 0.18, 0, 1);
             this.flameMouthGlow.setScale((0.18 + chargeU * 0.28) * powerScale);
             this.flameMouthGlow.setAlpha(0.35 + chargeU * 0.5);
           } else {
-            const fadeU = import_phaser2.default.Math.Clamp((progress - 0.18) / 0.82, 0, 1);
+            const fadeU = import_phaser3.default.Math.Clamp((progress - 0.18) / 0.82, 0, 1);
             const flicker = 0.88 + 0.12 * Math.sin(this.animTime * 55);
             this.flameMouthGlow.setScale(0.52 * (1 - fadeU * 0.65) * powerScale * flicker);
             this.flameMouthGlow.setAlpha((1 - fadeU) * 0.72 * flicker);
@@ -6572,7 +6795,7 @@ Stars: ${stars}/${total}`,
         this.landAnimTimer = 0;
         this.runStopping = false;
         const effectiveSpeed = Math.max(absVx, Math.abs(moveX) * 140);
-        const rate = import_phaser2.default.Math.Clamp(effectiveSpeed / MOVE_SPEED, 0.8, 1.35);
+        const rate = import_phaser3.default.Math.Clamp(effectiveSpeed / MOVE_SPEED, 0.8, 1.35);
         const curAnim = this.player.anims.isPlaying ? this.player.anims.currentAnim?.key : void 0;
         if (curAnim !== "dragon_boy_run_start" && curAnim !== "dragon_boy_run_loop") {
           const fromIdle = this.player.texture.key === "dragon_boy_idle" || this.player.texture.key === "dragon_boy_happy" || curAnim === "dragon_boy_run_stop";
@@ -6619,7 +6842,7 @@ Stars: ${stars}/${total}`,
       }
     }
     getFlamePowerScale(damage) {
-      return import_phaser2.default.Math.Clamp(1 + (Math.max(1, damage) - 1) * 0.12, 0.92, 1.48);
+      return import_phaser3.default.Math.Clamp(1 + (Math.max(1, damage) - 1) * 0.12, 0.92, 1.48);
     }
     findActiveFlame(sprite) {
       return this.activeFlames.find((af) => af.sprite === sprite);
@@ -6644,7 +6867,7 @@ Stars: ${stars}/${total}`,
       const cooldown = Math.max(0.12, this.flameStats.cooldown);
       this.flameCooldown = cooldown;
       gameBus.emit("hud:cooldown", this.flameCooldown, cooldown);
-      const animDur = import_phaser2.default.Math.Clamp(cooldown * 0.65, 0.16, 0.34);
+      const animDur = import_phaser3.default.Math.Clamp(cooldown * 0.65, 0.16, 0.34);
       this.flameAnimDuration = animDur;
       this.flameAnimTimer = animDur;
       this.pendingFlameShot = true;
@@ -6653,7 +6876,7 @@ Stars: ${stars}/${total}`,
       this.idleBlinkActive = 0;
       this.landAnimTimer = 0;
       this.runStopping = false;
-      this.player.anims.timeScale = import_phaser2.default.Math.Clamp(0.33 / animDur, 0.9, 2.2);
+      this.player.anims.timeScale = import_phaser3.default.Math.Clamp(0.33 / animDur, 0.9, 2.2);
       this.player.play("dragon_boy_breath", true);
       this.applyDragonScale();
       this.syncDragonBody();
@@ -6662,7 +6885,7 @@ Stars: ${stars}/${total}`,
       }
       const dir = this.facingDir;
       const powerScale = this.getFlamePowerScale(this.flameStats.damage);
-      this.flameMouthGlow = this.add.image(this.player.x + dir * 25, this.player.y - 34, "flame_aura_glow").setDepth(14).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.2 * powerScale).setAlpha(0.42);
+      this.flameMouthGlow = this.add.image(this.player.x + dir * 25, this.player.y - 34, "flame_aura_glow").setDepth(14).setBlendMode(import_phaser3.default.BlendModes.ADD).setScale(0.2 * powerScale).setAlpha(0.42);
     }
     spawnFlameProjectile() {
       if (!this.flameGroup || !this.player?.active || this.celebrating) return;
@@ -6670,7 +6893,7 @@ Stars: ${stars}/${total}`,
       const powerScale = this.getFlamePowerScale(stats.damage);
       const speed = Math.max(40, stats.speed);
       const maxRange = Math.max(36, stats.range);
-      const speedFactor = import_phaser2.default.Math.Clamp(speed / DEFAULT_FLAME_STATS.speed, 0.72, 2.1);
+      const speedFactor = import_phaser3.default.Math.Clamp(speed / DEFAULT_FLAME_STATS.speed, 0.72, 2.1);
       this.audio.playSfx("sfx_flame", Math.min(0.88, 0.68 + (powerScale - 1) * 0.3));
       const dir = this.facingDir >= 0 ? 1 : -1;
       const mouthX = this.player.x + dir * 27;
@@ -6682,7 +6905,7 @@ Stars: ${stars}/${total}`,
       const baseScaleY = 0.26 * powerScale;
       const flame = this.physics.add.sprite(spawnX, spawnY, "flame_stream_sheet", 0).setOrigin(0.5, 0.5).setScale(baseScaleX * 0.72, baseScaleY * 0.72).setFlipX(dir < 0).setDepth(12);
       flame.play("flame_stream_loop");
-      flame.anims.timeScale = import_phaser2.default.Math.Clamp(0.85 + speedFactor * 0.25, 0.85, 1.55);
+      flame.anims.timeScale = import_phaser3.default.Math.Clamp(0.85 + speedFactor * 0.25, 0.85, 1.55);
       this.flameGroup.add(flame);
       const fBody = flame.body;
       fBody.setSize(148, 76, false);
@@ -6692,11 +6915,11 @@ Stars: ${stars}/${total}`,
       fBody.prevFrame.copy(fBody.position);
       fBody.setAllowGravity(false);
       fBody.setVelocityX(dir * speed);
-      const aura = this.add.image(spawnX, spawnY, "flame_aura_glow").setDepth(11).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.62 * powerScale, 0.44 * powerScale).setAlpha(0.74);
-      const core = this.add.image(spawnX + dir * 10 * powerScale, spawnY, "flame_core_tex").setDepth(13).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.42 * powerScale, 0.34 * powerScale).setAlpha(0.95);
+      const aura = this.add.image(spawnX, spawnY, "flame_aura_glow").setDepth(11).setBlendMode(import_phaser3.default.BlendModes.ADD).setScale(0.62 * powerScale, 0.44 * powerScale).setAlpha(0.74);
+      const core = this.add.image(spawnX + dir * 10 * powerScale, spawnY, "flame_core_tex").setDepth(13).setBlendMode(import_phaser3.default.BlendModes.ADD).setScale(0.42 * powerScale, 0.34 * powerScale).setAlpha(0.95);
       const trailTints = [16767083, 16749604, 16733460, 14035724, 10360840];
       const trail = trailTints.map((tint, i) => {
-        const wisp = this.add.image(spawnX - dir * (i + 1) * 5, spawnY, "flame_wisp_tex").setOrigin(0.65, 0.5).setFlipX(dir < 0).setDepth(11.5 - i * 0.05).setBlendMode(import_phaser2.default.BlendModes.ADD).setTint(tint).setScale((0.5 - i * 0.072) * powerScale, (0.36 - i * 0.05) * powerScale).setAlpha(0.58 - i * 0.09);
+        const wisp = this.add.image(spawnX - dir * (i + 1) * 5, spawnY, "flame_wisp_tex").setOrigin(0.65, 0.5).setFlipX(dir < 0).setDepth(11.5 - i * 0.05).setBlendMode(import_phaser3.default.BlendModes.ADD).setTint(tint).setScale((0.5 - i * 0.072) * powerScale, (0.36 - i * 0.05) * powerScale).setAlpha(0.58 - i * 0.09);
         return {
           sprite: wisp,
           x: spawnX - dir * (i + 1) * 5,
@@ -6730,7 +6953,7 @@ Stars: ${stars}/${total}`,
       });
     }
     spawnMuzzleBurst(x, y, dir, powerScale, speedFactor) {
-      const flash = this.add.image(x + dir * 4, y, "flame_core_tex").setDepth(16).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.32 * powerScale).setAlpha(0.98);
+      const flash = this.add.image(x + dir * 4, y, "flame_core_tex").setDepth(16).setBlendMode(import_phaser3.default.BlendModes.ADD).setScale(0.32 * powerScale).setAlpha(0.98);
       this.tweens.add({
         targets: flash,
         x: x + dir * 14,
@@ -6743,7 +6966,7 @@ Stars: ${stars}/${total}`,
           if (flash.active) flash.destroy();
         }
       });
-      const ring = this.add.image(x + dir * 6, y, "flame_ring_tex").setDepth(15).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.14 * powerScale, 0.28 * powerScale).setAlpha(0.92);
+      const ring = this.add.image(x + dir * 6, y, "flame_ring_tex").setDepth(15).setBlendMode(import_phaser3.default.BlendModes.ADD).setScale(0.14 * powerScale, 0.28 * powerScale).setAlpha(0.92);
       this.tweens.add({
         targets: ring,
         x: x + dir * (22 + speedFactor * 8),
@@ -6763,8 +6986,8 @@ Stars: ${stars}/${total}`,
         { deg: 24, dist: 30, sx: 0.5, sy: 0.25, tint: 15219474, dur: 170 }
       ];
       for (const t of tongues) {
-        const rad = import_phaser2.default.Math.DegToRad(t.deg);
-        const tongue = this.add.image(x + dir * 3, y, "flame_wisp_tex").setOrigin(0.15, 0.5).setFlipX(dir < 0).setAngle(dir > 0 ? t.deg : -t.deg).setDepth(15).setBlendMode(import_phaser2.default.BlendModes.ADD).setTint(t.tint).setScale(t.sx * 0.35 * powerScale, t.sy * 0.55 * powerScale).setAlpha(0.95);
+        const rad = import_phaser3.default.Math.DegToRad(t.deg);
+        const tongue = this.add.image(x + dir * 3, y, "flame_wisp_tex").setOrigin(0.15, 0.5).setFlipX(dir < 0).setAngle(dir > 0 ? t.deg : -t.deg).setDepth(15).setBlendMode(import_phaser3.default.BlendModes.ADD).setTint(t.tint).setScale(t.sx * 0.35 * powerScale, t.sy * 0.55 * powerScale).setAlpha(0.95);
         const travel = t.dist * powerScale * (0.85 + speedFactor * 0.2);
         this.tweens.add({
           targets: tongue,
@@ -6796,12 +7019,12 @@ Stars: ${stars}/${total}`,
         scaleY: { start: 0.45 * powerScale, end: 0.08 },
         alpha: { start: 1, end: 0 },
         lifespan: { min: 150, max: 310 },
-        blendMode: import_phaser2.default.BlendModes.ADD,
+        blendMode: import_phaser3.default.BlendModes.ADD,
         rotate: {
           onEmit: (p) => {
             const vx = p?.velocityX ?? dir;
             const vy = p?.velocityY ?? 0;
-            return import_phaser2.default.Math.RadToDeg(Math.atan2(vy, vx));
+            return import_phaser3.default.Math.RadToDeg(Math.atan2(vy, vx));
           }
         },
         emitting: false
@@ -6820,7 +7043,7 @@ Stars: ${stars}/${total}`,
         alpha: { start: 0.96, end: 0 },
         lifespan: { min: 200, max: 420 },
         tint: [16774832, 16755243, 16732699],
-        blendMode: import_phaser2.default.BlendModes.ADD,
+        blendMode: import_phaser3.default.BlendModes.ADD,
         emitting: false
       });
       emitter.setDepth(17);
@@ -6862,7 +7085,7 @@ Stars: ${stars}/${total}`,
         alpha: { start: 0.9, end: 0 },
         lifespan: { min: 260, max: 520 },
         tint: [16773798, 16751398, 15221268],
-        blendMode: import_phaser2.default.BlendModes.ADD,
+        blendMode: import_phaser3.default.BlendModes.ADD,
         emitting: false
       });
       emitter.setDepth(16);
@@ -6872,7 +7095,7 @@ Stars: ${stars}/${total}`,
     }
     spawnFlameImpact(x, y, powerScale, isKill, dir) {
       const burstScale = powerScale * (isKill ? 1.24 : 1);
-      const core = this.add.image(x, y, "flame_core_tex").setDepth(19).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.42 * burstScale).setAlpha(1);
+      const core = this.add.image(x, y, "flame_core_tex").setDepth(19).setBlendMode(import_phaser3.default.BlendModes.ADD).setScale(0.42 * burstScale).setAlpha(1);
       this.tweens.add({
         targets: core,
         scale: 1.35 * burstScale,
@@ -6883,7 +7106,7 @@ Stars: ${stars}/${total}`,
           if (core.active) core.destroy();
         }
       });
-      const ring = this.add.image(x, y, "flame_ring_tex").setDepth(18).setBlendMode(import_phaser2.default.BlendModes.ADD).setScale(0.18 * burstScale).setAlpha(0.95);
+      const ring = this.add.image(x, y, "flame_ring_tex").setDepth(18).setBlendMode(import_phaser3.default.BlendModes.ADD).setScale(0.18 * burstScale).setAlpha(0.95);
       this.tweens.add({
         targets: ring,
         scale: 0.96 * burstScale,
@@ -6896,10 +7119,10 @@ Stars: ${stars}/${total}`,
       });
       const petalCount = isKill ? 6 : 4;
       for (let i = 0; i < petalCount; i++) {
-        const angleDeg = 360 / petalCount * i + import_phaser2.default.Math.Between(-14, 14);
-        const rad = import_phaser2.default.Math.DegToRad(angleDeg);
-        const petal = this.add.image(x, y, "flame_wisp_tex").setDepth(17).setBlendMode(import_phaser2.default.BlendModes.ADD).setAngle(angleDeg).setTint(i % 2 === 0 ? 16757558 : 16734744).setScale(0.32 * burstScale, 0.24 * burstScale).setAlpha(0.92);
-        const dist = import_phaser2.default.Math.FloatBetween(20, 38) * burstScale;
+        const angleDeg = 360 / petalCount * i + import_phaser3.default.Math.Between(-14, 14);
+        const rad = import_phaser3.default.Math.DegToRad(angleDeg);
+        const petal = this.add.image(x, y, "flame_wisp_tex").setDepth(17).setBlendMode(import_phaser3.default.BlendModes.ADD).setAngle(angleDeg).setTint(i % 2 === 0 ? 16757558 : 16734744).setScale(0.32 * burstScale, 0.24 * burstScale).setAlpha(0.92);
+        const dist = import_phaser3.default.Math.FloatBetween(20, 38) * burstScale;
         this.tweens.add({
           targets: petal,
           x: x + Math.cos(rad) * dist,
@@ -6923,12 +7146,12 @@ Stars: ${stars}/${total}`,
         scaleY: { start: 0.5 * burstScale, end: 0.08 },
         alpha: { start: 1, end: 0 },
         lifespan: { min: 170, max: 340 },
-        blendMode: import_phaser2.default.BlendModes.ADD,
+        blendMode: import_phaser3.default.BlendModes.ADD,
         rotate: {
           onEmit: (p) => {
             const vx = p?.velocityX ?? 1;
             const vy = p?.velocityY ?? 0;
-            return import_phaser2.default.Math.RadToDeg(Math.atan2(vy, vx));
+            return import_phaser3.default.Math.RadToDeg(Math.atan2(vy, vx));
           }
         },
         emitting: false
@@ -6953,7 +7176,7 @@ Stars: ${stars}/${total}`,
         const dir = af.dir;
         if (af.dissipating) {
           af.dissipateTimer += dt;
-          const u = import_phaser2.default.Math.Clamp(af.dissipateTimer / af.dissipateDuration, 0, 1);
+          const u = import_phaser3.default.Math.Clamp(af.dissipateTimer / af.dissipateDuration, 0, 1);
           const fade = 1 - u;
           af.vx *= Math.pow(0.05, dt);
           af.sprite.x += af.vx * dt;
@@ -6986,8 +7209,8 @@ Stars: ${stars}/${total}`,
           continue;
         }
         const traveled = Math.abs(af.sprite.x - af.spawnX);
-        const rangeRatio = import_phaser2.default.Math.Clamp(traveled / af.maxRange, 0, 1);
-        const launchEase = import_phaser2.default.Math.Clamp(af.age / 0.075, 0, 1);
+        const rangeRatio = import_phaser3.default.Math.Clamp(traveled / af.maxRange, 0, 1);
+        const launchEase = import_phaser3.default.Math.Clamp(af.age / 0.075, 0, 1);
         const spawnGrow = 0.72 + 0.28 * (1 - Math.pow(1 - launchEase, 2));
         const tailTaper = rangeRatio > 0.84 ? 1 - (rangeRatio - 0.84) / 0.16 * 0.2 : 1;
         const wave1 = Math.sin(af.age * 34 + af.seed);
@@ -7017,8 +7240,8 @@ Stars: ${stars}/${total}`,
           const targetX = af.sprite.x - dir * (6 + (i + 1) * trailSpacing);
           const flutterY = Math.sin(af.age * 26 - node.phase + af.seed) * (2.6 + i * 1.15) * af.powerScale;
           const targetY = af.sprite.y + flutterY;
-          node.x = import_phaser2.default.Math.Linear(node.x, targetX, followRate);
-          node.y = import_phaser2.default.Math.Linear(node.y, targetY, followRate);
+          node.x = import_phaser3.default.Math.Linear(node.x, targetX, followRate);
+          node.y = import_phaser3.default.Math.Linear(node.y, targetY, followRate);
           node.sprite.setPosition(node.x, node.y);
           const nodePulse = 0.9 + 0.14 * Math.sin(af.age * 38 - i * 1.3 + af.seed);
           node.sprite.setScale(
@@ -7029,16 +7252,16 @@ Stars: ${stars}/${total}`,
         }
         af.emberTimer -= dt;
         if (af.emberTimer <= 0) {
-          af.emberTimer = import_phaser2.default.Math.Clamp(0.042 / Math.sqrt(af.speedFactor), 0.022, 0.05);
+          af.emberTimer = import_phaser3.default.Math.Clamp(0.042 / Math.sqrt(af.speedFactor), 0.022, 0.05);
           const emitX = af.sprite.x - dir * (10 * af.powerScale);
-          const emitY = af.sprite.y + import_phaser2.default.Math.FloatBetween(-6, 6) * af.powerScale;
+          const emitY = af.sprite.y + import_phaser3.default.Math.FloatBetween(-6, 6) * af.powerScale;
           this.spawnDirectionalEmbers(emitX, emitY, dir > 0 ? -1 : 1, af.powerScale > 1.2 ? 3 : 2, 0.72 * af.powerScale);
         }
         af.smokeTimer -= dt;
         if (af.smokeTimer <= 0) {
-          af.smokeTimer = import_phaser2.default.Math.Clamp(0.085 / Math.sqrt(af.speedFactor), 0.045, 0.1);
+          af.smokeTimer = import_phaser3.default.Math.Clamp(0.085 / Math.sqrt(af.speedFactor), 0.045, 0.1);
           const smokeX = af.sprite.x - dir * (18 * af.powerScale);
-          const smokeY = af.sprite.y + import_phaser2.default.Math.FloatBetween(-4, 4);
+          const smokeY = af.sprite.y + import_phaser3.default.Math.FloatBetween(-4, 4);
           this.spawnFlameSmoke(smokeX, smokeY, dir, 1, 0.75 * af.powerScale);
         }
         if (af.sprite.x < -80 || af.sprite.x > worldWidth + 80) {
@@ -7063,7 +7286,7 @@ Stars: ${stars}/${total}`,
       h.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (h.hp / h.maxHp));
       if (h.hp > 0) {
         h.hitFlashTimer = 0.12;
-        h.sprite.setTint(16765056).setTintMode(import_phaser2.default.TintModes.FILL);
+        h.sprite.setTint(16765056).setTintMode(import_phaser3.default.TintModes.FILL);
         this.audio.playSfx("sfx_boss_hit", 0.52, 1.25);
         this.spawnFlameImpact(hx, hy, powerScale, false, dir);
         this.spawnFloatingPopup(hx, hy - 18, `-${dmg}`, "#ffdf78");
@@ -7095,7 +7318,7 @@ Stars: ${stars}/${total}`,
       b.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (b.hp / b.maxHp));
       if (b.hp > 0) {
         b.hitFlashTimer = 0.12;
-        b.sprite.setTint(16765056).setTintMode(import_phaser2.default.TintModes.FILL);
+        b.sprite.setTint(16765056).setTintMode(import_phaser3.default.TintModes.FILL);
         this.audio.playSfx("sfx_boss_hit", 0.52, 1.25);
         this.spawnFlameImpact(bx, by, powerScale, false, dir);
         this.spawnFloatingPopup(bx, by - 18, `-${dmg}`, "#ffdf78");
@@ -7128,7 +7351,7 @@ Stars: ${stars}/${total}`,
       body.setAllowGravity(true);
       body.setBounce(0.25, 0.35);
       body.setDragX(160);
-      body.setVelocity(import_phaser2.default.Math.Between(-55, 55), -230);
+      body.setVelocity(import_phaser3.default.Math.Between(-55, 55), -230);
       body.setCollideWorldBounds(false);
       body.setSize(52, 46);
       body.setOffset(6, 5);
@@ -7150,7 +7373,7 @@ Stars: ${stars}/${total}`,
       body.setAllowGravity(true);
       body.setBounce(0.25, 0.35);
       body.setDragX(160);
-      body.setVelocity(import_phaser2.default.Math.Between(-55, 55), -230);
+      body.setVelocity(import_phaser3.default.Math.Between(-55, 55), -230);
       body.setCollideWorldBounds(false);
       body.setSize(52, 52);
       body.setOffset(5, 5);
@@ -7226,8 +7449,8 @@ Stars: ${stars}/${total}`,
       this.coinDrops = this.coinDrops.filter((item) => item.sprite !== coin);
       const cam = this.cameras.main;
       const { width: vw, height: vh, dpr } = getLogicalSize(this);
-      const screenX = import_phaser2.default.Math.Clamp(((cx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
-      const screenY = import_phaser2.default.Math.Clamp(((cy - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
+      const screenX = import_phaser3.default.Math.Clamp(((cx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
+      const screenY = import_phaser3.default.Math.Clamp(((cy - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
       this.saveData.coins += value;
       persistSaveData(this.saveData);
       this.audio.playSfx("sfx_gem", 0.68, 1.28);
@@ -7309,11 +7532,11 @@ Stars: ${stars}/${total}`,
           const wasAbove = this.playerPrevBottom <= prevMpTop + 8;
           const nowAtOrBelow = pBody.bottom >= mpBody.top - 1.5;
           if (movingDownRelative && wasAbove && nowAtOrBelow) {
-            const t = relVert > 1e-4 ? import_phaser2.default.Math.Clamp((prevMpTop - this.playerPrevBottom) / relVert, 0, 1) : 1;
-            const pLeftAtT = import_phaser2.default.Math.Linear(this.playerPrevLeft, pBody.left, t);
-            const pRightAtT = import_phaser2.default.Math.Linear(this.playerPrevRight, pBody.right, t);
-            const mpLeftAtT = import_phaser2.default.Math.Linear(prevMpLeft, mpBody.left, t);
-            const mpRightAtT = import_phaser2.default.Math.Linear(prevMpRight, mpBody.right, t);
+            const t = relVert > 1e-4 ? import_phaser3.default.Math.Clamp((prevMpTop - this.playerPrevBottom) / relVert, 0, 1) : 1;
+            const pLeftAtT = import_phaser3.default.Math.Linear(this.playerPrevLeft, pBody.left, t);
+            const pRightAtT = import_phaser3.default.Math.Linear(this.playerPrevRight, pBody.right, t);
+            const mpLeftAtT = import_phaser3.default.Math.Linear(prevMpLeft, mpBody.left, t);
+            const mpRightAtT = import_phaser3.default.Math.Linear(prevMpRight, mpBody.right, t);
             if (pRightAtT > mpLeftAtT - 4 && pLeftAtT < mpRightAtT + 4) {
               const carryDx = (1 - t) * mp.deltaX;
               this.shiftPlayer(carryDx, mpBody.top - pBody.bottom);
@@ -7372,7 +7595,7 @@ Stars: ${stars}/${total}`,
       const body = rock.body;
       body.setAllowGravity(false);
       body.setVelocityY(fallSpeed);
-      body.setAngularVelocity(import_phaser2.default.Math.Between(-90, 90));
+      body.setAngularVelocity(import_phaser3.default.Math.Between(-90, 90));
       body.setCircle(95, 33, 33);
       body.updateFromGameObject();
       body.prev.copy(body.position);
@@ -7435,8 +7658,8 @@ Stars: ${stars}/${total}`,
       this.keySprite = void 0;
       const cam = this.cameras.main;
       const { width: vw, height: vh, dpr } = getLogicalSize(this);
-      const screenX = import_phaser2.default.Math.Clamp(((kx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
-      const screenY = import_phaser2.default.Math.Clamp(((ky - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
+      const screenX = import_phaser3.default.Math.Clamp(((kx - cam.worldView.x) * cam.zoom + cam.x) / dpr, 20, vw - 20);
+      const screenY = import_phaser3.default.Math.Clamp(((ky - cam.worldView.y) * cam.zoom + cam.y) / dpr, 20, vh - 20);
       this.hasKey = true;
       this.audio.playSfx("sfx_gem", 0.7);
       this.spawnSparkleBurst(kx, ky, 16, [16766784, 16775388, 16777215]);
@@ -7490,9 +7713,9 @@ Stars: ${stars}/${total}`,
         });
       };
       const setDoorLeafTint = (t) => {
-        const r = Math.round(import_phaser2.default.Math.Linear(255, 156, t));
-        const g = Math.round(import_phaser2.default.Math.Linear(255, 102, t));
-        const b = Math.round(import_phaser2.default.Math.Linear(255, 61, t));
+        const r = Math.round(import_phaser3.default.Math.Linear(255, 156, t));
+        const g = Math.round(import_phaser3.default.Math.Linear(255, 102, t));
+        const b = Math.round(import_phaser3.default.Math.Linear(255, 61, t));
         const col = r << 16 | g << 8 | b;
         this.doorLeafLeft?.setTint(col);
         this.doorLeafRight?.setTint(col);
@@ -7525,7 +7748,7 @@ Stars: ${stars}/${total}`,
           const keyStartX = approachX + approachDir * 12;
           const keyStartY = doorY - 26;
           this.doorExitHalo?.destroy();
-          this.doorExitHalo = this.add.image(keyStartX, keyStartY, "door_threshold_aura").setOrigin(0.5, 0.5).setScale(0.22).setAlpha(0.75).setBlendMode(import_phaser2.default.BlendModes.ADD).setDepth(11.8);
+          this.doorExitHalo = this.add.image(keyStartX, keyStartY, "door_threshold_aura").setOrigin(0.5, 0.5).setScale(0.22).setAlpha(0.75).setBlendMode(import_phaser3.default.BlendModes.ADD).setDepth(11.8);
           this.doorExitProp?.destroy();
           this.doorExitProp = this.add.image(keyStartX, keyStartY, "hud_key_gold").setOrigin(0.5, 0.5).setScale(0.56).setAngle(approachDir * -32).setDepth(12);
           this.tweens.add({
@@ -7673,14 +7896,14 @@ Stars: ${stars}/${total}`,
                               if (!stillValid() || !this.player?.active) return;
                               const u = entryState.t;
                               const stepArc = Math.sin(u * Math.PI) * 3.5;
-                              this.player.x = import_phaser2.default.Math.Linear(startX, doorX, u);
-                              this.player.y = import_phaser2.default.Math.Linear(doorY, doorY - 6, u) - stepArc;
-                              const propScale = baseScale * import_phaser2.default.Math.Linear(1, 0.72, u);
+                              this.player.x = import_phaser3.default.Math.Linear(startX, doorX, u);
+                              this.player.y = import_phaser3.default.Math.Linear(doorY, doorY - 6, u) - stepArc;
+                              const propScale = baseScale * import_phaser3.default.Math.Linear(1, 0.72, u);
                               this.player.setScale(propScale, propScale);
-                              const alphaU = import_phaser2.default.Math.Clamp((u - 0.18) / 0.82, 0, 1);
+                              const alphaU = import_phaser3.default.Math.Clamp((u - 0.18) / 0.82, 0, 1);
                               this.player.setAlpha(1 - alphaU * alphaU);
-                              const warmG = Math.round(import_phaser2.default.Math.Linear(255, 240, u));
-                              const warmB = Math.round(import_phaser2.default.Math.Linear(255, 168, u));
+                              const warmG = Math.round(import_phaser3.default.Math.Linear(255, 240, u));
+                              const warmB = Math.round(import_phaser3.default.Math.Linear(255, 168, u));
                               this.player.setTint(255 << 16 | warmG << 8 | warmB);
                             },
                             onComplete: () => {
@@ -7727,7 +7950,7 @@ Stars: ${stars}/${total}`,
                                   ease: "Cubic.easeOut",
                                   onUpdate: () => {
                                     if (!stillValid()) return;
-                                    const s = DOOR_SCALE * import_phaser2.default.Math.Linear(1, 0.13, closeState.t);
+                                    const s = DOOR_SCALE * import_phaser3.default.Math.Linear(1, 0.13, closeState.t);
                                     this.doorLeafLeft?.setScale(s, DOOR_SCALE);
                                     this.doorLeafRight?.setScale(s, DOOR_SCALE);
                                     setDoorLeafTint(closeState.t);
@@ -7755,7 +7978,7 @@ Stars: ${stars}/${total}`,
                         ease: "Cubic.easeInOut",
                         onUpdate: () => {
                           if (!stillValid()) return;
-                          const s = DOOR_SCALE * import_phaser2.default.Math.Linear(1, 0.13, openState.t);
+                          const s = DOOR_SCALE * import_phaser3.default.Math.Linear(1, 0.13, openState.t);
                           this.doorLeafLeft?.setScale(s, DOOR_SCALE);
                           this.doorLeafRight?.setScale(s, DOOR_SCALE);
                           setDoorLeafTint(openState.t);
@@ -7779,10 +8002,10 @@ Stars: ${stars}/${total}`,
       this.lives -= 1;
       this.audio.playSfx("sfx_hurt", 0.72);
       this.cameras.main.shake(160, 8e-3);
-      this.player.setTint(16739179).setTintMode(import_phaser2.default.TintModes.FILL);
+      this.player.setTint(16739179).setTintMode(import_phaser3.default.TintModes.FILL);
       this.time.delayedCall(150, () => {
         if (this.player?.active) {
-          this.player.clearTint().setTintMode(import_phaser2.default.TintModes.MULTIPLY);
+          this.player.clearTint().setTintMode(import_phaser3.default.TintModes.MULTIPLY);
         }
       });
       this.emitHudState();
@@ -7890,10 +8113,10 @@ Stars: ${stars}/${total}`,
         const visH = vh / zoom;
         const maxScrollX = Math.max(1, level.worldWidth - visW);
         const maxScrollY = Math.max(1, level.worldHeight - visH);
-        const progX = import_phaser2.default.Math.Clamp(cam.worldView.x / maxScrollX, 0, 1);
-        const progY = import_phaser2.default.Math.Clamp(cam.worldView.y / maxScrollY, 0, 1);
-        const offsetX = import_phaser2.default.Math.Clamp((0.5 - progX) * 2 * this.bgAvailX, -this.bgAvailX, this.bgAvailX);
-        const offsetY = import_phaser2.default.Math.Clamp((0.5 - progY) * 2 * this.bgAvailY, -this.bgAvailY, this.bgAvailY);
+        const progX = import_phaser3.default.Math.Clamp(cam.worldView.x / maxScrollX, 0, 1);
+        const progY = import_phaser3.default.Math.Clamp(cam.worldView.y / maxScrollY, 0, 1);
+        const offsetX = import_phaser3.default.Math.Clamp((0.5 - progX) * 2 * this.bgAvailX, -this.bgAvailX, this.bgAvailX);
+        const offsetY = import_phaser3.default.Math.Clamp((0.5 - progY) * 2 * this.bgAvailY, -this.bgAvailY, this.bgAvailY);
         this.bgImage.setPosition(cam.width * 0.5 + offsetX, cam.height * 0.5 + offsetY);
       }
       if (this.bgSky && this.bgSky.visible) {
@@ -7932,6 +8155,8 @@ Stars: ${stars}/${total}`,
         shouldPlayChestOpen,
         orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
         muted: this.audio?.isMuted() ?? false,
+        musicVolume: this.audio?.getMusicVolume() ?? this.saveData.musicVolume ?? 0.15,
+        sfxVolume: this.audio?.getSfxVolume() ?? this.saveData.sfxVolume ?? 0.15,
         unlockedLevel: epProg.unlockedLevel,
         completedLevels: [...epProg.completedLevels],
         levelStars: { ...epProg.levelStars },
@@ -7972,6 +8197,8 @@ Stars: ${stars}/${total}`,
             episodeStarsTotal: LEVELS.length * 3,
             episodeChestOpened: Boolean(epProg.chestOpened),
             orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
+            musicVolume: scene.audio?.getMusicVolume() ?? scene.saveData.musicVolume ?? 0.15,
+            sfxVolume: scene.audio?.getSfxVolume() ?? scene.saveData.sfxVolume ?? 0.15,
             levelStars: { ...epProg.levelStars },
             levelStarMasks: { ...epProg.levelStarMasks },
             flameStats: { ...scene.flameStats },
@@ -8033,13 +8260,13 @@ Stars: ${stars}/${total}`,
           if (scene.screen === "playing") scene.setScreen("paused");
         },
         resume() {
-          if (scene.screen === "paused") scene.setScreen("playing");
+          if (scene.screen === "paused" || scene.screen === "level_settings") scene.setScreen("playing");
         },
         restart() {
           scene.startNewRun();
         },
         loadLevel(idx) {
-          const clamped = import_phaser2.default.Math.Clamp(idx, 0, LEVELS.length - 1);
+          const clamped = import_phaser3.default.Math.Clamp(idx, 0, LEVELS.length - 1);
           scene.levelIndex = clamped;
           scene.lives = scene.maxLives;
           scene.buildLevel(clamped);
@@ -8047,7 +8274,7 @@ Stars: ${stars}/${total}`,
           gameBus.emit("hud:level-intro", LEVELS[scene.levelIndex].id, scene.episodeIndex + 1);
         },
         selectEpisode(epIdx) {
-          const next = import_phaser2.default.Math.Clamp(Math.floor(epIdx), 0, EPISODE_COUNT - 1);
+          const next = import_phaser3.default.Math.Clamp(Math.floor(epIdx), 0, EPISODE_COUNT - 1);
           scene.episodeIndex = next;
           scene.saveData.currentEpisode = next;
           persistSaveData(scene.saveData);
@@ -8059,8 +8286,16 @@ Stars: ${stars}/${total}`,
         openSettings() {
           scene.openSettings();
         },
+        openLevelSettings() {
+          if (scene.screen === "playing" || scene.screen === "paused") {
+            scene.setScreen("level_settings");
+          }
+        },
         openStories() {
           scene.openStories();
+        },
+        openCharacter() {
+          scene.openCharacter();
         },
         unlockAllOrbs() {
           scene.unlockAllOrbs();
@@ -8086,10 +8321,10 @@ Stars: ${stars}/${total}`,
   };
 
   // src/scenes/HudScene.ts
-  var import_phaser4 = __toESM(require_phaser_global());
+  var import_phaser5 = __toESM(require_phaser_global());
 
   // src/scenes/StoriesController.ts
-  var import_phaser3 = __toESM(require_phaser_global());
+  var import_phaser4 = __toESM(require_phaser_global());
   var STORY_ORB_THRESHOLDS = [10, 25, 50, 75, 100];
   var StoriesController = class {
     constructor(scene, parent, callbacks) {
@@ -8182,7 +8417,7 @@ Stars: ${stars}/${total}`,
             const gx = cx + (spot.nx - 0.5) * dispW;
             const gy = bgCenterY + (spot.ny - 0.5) * dispH;
             const baseScale = spot.r * bgScale / 140;
-            const glow = this.scene.add.image(gx, gy, "checkpoint_glow").setTint(16764782).setAlpha(spot.alpha).setScale(baseScale).setBlendMode(import_phaser3.default.BlendModes.ADD);
+            const glow = this.scene.add.image(gx, gy, "checkpoint_glow").setTint(16764782).setAlpha(spot.alpha).setScale(baseScale).setBlendMode(import_phaser4.default.BlendModes.ADD);
             world.add(glow);
             this.candleGlows.push({
               img: glow,
@@ -8298,22 +8533,22 @@ Stars: ${stars}/${total}`,
       gfx.fillStyle(1313285, 0.45);
       gfx.fillRoundedRect(-halfW - 4, -halfH + 5, w + 8, h, 14);
       const leftTail = [
-        new import_phaser3.default.Math.Vector2(-halfW + 6, -halfH + 6),
-        new import_phaser3.default.Math.Vector2(-halfW - tailW, -halfH + 2),
-        new import_phaser3.default.Math.Vector2(-halfW - tailW * 0.62, 2),
-        new import_phaser3.default.Math.Vector2(-halfW - tailW, halfH + 8),
-        new import_phaser3.default.Math.Vector2(-halfW + 6, halfH + 4)
+        new import_phaser4.default.Math.Vector2(-halfW + 6, -halfH + 6),
+        new import_phaser4.default.Math.Vector2(-halfW - tailW, -halfH + 2),
+        new import_phaser4.default.Math.Vector2(-halfW - tailW * 0.62, 2),
+        new import_phaser4.default.Math.Vector2(-halfW - tailW, halfH + 8),
+        new import_phaser4.default.Math.Vector2(-halfW + 6, halfH + 4)
       ];
       gfx.fillStyle(9324304, 1);
       gfx.fillPoints(leftTail, true);
       gfx.lineStyle(2.5, 4923654, 1);
       gfx.strokePoints(leftTail, true);
       const rightTail = [
-        new import_phaser3.default.Math.Vector2(halfW - 6, -halfH + 6),
-        new import_phaser3.default.Math.Vector2(halfW + tailW, -halfH + 2),
-        new import_phaser3.default.Math.Vector2(halfW + tailW * 0.62, 2),
-        new import_phaser3.default.Math.Vector2(halfW + tailW, halfH + 8),
-        new import_phaser3.default.Math.Vector2(halfW - 6, halfH + 4)
+        new import_phaser4.default.Math.Vector2(halfW - 6, -halfH + 6),
+        new import_phaser4.default.Math.Vector2(halfW + tailW, -halfH + 2),
+        new import_phaser4.default.Math.Vector2(halfW + tailW * 0.62, 2),
+        new import_phaser4.default.Math.Vector2(halfW + tailW, halfH + 8),
+        new import_phaser4.default.Math.Vector2(halfW - 6, halfH + 4)
       ];
       gfx.fillStyle(9324304, 1);
       gfx.fillPoints(rightTail, true);
@@ -8400,7 +8635,7 @@ Stars: ${stars}/${total}`,
       c.add(shadow);
       let aura;
       if (unlocked && this.scene.textures.exists("checkpoint_glow")) {
-        aura = this.scene.add.image(0, glassOffsetY, "checkpoint_glow").setDisplaySize(glassRadius * 3.1, glassRadius * 3.1).setTint(16766566).setAlpha(0.55).setBlendMode(import_phaser3.default.BlendModes.ADD);
+        aura = this.scene.add.image(0, glassOffsetY, "checkpoint_glow").setDisplaySize(glassRadius * 3.1, glassRadius * 3.1).setTint(16766566).setAlpha(0.55).setBlendMode(import_phaser4.default.BlendModes.ADD);
         c.add(aura);
       }
       const texKey = unlocked ? "story_orb_unlocked" : "story_orb_locked";
@@ -8434,7 +8669,7 @@ Stars: ${stars}/${total}`,
         if (this.scene.textures.exists("sparkle_px")) {
           for (let s = 0; s < 4; s++) {
             const spScale = (compact ? 0.45 : 0.62) + s % 2 * 0.18;
-            const sp = this.scene.add.image(0, glassOffsetY, "sparkle_px").setTint(s % 2 === 0 ? 16774835 : 16765517).setScale(spScale).setAlpha(0.75).setBlendMode(import_phaser3.default.BlendModes.ADD);
+            const sp = this.scene.add.image(0, glassOffsetY, "sparkle_px").setTint(s % 2 === 0 ? 16774835 : 16765517).setScale(spScale).setAlpha(0.75).setBlendMode(import_phaser4.default.BlendModes.ADD);
             c.add(sp);
             sparkles.push({
               img: sp,
@@ -8508,9 +8743,9 @@ Stars: ${stars}/${total}`,
     }
     drawGreenPlayTriangle(gfx, r, hovered) {
       const pts = [
-        new import_phaser3.default.Math.Vector2(-r * 0.56, -r * 0.78),
-        new import_phaser3.default.Math.Vector2(r * 0.88, 0),
-        new import_phaser3.default.Math.Vector2(-r * 0.56, r * 0.78)
+        new import_phaser4.default.Math.Vector2(-r * 0.56, -r * 0.78),
+        new import_phaser4.default.Math.Vector2(r * 0.88, 0),
+        new import_phaser4.default.Math.Vector2(-r * 0.56, r * 0.78)
       ];
       gfx.fillStyle(hovered ? 10223526 : 5436008, hovered ? 0.45 : 0.28);
       gfx.fillTriangle(
@@ -8675,7 +8910,7 @@ Stars: ${stars}/${total}`,
       closeupHero.setScale(seriousScale);
       closeupLayer.add(closeupHero);
       const glintKey = this.scene.textures.exists("sparkle_px") ? "sparkle_px" : "hud_star";
-      const closeupGlint = this.scene.add.image(-125, -145, glintKey).setTint(16776160).setScale(0).setAlpha(0).setBlendMode(import_phaser3.default.BlendModes.ADD);
+      const closeupGlint = this.scene.add.image(-125, -145, glintKey).setTint(16776160).setScale(0).setAlpha(0).setBlendMode(import_phaser4.default.BlendModes.ADD);
       closeupLayer.add(closeupGlint);
       stage.add(closeupLayer);
       const worldLayer = this.scene.add.container(0, 0).setVisible(false);
@@ -8730,7 +8965,7 @@ Stars: ${stars}/${total}`,
         const mx = i * 173 % 1200 - 600;
         const my = i * 97 % 620 - 310;
         const depthFactor = i % 3 === 0 ? 1.85 : i % 3 === 1 ? 1.25 : 0.7;
-        const img = this.scene.add.image(mx, my, moteTex).setTint(i % 2 === 0 ? 16774064 : 10944488).setScale(0.35 + i % 4 * 0.22).setAlpha(0).setBlendMode(import_phaser3.default.BlendModes.ADD);
+        const img = this.scene.add.image(mx, my, moteTex).setTint(i % 2 === 0 ? 16774064 : 10944488).setScale(0.35 + i % 4 * 0.22).setAlpha(0).setBlendMode(import_phaser4.default.BlendModes.ADD);
         worldFg.add(img);
         motes.push({
           img,
@@ -8810,17 +9045,17 @@ Stars: ${stars}/${total}`,
       if (!this.scene.textures.exists("dust_px")) return;
       for (let i = 0; i < count; i++) {
         const img = this.scene.add.image(
-          x + import_phaser3.default.Math.FloatBetween(-12, 12),
-          y + import_phaser3.default.Math.FloatBetween(-8, 4),
+          x + import_phaser4.default.Math.FloatBetween(-12, 12),
+          y + import_phaser4.default.Math.FloatBetween(-8, 4),
           "dust_px"
-        ).setTint(tint).setScale(import_phaser3.default.Math.FloatBetween(0.9, 1.7)).setAlpha(0.88);
+        ).setTint(tint).setScale(import_phaser4.default.Math.FloatBetween(0.9, 1.7)).setAlpha(0.88);
         c.worldMid.add(img);
         c.dustPuffs.push({
           img,
-          vx: import_phaser3.default.Math.FloatBetween(-95, -20),
-          vy: import_phaser3.default.Math.FloatBetween(-75, -18),
+          vx: import_phaser4.default.Math.FloatBetween(-95, -20),
+          vy: import_phaser4.default.Math.FloatBetween(-75, -18),
           life: 0,
-          maxLife: import_phaser3.default.Math.FloatBetween(0.32, 0.55)
+          maxLife: import_phaser4.default.Math.FloatBetween(0.32, 0.55)
         });
       }
     }
@@ -8833,7 +9068,7 @@ Stars: ${stars}/${total}`,
       for (let i = 0; i < spikes * 2; i++) {
         const ang = i / (spikes * 2) * Math.PI * 2;
         const rad = i % 2 === 0 ? 94 : 44;
-        pts.push(new import_phaser3.default.Math.Vector2(Math.cos(ang) * rad, Math.sin(ang) * rad));
+        pts.push(new import_phaser4.default.Math.Vector2(Math.cos(ang) * rad, Math.sin(ang) * rad));
       }
       c.impactFlash.fillStyle(16734762, 0.94);
       c.impactFlash.fillPoints(pts, true);
@@ -8900,15 +9135,15 @@ Stars: ${stars}/${total}`,
       this.phaseElapsed += dt;
       if (this.phase === "zoom_in") {
         const dur = 0.9;
-        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        const u = import_phaser4.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
         const ease = u * u * (3 - 2 * u);
         const zoom = 1 + ease * 3.6;
         world.setScale(zoom);
         world.setPosition(
-          import_phaser3.default.Math.Linear(0, cx - this.activeOrbX * zoom, ease),
-          import_phaser3.default.Math.Linear(0, cy - this.activeOrbY * zoom, ease)
+          import_phaser4.default.Math.Linear(0, cx - this.activeOrbX * zoom, ease),
+          import_phaser4.default.Math.Linear(0, cy - this.activeOrbY * zoom, ease)
         );
-        const fadeU = import_phaser3.default.Math.Clamp((u - 0.42) / 0.58, 0, 1);
+        const fadeU = import_phaser4.default.Math.Clamp((u - 0.42) / 0.58, 0, 1);
         curtain.setAlpha(fadeU * fadeU);
         if (u >= 1) {
           curtain.setAlpha(1);
@@ -8922,7 +9157,7 @@ Stars: ${stars}/${total}`,
       }
       if (this.phase === "cutscene_fade_in") {
         const dur = 0.35;
-        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        const u = import_phaser4.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
         curtain.setAlpha(1 - u);
         this.cutsceneElapsed += dt;
         this.updateDustPuffs(cs, dt);
@@ -8946,7 +9181,7 @@ Stars: ${stars}/${total}`,
       }
       if (this.phase === "cutscene_fade_out") {
         const dur = 0.42;
-        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        const u = import_phaser4.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
         curtain.setAlpha(u);
         this.updateDustPuffs(cs, dt);
         if (u >= 1) {
@@ -8962,8 +9197,8 @@ Stars: ${stars}/${total}`,
       }
       if (this.phase === "zoom_out") {
         const dur = 0.95;
-        const u = import_phaser3.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
-        const fadeAlpha = import_phaser3.default.Math.Clamp(1 - u / 0.4, 0, 1);
+        const u = import_phaser4.default.Math.Clamp(this.phaseElapsed / dur, 0, 1);
+        const fadeAlpha = import_phaser4.default.Math.Clamp(1 - u / 0.4, 0, 1);
         curtain.setAlpha(fadeAlpha);
         const easeOut = 1 - Math.pow(1 - u, 3);
         const zoom = 4.6 - easeOut * 3.6;
@@ -9011,7 +9246,7 @@ Stars: ${stars}/${total}`,
         c.closeupLayer.setVisible(true);
         c.worldLayer.setVisible(false);
         c.bulletVignette.setAlpha(0);
-        const u = import_phaser3.default.Math.Clamp(t / 2.2, 0, 1);
+        const u = import_phaser4.default.Math.Clamp(t / 2.2, 0, 1);
         const pushZoom = 1 + u * 0.18;
         c.stage.setScale(c.baseStageScale * pushZoom);
         c.stage.setPosition(
@@ -9091,7 +9326,7 @@ Stars: ${stars}/${total}`,
           }
         } else if (t < 3.55) {
           const ru = (t - 2.75) / 0.8;
-          const hx = import_phaser3.default.Math.Linear(-490, -185, ru);
+          const hx = import_phaser4.default.Math.Linear(-490, -185, ru);
           c.heroSprite.setPosition(hx, leftLedgeTopY);
           c.heroSprite.setScale(0.28, 0.28);
           if (this.scene.anims.exists("dragon_boy_run_loop") && c.heroSprite.anims.currentAnim?.key !== "dragon_boy_run_loop") {
@@ -9108,7 +9343,7 @@ Stars: ${stars}/${total}`,
             this.spawnDustPuff(c, -185, leftLedgeTopY - 6, 16777215, 4);
           }
           const ju = (t - 3.55) / 0.65;
-          const hx = import_phaser3.default.Math.Linear(-185, 22, ju);
+          const hx = import_phaser4.default.Math.Linear(-185, 22, ju);
           const hy = leftLedgeTopY - Math.sin(ju * Math.PI * 0.5) * 188;
           c.heroSprite.setPosition(hx, hy);
           c.heroSprite.setScale(0.28, 0.28);
@@ -9133,7 +9368,7 @@ Stars: ${stars}/${total}`,
         const hx = 22 + bu * 38;
         const hy = leftLedgeTopY - 188 + Math.sin(bu * Math.PI) * -14 + bu * 18;
         c.heroSprite.setPosition(hx, hy);
-        const zoomEnv = bu < 0.2 ? import_phaser3.default.Math.Clamp(bu / 0.2, 0, 1) : bu > 0.85 ? import_phaser3.default.Math.Clamp((1 - bu) / 0.15, 0, 1) * 0.35 + 0.65 : 1;
+        const zoomEnv = bu < 0.2 ? import_phaser4.default.Math.Clamp(bu / 0.2, 0, 1) : bu > 0.85 ? import_phaser4.default.Math.Clamp((1 - bu) / 0.15, 0, 1) * 0.35 + 0.65 : 1;
         const camZoom2 = c.baseStageScale * (1.02 + zoomEnv * 0.72);
         const orbitAngle = Math.sin((bu - 0.5) * Math.PI) * 0.68;
         c.worldBg.setPosition(-orbitAngle * 185, Math.cos(orbitAngle) * 24 - 20);
@@ -9149,7 +9384,7 @@ Stars: ${stars}/${total}`,
           c.baseStageY - focusY * camZoom2
         );
         c.stage.setAngle(0);
-        const vigAlpha = Math.sin(import_phaser3.default.Math.Clamp(bu * 1.15, 0, 1) * Math.PI) * 0.62;
+        const vigAlpha = Math.sin(import_phaser4.default.Math.Clamp(bu * 1.15, 0, 1) * Math.PI) * 0.62;
         c.bulletVignette.clear();
         c.bulletVignette.setAlpha(vigAlpha);
         c.bulletVignette.lineStyle(Math.max(24, this.vw * 0.045), 1456204, 0.78);
@@ -9176,9 +9411,9 @@ Stars: ${stars}/${total}`,
       c.worldFg.setPosition(0, 0);
       c.stage.setAngle(0);
       if (t < 8.2) {
-        const pullU = import_phaser3.default.Math.Clamp((t - 6.8) / 0.42, 0, 1);
+        const pullU = import_phaser4.default.Math.Clamp((t - 6.8) / 0.42, 0, 1);
         const pullEase = 1 - Math.pow(1 - pullU, 3);
-        const camZoom2 = import_phaser3.default.Math.Linear(c.baseStageScale * 1.5, c.baseStageScale * 1.04, pullEase);
+        const camZoom2 = import_phaser4.default.Math.Linear(c.baseStageScale * 1.5, c.baseStageScale * 1.04, pullEase);
         let shakeX = 0;
         let shakeY = 0;
         if (t >= 7.45 && t < 7.82) {
@@ -9186,8 +9421,8 @@ Stars: ${stars}/${total}`,
           shakeX = Math.sin(t * 95) * sAmp;
           shakeY = Math.cos(t * 82) * sAmp;
         }
-        const focusX = import_phaser3.default.Math.Linear(60, 120, pullEase);
-        const focusY = import_phaser3.default.Math.Linear(-50, 20, pullEase);
+        const focusX = import_phaser4.default.Math.Linear(60, 120, pullEase);
+        const focusY = import_phaser4.default.Math.Linear(-50, 20, pullEase);
         c.stage.setScale(camZoom2);
         c.stage.setPosition(
           c.baseStageX - focusX * camZoom2 * (1 - pullEase * 0.72) + shakeX,
@@ -9195,13 +9430,13 @@ Stars: ${stars}/${total}`,
         );
         if (t < 7.45) {
           const fu = (t - 6.8) / 0.65;
-          const hx = import_phaser3.default.Math.Linear(60, hedgeTargetX, fu);
-          const hy = import_phaser3.default.Math.Linear(-50, valleyTopY - 42, fu * fu);
+          const hx = import_phaser4.default.Math.Linear(60, hedgeTargetX, fu);
+          const hy = import_phaser4.default.Math.Linear(-50, valleyTopY - 42, fu * fu);
           c.heroSprite.setVisible(true);
           c.heroHurtImg.setVisible(false);
           c.heroSprite.setPosition(hx, hy);
           c.heroSprite.setScale(0.28, 0.28);
-          c.heroSprite.setAngle(import_phaser3.default.Math.Linear(14, -34, fu));
+          c.heroSprite.setAngle(import_phaser4.default.Math.Linear(14, -34, fu));
         } else {
           if (!c.hitSfx) {
             c.hitSfx = true;
@@ -9221,7 +9456,7 @@ Stars: ${stars}/${total}`,
           }
           c.heroSprite.setVisible(false);
           c.heroHurtImg.setVisible(true);
-          const hx = import_phaser3.default.Math.Linear(hedgeTargetX, hedgeTargetX + 110, bounceU);
+          const hx = import_phaser4.default.Math.Linear(hedgeTargetX, hedgeTargetX + 110, bounceU);
           const arcH = Math.sin(bounceU * Math.PI) * 165;
           c.heroHurtImg.setPosition(hx, valleyTopY - arcH);
           c.heroHurtImg.setScale(0.3, 0.3);
@@ -9232,17 +9467,17 @@ Stars: ${stars}/${total}`,
       c.impactFlash.setVisible(false);
       c.impactBurst.setVisible(false);
       c.heroSprite.setVisible(false);
-      const endU = import_phaser3.default.Math.Clamp((t - 8.2) / 1.8, 0, 1);
+      const endU = import_phaser4.default.Math.Clamp((t - 8.2) / 1.8, 0, 1);
       const camZoom = c.baseStageScale * 1.04;
       c.stage.setScale(camZoom);
       c.stage.setPosition(
-        c.baseStageX - import_phaser3.default.Math.Linear(34, 72, endU) * camZoom,
+        c.baseStageX - import_phaser4.default.Math.Linear(34, 72, endU) * camZoom,
         c.baseStageY - 8 * camZoom
       );
       if (t < 9.28) {
         const runU = (t - 8.2) / 1.08;
         const startX = hedgeTargetX + 110;
-        const hx = import_phaser3.default.Math.Linear(startX, 515, runU);
+        const hx = import_phaser4.default.Math.Linear(startX, 515, runU);
         const hop = Math.abs(Math.sin(runU * Math.PI * 6.5)) * 22;
         c.heroHurtImg.setVisible(true);
         c.heroHurtImg.setPosition(hx, valleyTopY - hop);
@@ -9270,6 +9505,8 @@ Stars: ${stars}/${total}`,
   };
 
   // src/scenes/HudScene.ts
+  var SCREEN_DIM_COLOR = 397334;
+  var SCREEN_DIM_ALPHA = 0.625;
   var DEFAULT_BOSS_METRICS = {
     contentHeightRatio: 0.76,
     contentWidthRatio: 0.72,
@@ -9405,12 +9642,12 @@ Stars: ${stars}/${total}`,
       maxWidthMult: 1.14
     }
   };
-  var HudScene = class extends import_phaser4.default.Scene {
+  var HudScene = class extends import_phaser5.default.Scene {
     constructor() {
       super({ key: "HudScene" });
       this.hudState = {
         screen: "title",
-        language: "en",
+        language: getInitialLanguage(),
         coins: 0,
         lives: 3,
         maxLives: 3,
@@ -9429,6 +9666,8 @@ Stars: ${stars}/${total}`,
         shouldPlayChestOpen: false,
         orbsUnlockedCheat: false,
         muted: false,
+        musicVolume: 0.15,
+        sfxVolume: 0.15,
         unlockedLevel: 1,
         completedLevels: [],
         levelStars: {},
@@ -9461,12 +9700,30 @@ Stars: ${stars}/${total}`,
       this.keyDisplayH = 31;
       this.flyingCoinImgs = [];
       this.pendingFlyCoins = 0;
-      this.muteBtnHovered = false;
-      this.backBtnHovered = false;
+      this.settingsBtnHovered = false;
+      this.settingsBtnX = 0;
+      this.settingsBtnY = 0;
       this.topBtnSize = 44;
+      this.activeSliderDrag = null;
       // Live Start Screen animation state (cleaned up whenever leaving title screen)
       this.titleAnimState = null;
+      this.onGlobalPointerMove = (pointer) => {
+        if (this.activeSliderDrag && this.activeSliderDrag.pointerId === pointer.id) {
+          if (pointer.isDown) {
+            this.activeSliderDrag.updateFromClientX(pointer.worldX);
+          } else {
+            this.activeSliderDrag = null;
+          }
+        }
+      };
       this.onGlobalPointerUp = (pointer) => {
+        if (this.activeSliderDrag && this.activeSliderDrag.pointerId === pointer.id) {
+          const kind2 = this.activeSliderDrag.kind;
+          this.activeSliderDrag = null;
+          if (kind2 === "sfx") {
+            this.playUiSfx("sfx_click", 0.45);
+          }
+        }
         if (!this.activeCheat || this.activeCheat.pointerId !== pointer.id) return;
         const { kind, heldTriggered } = this.activeCheat;
         this.cancelActiveCheat();
@@ -9595,8 +9852,8 @@ Stars: ${stars}/${total}`,
       this.cheatRepeatTimer = void 0;
       this.levelIntroHoldTimer = void 0;
       this.levelIntroActive = false;
-      this.muteBtnHovered = false;
-      this.backBtnHovered = false;
+      this.settingsBtnHovered = false;
+      this.activeSliderDrag = null;
       this.titleAnimState = null;
       this.movePointerId = null;
       this.actionPointers.clear();
@@ -9609,9 +9866,10 @@ Stars: ${stars}/${total}`,
         makeBackButton: (vw, vh, compact, onClick) => this.makeRoundBlueBackButton(vw, vh, compact, onClick),
         playSfx: (key, volume = 0.5) => {
           gameBus.emit("ui:unlock-audio");
-          if (!this.hudState.muted && this.cache.audio.exists(key)) {
+          const effVol = this.getScaledSfxVolume(volume);
+          if (!this.hudState.muted && effVol > 1e-3 && this.cache.audio.exists(key)) {
             try {
-              this.sound.play(key, { volume });
+              this.sound.play(key, { volume: effVol });
             } catch {
             }
           }
@@ -9646,6 +9904,7 @@ Stars: ${stars}/${total}`,
       }
       this.input.on("gameout", this.clearAllTouchPointers, this);
       this.input.on("gameout", this.cancelActiveCheat, this);
+      this.input.on("pointermove", this.onGlobalPointerMove, this);
       this.input.on("pointerup", this.onGlobalPointerUp, this);
       this.resizeHandler = () => this.relayout();
       this.scale.on("resize", this.resizeHandler);
@@ -9664,7 +9923,9 @@ Stars: ${stars}/${total}`,
         }
         this.input.off("gameout", this.clearAllTouchPointers, this);
         this.input.off("gameout", this.cancelActiveCheat, this);
+        this.input.off("pointermove", this.onGlobalPointerMove, this);
         this.input.off("pointerup", this.onGlobalPointerUp, this);
+        this.activeSliderDrag = null;
         this.cancelActiveCheat();
         this.cancelLevelIntro();
         this.clearAllTouchPointers();
@@ -9710,7 +9971,7 @@ Stars: ${stars}/${total}`,
       if (anim.windowGlows.length > 0) {
         if (wb.active) {
           wb.cycleElapsed += dt;
-          const u = import_phaser4.default.Math.Clamp(wb.cycleElapsed / wb.cycleDuration, 0, 1);
+          const u = import_phaser5.default.Math.Clamp(wb.cycleElapsed / wb.cycleDuration, 0, 1);
           if (u < 0.18) {
             blinkDimAmount = u / 0.18;
           } else if (u < 0.5) {
@@ -9725,11 +9986,11 @@ Stars: ${stars}/${total}`,
             wb.blinksRemaining -= 1;
             if (wb.blinksRemaining > 0) {
               wb.cycleElapsed = 0;
-              wb.cycleDuration = import_phaser4.default.Math.FloatBetween(0.32, 0.44);
+              wb.cycleDuration = import_phaser5.default.Math.FloatBetween(0.32, 0.44);
             } else {
               wb.active = false;
               wb.windowIdx = -1;
-              wb.cooldown = import_phaser4.default.Math.FloatBetween(7, 20);
+              wb.cooldown = import_phaser5.default.Math.FloatBetween(7, 20);
               blinkingWindowIdx = -1;
               blinkDimAmount = 0;
             }
@@ -9743,15 +10004,15 @@ Stars: ${stars}/${total}`,
             }
             if (candidates.length > 0) {
               const filtered = candidates.length > 1 ? candidates.filter((idx) => idx !== wb.lastWindowIdx) : candidates;
-              const picked = filtered[import_phaser4.default.Math.Between(0, filtered.length - 1)];
+              const picked = filtered[import_phaser5.default.Math.Between(0, filtered.length - 1)];
               wb.active = true;
               wb.windowIdx = picked;
               wb.lastWindowIdx = picked;
-              wb.blinksRemaining = import_phaser4.default.Math.Between(2, 3);
+              wb.blinksRemaining = import_phaser5.default.Math.Between(2, 3);
               wb.cycleElapsed = 0;
-              wb.cycleDuration = import_phaser4.default.Math.FloatBetween(0.32, 0.44);
+              wb.cycleDuration = import_phaser5.default.Math.FloatBetween(0.32, 0.44);
             } else {
-              wb.cooldown = import_phaser4.default.Math.FloatBetween(7, 20);
+              wb.cooldown = import_phaser5.default.Math.FloatBetween(7, 20);
             }
           }
         }
@@ -9773,7 +10034,7 @@ Stars: ${stars}/${total}`,
       if (anim.swordSheenImg?.active) {
         if (sw.active) {
           sw.elapsed += dt;
-          const rawP = import_phaser4.default.Math.Clamp(sw.elapsed / sw.duration, 0, 1);
+          const rawP = import_phaser5.default.Math.Clamp(sw.elapsed / sw.duration, 0, 1);
           const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
           const sheenEnv = Math.sin(rawP * Math.PI);
           this.updateSwordSheenTexture(easedP);
@@ -9787,7 +10048,7 @@ Stars: ${stars}/${total}`,
           if (sw.elapsed >= sw.duration) {
             sw.active = false;
             sw.elapsed = 0;
-            sw.cooldown = import_phaser4.default.Math.FloatBetween(4, 10);
+            sw.cooldown = import_phaser5.default.Math.FloatBetween(4, 10);
             anim.swordSheenImg.setVisible(false);
           }
         } else {
@@ -9806,7 +10067,7 @@ Stars: ${stars}/${total}`,
       if (anim.swordFlashImg?.active) {
         if (sf.active) {
           sf.elapsed += dt;
-          const u = import_phaser4.default.Math.Clamp(sf.elapsed / sf.duration, 0, 1);
+          const u = import_phaser5.default.Math.Clamp(sf.elapsed / sf.duration, 0, 1);
           const intensity = u < 0.24 ? Math.sin(u / 0.24 * Math.PI * 0.5) : Math.pow(Math.cos((u - 0.24) / 0.76 * Math.PI * 0.5), 1.5);
           anim.swordFlashImg.setVisible(true);
           anim.swordFlashImg.setAlpha(intensity * 0.98);
@@ -9826,7 +10087,7 @@ Stars: ${stars}/${total}`,
         if (anim.logoSheenImg?.active) {
           if (ls.active) {
             ls.elapsed += dt;
-            const rawP = import_phaser4.default.Math.Clamp(ls.elapsed / ls.duration, 0, 1);
+            const rawP = import_phaser5.default.Math.Clamp(ls.elapsed / ls.duration, 0, 1);
             const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
             sheenEnv = Math.sin(rawP * Math.PI);
             this.updateLogoSheenTexture(easedP);
@@ -9835,7 +10096,7 @@ Stars: ${stars}/${total}`,
             if (ls.elapsed >= ls.duration) {
               ls.active = false;
               ls.elapsed = 0;
-              ls.cooldown = import_phaser4.default.Math.FloatBetween(4, 10);
+              ls.cooldown = import_phaser5.default.Math.FloatBetween(4, 10);
               anim.logoSheenImg.setVisible(false);
               sheenEnv = 0;
             }
@@ -9862,19 +10123,19 @@ Stars: ${stars}/${total}`,
             }
             if (idleIndices.length > 0) {
               const filtered = idleIndices.length > 1 ? idleIndices.filter((idx) => idx !== anim.lastLogoSparkleIdx) : idleIndices;
-              const picked = filtered[import_phaser4.default.Math.Between(0, filtered.length - 1)];
+              const picked = filtered[import_phaser5.default.Math.Between(0, filtered.length - 1)];
               const sp = anim.logoSparkles[picked];
               sp.active = true;
               sp.elapsed = 0;
               anim.lastLogoSparkleIdx = picked;
             }
-            anim.logoSparkleCooldown = import_phaser4.default.Math.FloatBetween(3, 7);
+            anim.logoSparkleCooldown = import_phaser5.default.Math.FloatBetween(3, 7);
           }
           for (const sp of anim.logoSparkles) {
             if (!sp.img.active) continue;
             if (sp.active) {
               sp.elapsed += dt;
-              const u = import_phaser4.default.Math.Clamp(sp.elapsed / sp.duration, 0, 1);
+              const u = import_phaser5.default.Math.Clamp(sp.elapsed / sp.duration, 0, 1);
               const intensity = u < 0.26 ? Math.sin(u / 0.26 * Math.PI * 0.5) : Math.pow(Math.cos((u - 0.26) / 0.74 * Math.PI * 0.5), 1.55);
               sp.img.setVisible(true);
               sp.img.setAlpha(intensity * 0.98);
@@ -9899,8 +10160,8 @@ Stars: ${stars}/${total}`,
         }
         f.x = f.baseX + Math.sin(t * f.swaySpeed + f.phase) * f.swayAmp;
         const pulse = 0.5 + 0.5 * Math.sin(t * f.pulseSpeed + f.pulsePhase);
-        const edgeFadeTop = import_phaser4.default.Math.Clamp((f.y - f.minY) / 48, 0, 1);
-        const edgeFadeBot = import_phaser4.default.Math.Clamp((f.maxY - f.y) / 48, 0, 1);
+        const edgeFadeTop = import_phaser5.default.Math.Clamp((f.y - f.minY) / 48, 0, 1);
+        const edgeFadeBot = import_phaser5.default.Math.Clamp((f.maxY - f.y) / 48, 0, 1);
         const edgeFade = Math.min(edgeFadeTop, edgeFadeBot);
         f.img.setPosition(f.x, f.y);
         f.img.setAlpha(f.maxAlpha * (0.28 + pulse * 0.72) * edgeFade);
@@ -10052,7 +10313,7 @@ Stars: ${stars}/${total}`,
       if (queued === 0) return;
       const onFileComplete = (key) => {
         if (this.textures.exists(key)) {
-          this.textures.get(key).setFilter(import_phaser4.default.Textures.FilterMode.LINEAR);
+          this.textures.get(key).setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
         }
         if (key.startsWith("selector_boss_ep") && this.hudState.screen === "selector") {
           this.renderOverlay();
@@ -10071,8 +10332,11 @@ Stars: ${stars}/${total}`,
       });
       this.load.start();
     }
+    getOverlayTitleFontPx(vw, vh) {
+      return Math.round(import_phaser5.default.Math.Clamp(Math.min(vw, vh) * 0.092, 34, 60));
+    }
     createLevelIntro() {
-      this.levelIntroDim = this.add.rectangle(0, 0, 1280, 720, 464144, 1).setOrigin(0.5, 0.5).setAlpha(0).setVisible(false).setDepth(178);
+      this.levelIntroDim = this.add.rectangle(0, 0, 1280, 720, SCREEN_DIM_COLOR, 1).setOrigin(0.5, 0.5).setAlpha(0).setVisible(false).setDepth(178);
       this.levelIntroContainer = this.add.container(0, 0).setDepth(180).setVisible(false);
       this.levelIntroLine1 = this.add.text(0, -24, "", {
         fontFamily: "'Balsamiq Sans', sans-serif",
@@ -10096,12 +10360,27 @@ Stars: ${stars}/${total}`,
       }).setOrigin(0.5, 0.5).setShadow(0, 4, "rgba(0, 0, 0, 0.6)", 8, false, true);
       this.levelIntroContainer.add([this.levelIntroLine1, this.levelIntroLine2]);
     }
+    getScaledSfxVolume(baseVolume) {
+      const sfxVol = this.hudState.sfxVolume ?? 0.15;
+      if (sfxVol <= 1e-3) return 0;
+      return import_phaser5.default.Math.Clamp(baseVolume * (sfxVol / 0.5), 0, 1);
+    }
+    playUiSfx(key, volume = 0.5) {
+      gameBus.emit("ui:unlock-audio");
+      const eff = this.getScaledSfxVolume(volume);
+      if (!this.hudState.muted && eff > 1e-3 && this.cache.audio.exists(key)) {
+        try {
+          this.sound.play(key, { volume: eff });
+        } catch {
+        }
+      }
+    }
     createTopHud() {
-      this.leftPlate = this.add.nineslice(0, 0, "hud_pill_outer", void 0, 431, 72, 36, 36, 0, 0).setOrigin(0, 0.5);
-      this.heartSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 84, 38, 18, 18, 0, 0).setOrigin(0, 0.5);
-      this.starSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 106, 38, 18, 18, 0, 0).setOrigin(0, 0.5);
-      this.coinSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 106, 38, 18, 18, 0, 0).setOrigin(0, 0.5);
-      this.keySlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 54, 38, 18, 18, 0, 0).setOrigin(0, 0.5).setVisible(false);
+      this.leftPlate = this.add.nineslice(0, 0, "hud_pill_outer", void 0, 538, 82, 41, 41, 0, 0).setOrigin(0, 0.5);
+      this.heartSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 94, 48, 22, 22, 0, 0).setOrigin(0, 0.5);
+      this.starSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 121, 48, 22, 22, 0, 0).setOrigin(0, 0.5);
+      this.coinSlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 122, 48, 22, 22, 0, 0).setOrigin(0, 0.5);
+      this.keySlot = this.add.nineslice(0, 0, "hud_pill_slot", void 0, 54, 48, 22, 22, 0, 0).setOrigin(0, 0.5).setVisible(false);
       const hudNumStyle = {
         fontFamily: "'Balsamiq Sans', sans-serif",
         fontStyle: "700",
@@ -10119,7 +10398,7 @@ Stars: ${stars}/${total}`,
       this.starCheatZone = this.createCheatZone("star");
       this.coinCheatZone = this.createCheatZone("coin");
       this.bossBarContainer = this.add.container(0, 0).setVisible(false);
-      this.bossBarPlate = this.add.nineslice(0, 0, "hud_pill_outer", void 0, 320, 72, 36, 36, 0, 0).setOrigin(0, 0.5);
+      this.bossBarPlate = this.add.nineslice(0, 0, "hud_pill_outer", void 0, 320, 82, 41, 41, 0, 0).setOrigin(0, 0.5);
       this.bossBarFill = this.add.graphics();
       this.bossNameText = this.add.text(0, 0, "Thunderhorn", {
         fontFamily: "'Balsamiq Sans', sans-serif",
@@ -10132,8 +10411,7 @@ Stars: ${stars}/${total}`,
         this.bossBarFill,
         this.bossNameText
       ]);
-      this.muteBtn = this.createCircleIconButton("mute", () => gameBus.emit("ui:toggle-mute"));
-      this.backBtn = this.createCircleIconButton("back", () => gameBus.emit("ui:exit-to-selector"));
+      this.settingsBtn = this.createCircleIconButton(() => gameBus.emit("ui:open-level-settings"));
       this.hudContainer.add([
         this.leftPlate,
         this.heartSlot,
@@ -10151,8 +10429,7 @@ Stars: ${stars}/${total}`,
         this.starCheatZone,
         this.coinCheatZone,
         this.bossBarContainer,
-        this.muteBtn,
-        this.backBtn
+        this.settingsBtn
       ]);
     }
     createCheatZone(kind) {
@@ -10228,28 +10505,21 @@ Stars: ${stars}/${total}`,
         });
       });
     }
-    createCircleIconButton(kind, onClick) {
+    createCircleIconButton(onClick) {
       const c = this.add.container(0, 0);
-      const texKey = kind === "mute" ? "hud_btn_sound_on" : "hud_btn_back";
-      const img = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5);
-      if (kind === "mute") {
-        this.muteBtnImg = img;
-      } else {
-        this.backBtnImg = img;
-      }
+      const img = this.add.image(0, 0, "hud_btn_settings").setOrigin(0.5, 0.5);
+      this.settingsBtnImg = img;
       c.add([img]);
       c.setSize(this.topBtnSize, this.topBtnSize);
       c.setInteractive({ useHandCursor: true });
       c.on("pointerover", () => {
-        if (kind === "mute") this.muteBtnHovered = true;
-        else this.backBtnHovered = true;
+        this.settingsBtnHovered = true;
         this.tweens.killTweensOf(c);
         this.tweens.add({ targets: c, scaleX: 1.07, scaleY: 1.07, duration: 90, ease: "Quad.easeOut" });
         this.redrawCircleButtons();
       });
       c.on("pointerout", () => {
-        if (kind === "mute") this.muteBtnHovered = false;
-        else this.backBtnHovered = false;
+        this.settingsBtnHovered = false;
         this.tweens.killTweensOf(c);
         this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 90, ease: "Quad.easeOut" });
         this.redrawCircleButtons();
@@ -10257,32 +10527,20 @@ Stars: ${stars}/${total}`,
       c.on("pointerdown", () => {
         this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
         this.tweens.killTweensOf(c);
-        c.setScale(0.92);
-        this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 110, ease: "Back.easeOut" });
+        c.setScale(0.86);
+        this.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 130, ease: "Back.easeOut" });
         onClick();
       });
       return c;
     }
     redrawCircleButtons() {
-      const drawSize = Math.round(this.topBtnSize * 1.08);
-      if (this.muteBtnImg?.active) {
-        const targetTex = this.hudState.muted ? "hud_btn_sound_off" : "hud_btn_sound_on";
-        if (this.muteBtnImg.texture.key !== targetTex) {
-          this.muteBtnImg.setTexture(targetTex);
-        }
-        this.muteBtnImg.setDisplaySize(drawSize, drawSize);
-        if (this.muteBtnHovered) {
-          this.muteBtnImg.setTint(16120831);
+      const drawSize = Math.round(this.topBtnSize * (112 / 71));
+      if (this.settingsBtnImg?.active) {
+        this.settingsBtnImg.setDisplaySize(drawSize, drawSize);
+        if (this.settingsBtnHovered) {
+          this.settingsBtnImg.setTint(16120831);
         } else {
-          this.muteBtnImg.clearTint();
-        }
-      }
-      if (this.backBtnImg?.active) {
-        this.backBtnImg.setDisplaySize(drawSize, drawSize);
-        if (this.backBtnHovered) {
-          this.backBtnImg.setTint(16120831);
-        } else {
-          this.backBtnImg.clearTint();
+          this.settingsBtnImg.clearTint();
         }
       }
     }
@@ -10335,7 +10593,7 @@ Stars: ${stars}/${total}`,
       c.add([hitRect, bg, lbl]);
       c.setSize(w, h);
       c.setInteractive({ useHandCursor: true });
-      c.on("pointerover", () => drawBg(import_phaser4.default.Display.Color.ValueToColor(fill).brighten(18).color));
+      c.on("pointerover", () => drawBg(import_phaser5.default.Display.Color.ValueToColor(fill).brighten(18).color));
       c.on("pointerout", () => drawBg(fill));
       c.on("pointerdown", () => {
         this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
@@ -10417,10 +10675,10 @@ Stars: ${stars}/${total}`,
         this.cancelActiveCheat();
         this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
       }
-      if (!state.hasKey || state.screen === "selector" || state.screen === "title" || prevLevel !== state.levelIndex) {
+      if (!state.hasKey || state.screen === "selector" || state.screen === "title" || state.screen === "character" || prevLevel !== state.levelIndex) {
         this.cancelFlyingKey();
       }
-      if (state.screen === "selector" || state.screen === "title" || state.screen === "settings" || prevLevel !== state.levelIndex) {
+      if (state.screen === "selector" || state.screen === "title" || state.screen === "settings" || state.screen === "character" || prevLevel !== state.levelIndex) {
         this.cancelFlyingCoins();
       }
       this.refreshHudValues(prevLives);
@@ -10442,7 +10700,7 @@ Stars: ${stars}/${total}`,
       this.levelIntroContainer.setVisible(true).setScale(0.25).setAlpha(0);
       this.tweens.add({
         targets: this.levelIntroDim,
-        alpha: 0.42,
+        alpha: SCREEN_DIM_ALPHA,
         duration: 280,
         ease: "Quad.easeOut"
       });
@@ -10496,25 +10754,24 @@ Stars: ${stars}/${total}`,
     }
     relayoutLevelIntro(vw, vh) {
       if (!this.levelIntroDim?.active || !this.levelIntroContainer?.active) return;
-      const compact = vw < 640 || vh < 480;
-      const narrow = vw < 420;
-      const line1Px = narrow ? 20 : compact ? 24 : 30;
-      const line2Px = narrow ? 28 : compact ? 34 : 44;
+      const titleFontPx = this.getOverlayTitleFontPx(vw, vh);
+      const strokePx = Math.max(5, Math.round(titleFontPx * 0.16));
       this.levelIntroDim.setPosition(vw * 0.5, vh * 0.5).setSize(vw, vh);
       this.levelIntroContainer.setPosition(vw * 0.5, vh * 0.5);
-      this.levelIntroLine1.setFontSize(`${line1Px}px`).setScale(1);
-      this.levelIntroLine2.setFontSize(`${line2Px}px`).setScale(1);
+      this.levelIntroLine1.setFontSize(`${titleFontPx}px`).setStroke("#152820", strokePx).setScale(1);
+      this.levelIntroLine2.setFontSize(`${titleFontPx}px`).setStroke("#152820", strokePx).setScale(1);
       const maxW = Math.max(160, vw - 48);
-      if (this.levelIntroLine1.width > maxW && this.levelIntroLine1.width > 0) {
-        this.levelIntroLine1.setScale(maxW / this.levelIntroLine1.width);
-      }
-      if (this.levelIntroLine2.width > maxW && this.levelIntroLine2.width > 0) {
-        this.levelIntroLine2.setScale(maxW / this.levelIntroLine2.width);
-      }
-      const gapY = narrow ? 20 : compact ? 24 : 28;
+      const scale1 = this.levelIntroLine1.width > maxW && this.levelIntroLine1.width > 0 ? maxW / this.levelIntroLine1.width : 1;
+      const scale2 = this.levelIntroLine2.width > maxW && this.levelIntroLine2.width > 0 ? maxW / this.levelIntroLine2.width : 1;
+      const uniformScale = Math.min(scale1, scale2);
+      this.levelIntroLine1.setScale(uniformScale);
+      this.levelIntroLine2.setScale(uniformScale);
       if (this.levelIntroLine2.text) {
-        this.levelIntroLine1.setPosition(0, -gapY);
-        this.levelIntroLine2.setPosition(0, gapY);
+        const l1H = this.levelIntroLine1.displayHeight;
+        const l2H = this.levelIntroLine2.displayHeight;
+        const spacing = Math.max(8, Math.round(titleFontPx * 0.12 * uniformScale));
+        this.levelIntroLine1.setPosition(0, -(l2H + spacing) * 0.5);
+        this.levelIntroLine2.setPosition(0, (l1H + spacing) * 0.5);
       } else {
         this.levelIntroLine1.setPosition(0, 0);
       }
@@ -10554,10 +10811,10 @@ Stars: ${stars}/${total}`,
       }
       this.keyBadgeIcon.setDisplaySize(this.keyDisplayW, this.keyDisplayH);
       this.keyBadgeIcon.setData("baseScale", this.keyBadgeIcon.scaleX);
-      this.keyBadgeIcon.clearTint().setTintMode(import_phaser4.default.TintModes.MULTIPLY);
+      this.keyBadgeIcon.clearTint().setTintMode(import_phaser5.default.TintModes.MULTIPLY);
       this.keyBadgeIcon.setAlpha(1);
       if (this.keySlot?.active) {
-        this.keySlot.setVisible(collected);
+        this.keySlot.setVisible(false);
       }
     }
     onKeyFly(startX, startY) {
@@ -10683,7 +10940,7 @@ Stars: ${stars}/${total}`,
       this.redrawCircleButtons();
     }
     computeLevelUiScale(vw, vh) {
-      return import_phaser4.default.Math.Clamp(Math.min(vh / 420, vw / 640), 1, 2.25);
+      return import_phaser5.default.Math.Clamp(Math.min(vh / 420, vw / 640), 1, 2.25);
     }
     relayout() {
       const { width: vw, height: vh } = syncUiCamera(this);
@@ -10692,7 +10949,7 @@ Stars: ${stars}/${total}`,
       const targetUiScale = this.computeLevelUiScale(vw, vh);
       const margin = narrow ? 8 : compact ? 10 : Math.round(12 * Math.min(1.6, targetUiScale));
       const t = getTranslations(this.hudState.language);
-      const showHud = this.hudState.screen !== "title" && this.hudState.screen !== "selector" && this.hudState.screen !== "settings" && this.hudState.screen !== "stories";
+      const showHud = this.hudState.screen !== "title" && this.hudState.screen !== "selector" && this.hudState.screen !== "settings" && this.hudState.screen !== "stories" && this.hudState.screen !== "character";
       this.hudContainer.setVisible(showHud);
       const bossMax = this.hudState.bossMaxHp ?? 0;
       const bossHp = Math.max(0, this.hudState.bossHp ?? 0);
@@ -10702,23 +10959,23 @@ Stars: ${stars}/${total}`,
       const leftOffset = narrow ? 48 : Math.round((this.touchModeActive || compact ? 62 : 60) * leftOffsetScale);
       const rightMargin = margin;
       const availW = Math.max(120, vw - leftOffset - rightMargin);
-      const OUTER_SRC_H = 72;
-      const OUTER_VISUAL_MID_Y = 31.5;
-      const OUTER_VISUAL_PAD_L = 11.5;
-      const OUTER_VISUAL_PAD_R = 8.5;
-      const SLOT_SRC_H = 38;
-      const baseH = 54;
-      const baseSlotH = 30;
+      const OUTER_SRC_H = 82;
+      const OUTER_VISUAL_MID_Y = 36;
+      const OUTER_VISUAL_PAD_L = 7;
+      const OUTER_VISUAL_PAD_R = 8;
+      const SLOT_SRC_H = 48;
+      const baseH = 56;
+      const baseSlotH = 31;
       const baseFontPx = 18;
       const baseBossFontPx = 15;
       const baseHeartH = 30;
       const baseStarH = 33;
       const baseCoinH = 33;
-      const baseKeyH = 31;
+      const baseKeyH = 32;
       const baseSlotGap = 10;
       const baseSlotPadR = 11;
       const baseKeySlotW = 38;
-      const baseBtnGap = 8;
+      const baseBtnGap = 10;
       const baseMinGroupGap = 12;
       const BOSS_SEGMENTS = 10;
       const baseBossPadX = 18;
@@ -10773,8 +11030,8 @@ Stars: ${stars}/${total}`,
         const trackInnerW = BOSS_SEGMENTS * segW + (BOSS_SEGMENTS - 1) * segGap;
         const trackW = trackInnerW + trackPad * 2;
         const bossW = showBoss ? Math.ceil(bossPadX + bossNameW + bossNameGap + trackW + bossPadX) : 0;
-        const btnSize = Math.round(lh2 * 0.92);
-        const rightW = btnSize * 2 + btnGap;
+        const btnSize = Math.round(lh2 * 0.9);
+        const rightW = btnSize;
         const totalW = showBoss ? lw2 + bossW + rightW + minGroupGap * 2 : lw2 + rightW + minGroupGap;
         return {
           scale,
@@ -10830,7 +11087,7 @@ Stars: ${stars}/${total}`,
       const contentY = midY + (OUTER_VISUAL_MID_Y - OUTER_SRC_H * 0.5) * outerScale;
       const slotScale = m.slotH / SLOT_SRC_H;
       const placeSlot = (slot, x, widthPx) => {
-        const rawW = Math.max(40, Math.round(widthPx / slotScale));
+        const rawW = Math.max(48, Math.round(widthPx / slotScale));
         slot.setPosition(x, contentY);
         slot.setSize(rawW, SLOT_SRC_H);
         slot.setScale(slotScale);
@@ -10849,10 +11106,11 @@ Stars: ${stars}/${total}`,
       const starSlotLeft = cursorX;
       const starSlotInset = m.starW * 0.44;
       placeSlot(this.starSlot, starSlotLeft + starSlotInset, m.starSlotW - starSlotInset);
-      const starCx = starSlotLeft + m.starW * 0.5;
+      const starIconShiftX = m.starW * 0.1;
+      const starCx = starSlotLeft + m.starW * 0.5 + starIconShiftX;
       this.starIcon.setDisplaySize(m.starW, m.starH).setPosition(starCx, contentY);
       this.starIcon.setData("baseScale", this.starIcon.scaleX);
-      const starsAreaLeft = starSlotLeft + m.starW;
+      const starsAreaLeft = starSlotLeft + m.starW + starIconShiftX * 0.5;
       const starsAreaRight = starSlotLeft + m.starSlotW - m.slotPadR * 0.45;
       this.starsText.setPosition((starsAreaLeft + starsAreaRight) * 0.5, contentY);
       cursorX += m.starSlotW + m.slotGap;
@@ -10876,7 +11134,7 @@ Stars: ${stars}/${total}`,
       cursorX += m.keySlotW + m.slotGap + m.outerPadR;
       const lw = Math.ceil(cursorX - leftOffset);
       this.leftPlate.setPosition(leftOffset, midY);
-      this.leftPlate.setSize(Math.max(80, Math.round(lw / outerScale)), OUTER_SRC_H);
+      this.leftPlate.setSize(Math.max(88, Math.round(lw / outerScale)), OUTER_SRC_H);
       this.leftPlate.setScale(outerScale);
       const zoneH = Math.max(32, lh + 6);
       const updateCheatZone = (zone, left, right) => {
@@ -10890,20 +11148,18 @@ Stars: ${stars}/${total}`,
       updateCheatZone(this.coinCheatZone, coinSlotLeft - 4, coinSlotLeft + m.coinSlotW + 4);
       this.topBtnSize = m.btnSize;
       const rightX = vw - rightMargin;
-      const backCx = rightX - this.topBtnSize * 0.5;
-      const muteCx = backCx - this.topBtnSize - m.btnGap;
-      const btnHitSize = Math.max(32, this.topBtnSize);
-      this.backBtn.setPosition(backCx, midY);
-      this.backBtn.setSize(btnHitSize, btnHitSize);
-      this.backBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
-      this.muteBtn.setPosition(muteCx, midY);
-      this.muteBtn.setSize(btnHitSize, btnHitSize);
-      this.muteBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
+      const settingsCx = rightX - this.topBtnSize * 0.5;
+      const btnHitSize = Math.max(36, this.topBtnSize);
+      this.settingsBtnX = settingsCx;
+      this.settingsBtnY = contentY;
+      this.settingsBtn.setPosition(settingsCx, contentY);
+      this.settingsBtn.setSize(btnHitSize, btnHitSize);
+      this.settingsBtn.input?.hitArea?.setSize?.(btnHitSize, btnHitSize);
       this.redrawCircleButtons();
       const toastY = showHud ? margin + lh + 10 : margin + 12;
       if (showBoss) {
         const freeLeft = leftOffset + lw;
-        const freeRight = muteCx - this.topBtnSize * 0.5;
+        const freeRight = settingsCx - this.topBtnSize * 0.5;
         const maxBossAvail = Math.max(60, freeRight - freeLeft - m.minGroupGap * 2);
         const bossW = Math.min(m.bossW, maxBossAvail);
         const bossH = lh;
@@ -10934,7 +11190,7 @@ Stars: ${stars}/${total}`,
         const segH = Math.max(6, trackH - innerPad * 2);
         const segY = trackY + innerPad;
         const segR = Math.max(1.5, Math.min(3.5, segH * 0.28));
-        const filledSegments = bossMax > 0 ? import_phaser4.default.Math.Clamp(Math.ceil(bossHp / bossMax * BOSS_SEGMENTS), 0, BOSS_SEGMENTS) : 0;
+        const filledSegments = bossMax > 0 ? import_phaser5.default.Math.Clamp(Math.ceil(bossHp / bossMax * BOSS_SEGMENTS), 0, BOSS_SEGMENTS) : 0;
         for (let i = 0; i < BOSS_SEGMENTS; i++) {
           const sx = trackX + innerPad + i * (segW + segGap);
           if (i < filledSegments) {
@@ -10984,7 +11240,7 @@ Stars: ${stars}/${total}`,
     drawFireCooldownRing(gfx, cx, cy, r, cooldownRem, cooldownMax) {
       gfx.clear();
       if (cooldownRem <= 1e-3 || cooldownMax <= 0) return;
-      const progress = import_phaser4.default.Math.Clamp(1 - cooldownRem / cooldownMax, 0, 1);
+      const progress = import_phaser5.default.Math.Clamp(1 - cooldownRem / cooldownMax, 0, 1);
       const ringThickness = Math.max(7, Math.round(r * 0.22));
       const trackR = r - ringThickness * 0.5 - 1;
       const innerR = Math.max(6, r - ringThickness - 1.5);
@@ -11186,9 +11442,13 @@ Stars: ${stars}/${total}`,
       return c;
     }
     makeRoundBlueBackButton(vw, vh, compact, onClick) {
+      const insets = getViewportSafeInsets();
       const backMargin = compact ? 12 : 20;
       const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
-      const backContainer = this.add.container(vw - backMargin - backSize * 0.5, backMargin + backSize * 0.5);
+      const backContainer = this.add.container(
+        vw - insets.right - backMargin - backSize * 0.5,
+        insets.top + backMargin + backSize * 0.5
+      );
       const backImg = this.add.image(0, 0, "btn_exit2").setDisplaySize(backSize, backSize);
       const backHit = this.add.circle(0, 0, backSize * 0.5, 0, 0);
       backContainer.add([backHit, backImg]);
@@ -11216,6 +11476,41 @@ Stars: ${stars}/${total}`,
         } catch {
         }
       }
+    }
+    computeUniformFontSize(texts, maxWidth, maxFontPx, minFontPx = 10, paddingX = 4) {
+      const upper = Math.max(minFontPx, Math.floor(maxFontPx * 2) / 2);
+      if (texts.length === 0 || maxWidth <= 0) return upper;
+      if (this.measureCanvasCtx === void 0) {
+        const c = document.createElement("canvas");
+        this.measureCanvasCtx = c.getContext("2d");
+      }
+      const ctx = this.measureCanvasCtx;
+      const availW = Math.max(16, maxWidth - paddingX * 2);
+      if (!ctx) return upper;
+      const maxWidthAt = (px) => {
+        ctx.font = `700 ${px}px 'Balsamiq Sans', sans-serif`;
+        let widest = 0;
+        for (const str of texts) {
+          const w = ctx.measureText(str).width;
+          if (w > widest) widest = w;
+        }
+        return widest;
+      };
+      const widestAtUpper = maxWidthAt(upper);
+      if (widestAtUpper <= availW || widestAtUpper <= 0) {
+        return upper;
+      }
+      let lo = minFontPx;
+      let hi = upper;
+      while (hi - lo > 0.5) {
+        const mid = (lo + hi) * 0.5;
+        if (maxWidthAt(mid) <= availW) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      return Math.max(minFontPx, Math.floor(lo * 2) / 2);
     }
     renderOverlay() {
       this.titleAnimState = null;
@@ -11266,7 +11561,7 @@ Stars: ${stars}/${total}`,
             const desiredX = cx + (0.5 - 0.36) * safeW;
             const minX = vw - dispW * 0.5;
             const maxX = dispW * 0.5;
-            sceneBaseX = import_phaser4.default.Math.Clamp(desiredX, minX, maxX);
+            sceneBaseX = import_phaser5.default.Math.Clamp(desiredX, minX, maxX);
             sceneBaseY = Math.min(dispH * 0.5, vh * 0.32);
           } else {
             bgScale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
@@ -11318,7 +11613,7 @@ Stars: ${stars}/${total}`,
                 sceneContainer.add(dimOverlay);
               }
               const baseGlowScale = light.radiusPx * bgScale / 128;
-              const glowImg = this.add.image(lx, ly, "checkpoint_glow").setScale(baseGlowScale).setTint(light.tint).setAlpha(light.alpha).setBlendMode(import_phaser4.default.BlendModes.ADD);
+              const glowImg = this.add.image(lx, ly, "checkpoint_glow").setScale(baseGlowScale).setTint(light.tint).setAlpha(light.alpha).setBlendMode(import_phaser5.default.BlendModes.ADD);
               sceneContainer.add(glowImg);
               windowGlows.push({
                 img: glowImg,
@@ -11335,12 +11630,12 @@ Stars: ${stars}/${total}`,
           if (this.textures.exists("title_mist_tex")) {
             const mistW = dispW * 1.15;
             const farMistH = Math.max(110, Math.round(dispH * 0.3));
-            mistFar = this.add.tileSprite(0, dispH * 0.11, mistW, farMistH, "title_mist_tex").setTint(10287083).setAlpha(0.25).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
+            mistFar = this.add.tileSprite(0, dispH * 0.11, mistW, farMistH, "title_mist_tex").setTint(10287083).setAlpha(0.25).setBlendMode(import_phaser5.default.BlendModes.SCREEN);
             mistFar.tileScaleX = Math.max(0.75, dispW / 1280);
             mistFar.tileScaleY = farMistH / 256;
             sceneContainer.add(mistFar);
             const nearMistH = Math.max(100, Math.round(dispH * 0.24));
-            mistNear = this.add.tileSprite(0, dispH * 0.22, mistW, nearMistH, "title_mist_tex").setTint(13172725).setAlpha(0.17).setBlendMode(import_phaser4.default.BlendModes.SCREEN);
+            mistNear = this.add.tileSprite(0, dispH * 0.22, mistW, nearMistH, "title_mist_tex").setTint(13172725).setAlpha(0.17).setBlendMode(import_phaser5.default.BlendModes.SCREEN);
             mistNear.tileScaleX = Math.max(0.95, dispW / 1024);
             mistNear.tileScaleY = nearMistH / 256;
             mistNear.tilePositionX = 180;
@@ -11349,7 +11644,7 @@ Stars: ${stars}/${total}`,
           if (!this.textures.exists("title_sword_sheen")) {
             const swordTex = this.textures.createCanvas("title_sword_sheen", 256, 128);
             if (swordTex) {
-              swordTex.setFilter(import_phaser4.default.Textures.FilterMode.LINEAR);
+              swordTex.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
             }
           }
           if (this.textures.exists("title_sword_sheen")) {
@@ -11359,7 +11654,7 @@ Stars: ${stars}/${total}`,
               (swCenterNx - 0.5) * dispW,
               (swCenterNy - 0.5) * dispH,
               "title_sword_sheen"
-            ).setOrigin(0.5).setDisplaySize(252 / 2600 * dispW, 132 / 1440 * dispH).setBlendMode(import_phaser4.default.BlendModes.ADD).setAlpha(0).setVisible(false);
+            ).setOrigin(0.5).setDisplaySize(252 / 2600 * dispW, 132 / 1440 * dispH).setBlendMode(import_phaser5.default.BlendModes.ADD).setAlpha(0).setVisible(false);
             sceneContainer.add(swordSheenImg);
           }
           const swordFlashKey = this.textures.exists("title_star_flash") ? "title_star_flash" : this.textures.exists("sparkle_px") ? "sparkle_px" : "";
@@ -11368,7 +11663,7 @@ Stars: ${stars}/${total}`,
             swordFlashBaseScale = (isStarTex ? 0.88 : 1.35) * bgScale;
             const tipNx = 1392 / 2600;
             const tipNy = 790 / 1440;
-            swordFlashImg = this.add.image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey).setTint(15925247).setAlpha(0).setScale(swordFlashBaseScale).setBlendMode(import_phaser4.default.BlendModes.ADD).setVisible(false);
+            swordFlashImg = this.add.image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey).setTint(15925247).setAlpha(0).setScale(swordFlashBaseScale).setBlendMode(import_phaser5.default.BlendModes.ADD).setVisible(false);
             sceneContainer.add(swordFlashImg);
           }
           children.push(sceneContainer);
@@ -11397,7 +11692,7 @@ Stars: ${stars}/${total}`,
         if (hasSeparatedLogo) {
           logoContainer = this.add.container(logoBaseX, logoBaseY).setScale(bgScale);
           if (this.textures.exists("checkpoint_glow")) {
-            logoGlow = this.add.image(0, 12, "checkpoint_glow").setDisplaySize(760, 420).setTint(16769405).setAlpha(0.11).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            logoGlow = this.add.image(0, 12, "checkpoint_glow").setDisplaySize(760, 420).setTint(16769405).setAlpha(0.11).setBlendMode(import_phaser5.default.BlendModes.ADD);
             logoContainer.add(logoGlow);
           }
           const logoImg = this.add.image(0, 0, "title_logo").setOrigin(0.5);
@@ -11405,13 +11700,13 @@ Stars: ${stars}/${total}`,
           if (!this.textures.exists("title_logo_sheen")) {
             const sheenTex = this.textures.createCanvas("title_logo_sheen", 256, 256);
             if (sheenTex) {
-              sheenTex.setFilter(import_phaser4.default.Textures.FilterMode.LINEAR);
+              sheenTex.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
             }
           }
           if (this.textures.exists("title_logo_sheen")) {
             const logoW = logoImg.width || 638;
             const logoH = logoImg.height || 361;
-            logoSheenImg = this.add.image(0, 0, "title_logo_sheen").setOrigin(0.5).setDisplaySize(logoW, logoH).setBlendMode(import_phaser4.default.BlendModes.ADD).setAlpha(0).setVisible(false);
+            logoSheenImg = this.add.image(0, 0, "title_logo_sheen").setOrigin(0.5).setDisplaySize(logoW, logoH).setBlendMode(import_phaser5.default.BlendModes.ADD).setAlpha(0).setVisible(false);
             logoContainer.add(logoSheenImg);
           }
           const flashKey = this.textures.exists("title_star_flash") ? "title_star_flash" : this.textures.exists("sparkle_px") ? "sparkle_px" : "";
@@ -11433,7 +11728,7 @@ Stars: ${stars}/${total}`,
               { x: 268, y: -88, scale: 0.78 * scaleUnit, duration: 0.68, tint: 16777215, rotDir: -1 }
             ];
             for (const spot of flashSpots) {
-              const sp = this.add.image(spot.x, spot.y, flashKey).setTint(spot.tint).setAlpha(0).setScale(spot.scale).setBlendMode(import_phaser4.default.BlendModes.ADD).setVisible(false);
+              const sp = this.add.image(spot.x, spot.y, flashKey).setTint(spot.tint).setAlpha(0).setScale(spot.scale).setBlendMode(import_phaser5.default.BlendModes.ADD).setVisible(false);
               logoContainer.add(sp);
               logoSparkles.push({
                 img: sp,
@@ -11461,7 +11756,7 @@ Stars: ${stars}/${total}`,
             const baseScale = (compact ? 0.24 : 0.3) + i % 5 * 0.095;
             const tint = palette[i % palette.length];
             const maxAlpha = 0.52 + i % 4 * 0.11;
-            const img = this.add.image(baseX, y, "title_firefly_tex").setTint(tint).setScale(baseScale).setAlpha(maxAlpha * 0.7).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            const img = this.add.image(baseX, y, "title_firefly_tex").setTint(tint).setScale(baseScale).setAlpha(maxAlpha * 0.7).setBlendMode(import_phaser5.default.BlendModes.ADD);
             children.push(img);
             fireflies.push({
               img,
@@ -11511,14 +11806,14 @@ Stars: ${stars}/${total}`,
           });
           storiesBtn.setPosition(panelCx, startY + (btnH + gap));
           const charBtn = this.makeGlossyMenuButton("btn_menu_map", adjW, btnH, t.menuCharacter, () => {
-            this.playUiClickOnly();
+            gameBus.emit("ui:open-character");
           });
           charBtn.setPosition(panelCx, startY + 2 * (btnH + gap));
           const playY = panelTop + panelH - 16 - btnH * 0.5;
           if (this.textures.exists("title_play_glow")) {
             playGlowBaseW = adjW * 1.24;
             playGlowBaseH = btnH * 1.68;
-            playGlow = this.add.image(panelCx, playY, "title_play_glow").setDisplaySize(playGlowBaseW, playGlowBaseH).setAlpha(0.36).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            playGlow = this.add.image(panelCx, playY, "title_play_glow").setDisplaySize(playGlowBaseW, playGlowBaseH).setAlpha(0.36).setBlendMode(import_phaser5.default.BlendModes.ADD);
             children.push(playGlow);
           }
           playBtn = this.makeGlossyMenuButton("btn_menu_play", adjW, btnH, t.menuPlay, () => {
@@ -11527,7 +11822,7 @@ Stars: ${stars}/${total}`,
           playBtn.setPosition(panelCx, playY);
           children.push(settingsBtn, storiesBtn, charBtn, playBtn);
         } else {
-          const panelW = import_phaser4.default.Math.Clamp(Math.round(vw * 0.325), 236, 406);
+          const panelW = import_phaser5.default.Math.Clamp(Math.round(vw * 0.325), 236, 406);
           const rightMargin = Math.max(14, Math.round(vw * 0.044));
           const panelLeft = vw - rightMargin - panelW;
           const panelCx = panelLeft + panelW * 0.5;
@@ -11552,7 +11847,7 @@ Stars: ${stars}/${total}`,
           });
           storiesBtn.setPosition(panelCx, topPad + btnH * 0.5 + (btnH + gap));
           const charBtn = this.makeGlossyMenuButton("btn_menu_map", adjW, btnH, t.menuCharacter, () => {
-            this.playUiClickOnly();
+            gameBus.emit("ui:open-character");
           });
           charBtn.setPosition(panelCx, topPad + btnH * 0.5 + 2 * (btnH + gap));
           const playY = Math.max(
@@ -11562,7 +11857,7 @@ Stars: ${stars}/${total}`,
           if (this.textures.exists("title_play_glow")) {
             playGlowBaseW = adjW * 1.24;
             playGlowBaseH = btnH * 1.68;
-            playGlow = this.add.image(panelCx, playY, "title_play_glow").setDisplaySize(playGlowBaseW, playGlowBaseH).setAlpha(0.36).setBlendMode(import_phaser4.default.BlendModes.ADD);
+            playGlow = this.add.image(panelCx, playY, "title_play_glow").setDisplaySize(playGlowBaseW, playGlowBaseH).setAlpha(0.36).setBlendMode(import_phaser5.default.BlendModes.ADD);
             children.push(playGlow);
           }
           playBtn = this.makeGlossyMenuButton("btn_menu_play", adjW, btnH, t.menuPlay, () => {
@@ -11572,7 +11867,7 @@ Stars: ${stars}/${total}`,
           children.push(settingsBtn, storiesBtn, charBtn, playBtn);
         }
         const verFontSize = compact ? 13 : 15;
-        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.63", {
+        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.74", {
           fontFamily: "'Balsamiq Sans', sans-serif",
           fontStyle: "700",
           fontSize: `${verFontSize}px`,
@@ -11595,7 +11890,7 @@ Stars: ${stars}/${total}`,
             blinksRemaining: 0,
             cycleElapsed: 0,
             cycleDuration: 0.36,
-            cooldown: import_phaser4.default.Math.FloatBetween(7, 20)
+            cooldown: import_phaser5.default.Math.FloatBetween(7, 20)
           },
           swordSheenImg,
           swordFlashImg,
@@ -11604,7 +11899,7 @@ Stars: ${stars}/${total}`,
             active: false,
             elapsed: 0,
             duration: 0.78,
-            cooldown: import_phaser4.default.Math.FloatBetween(4, 10),
+            cooldown: import_phaser5.default.Math.FloatBetween(4, 10),
             flashTriggered: false
           },
           swordFlash: {
@@ -11619,10 +11914,10 @@ Stars: ${stars}/${total}`,
             active: false,
             elapsed: 0,
             duration: 1.15,
-            cooldown: import_phaser4.default.Math.FloatBetween(4, 10)
+            cooldown: import_phaser5.default.Math.FloatBetween(4, 10)
           },
           logoSparkles,
-          logoSparkleCooldown: import_phaser4.default.Math.FloatBetween(3, 7),
+          logoSparkleCooldown: import_phaser5.default.Math.FloatBetween(3, 7),
           lastLogoSparkleIdx: -1,
           fireflies,
           playBtn,
@@ -11630,6 +11925,24 @@ Stars: ${stars}/${total}`,
           playGlowBaseW,
           playGlowBaseH
         };
+        this.overlayContainer.add(children);
+        return;
+      }
+      if (s.screen === "character") {
+        const baseBg = this.add.rectangle(cx, cy, vw, vh, 532518, 1);
+        const children = [baseBg];
+        if (this.textures.exists("character_bg")) {
+          const bgImg = this.add.image(cx, cy, "character_bg");
+          const imgW = bgImg.width || 2600;
+          const imgH = bgImg.height || 1440;
+          const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
+          bgImg.setScale(scale).setPosition(cx, cy);
+          children.push(bgImg);
+        }
+        const backContainer = this.makeRoundBlueBackButton(vw, vh, compact, () => {
+          gameBus.emit("ui:back-to-title");
+        });
+        children.push(backContainer);
         this.overlayContainer.add(children);
         return;
       }
@@ -11723,23 +12036,30 @@ Stars: ${stars}/${total}`,
         const epCount = Math.max(1, s.episodeCount || EPISODE_COUNT);
         const baseBg = this.add.rectangle(cx, cy, vw, vh, 532518, 1);
         const children = [baseBg];
+        let bgScale = Math.min(vw / BG_SAFE_WIDTH, vh / BG_SAFE_HEIGHT);
         if (this.textures.exists("selector_bg")) {
           const bgImg = this.add.image(cx, cy, "selector_bg");
           const imgW = bgImg.width || 2600;
           const imgH = bgImg.height || 1440;
-          const scale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
-          bgImg.setScale(scale).setPosition(cx, cy);
+          bgScale = computeSafeZoneCoverScale(vw, vh, imgW, imgH);
+          bgImg.setScale(bgScale).setPosition(cx, cy);
           children.push(bgImg);
         }
+        const safeScale = Math.min(bgScale, vw / BG_SAFE_WIDTH, vh / BG_SAFE_HEIGHT);
+        const safeLeft = cx - BG_SAFE_WIDTH * 0.5 * safeScale;
+        const safeTop = cy - BG_SAFE_HEIGHT * 0.5 * safeScale;
+        const sx = (px) => safeLeft + px * safeScale;
+        const sy = (py) => safeTop + py * safeScale;
+        const sz = (dim2) => dim2 * safeScale;
+        const insets = getViewportSafeInsets();
         const backMargin = compact ? 12 : 20;
-        const backSize = compact ? 48 : Math.min(72, Math.round(Math.min(vw, vh) * 0.1));
+        const backSize = compact ? 50 : Math.min(76, Math.round(Math.min(vw, vh) * 0.105));
         const backContainer = this.makeRoundBlueBackButton(vw, vh, compact, () => {
           gameBus.emit("ui:back-to-title");
         });
-        const backBtnX = vw - backMargin - backSize * 0.5;
-        const backBtnY = backMargin + backSize * 0.5;
+        const backBtnX = vw - insets.right - backMargin - backSize * 0.5;
+        const backBtnY = insets.top + backMargin + backSize * 0.5;
         backContainer.setPosition(backBtnX, backBtnY);
-        children.push(backContainer);
         const coinBarGap = compact ? 10 : 14;
         const coinPillH = Math.round(backSize * 0.64);
         const coinIconSize = Math.round(backSize * 0.88);
@@ -11783,200 +12103,63 @@ Stars: ${stars}/${total}`,
           coinPillH,
           coinPillH * 0.5
         );
-        children.push(coinPillGfx);
         const coinIconCx = coinPillLeft + coinIconSize * 0.48;
-        if (this.textures.exists("hud_coin")) {
-          const coinImg = this.add.image(coinIconCx, coinPillCy, "hud_coin").setOrigin(0.5, 0.5).setDisplaySize(coinIconSize, coinIconSize);
-          children.push(coinImg);
-        }
+        const coinImg = this.textures.exists("hud_coin") ? this.add.image(coinIconCx, coinPillCy, "hud_coin").setOrigin(0.5, 0.5).setDisplaySize(coinIconSize, coinIconSize) : void 0;
         const coinTextAreaLeft = coinIconCx + coinIconSize * 0.44;
         const coinTextAreaRight = coinPillRight - coinPillH * 0.28;
         coinCountText.setPosition((coinTextAreaLeft + coinTextAreaRight) * 0.5, coinPillCy);
-        children.push(coinCountText);
-        const arrowGutter = portrait ? Math.max(36, Math.round(vw * 0.1)) : Math.max(54, Math.min(82, Math.round(vw * 0.068)));
-        const PANEL_RATIO = 735 / 569;
-        let cardW2;
-        let cardH2;
-        if (portrait) {
-          const maxW = Math.min(vw - arrowGutter * 2 - 8, 430);
-          const maxH = Math.min(Math.round(vh * 0.5), 390);
-          cardW2 = Math.min(maxW, Math.round(maxH * PANEL_RATIO));
-          cardH2 = Math.round(cardW2 / PANEL_RATIO);
-        } else {
-          const maxH = Math.min(Math.round(vh * 0.85), 565);
-          const maxW = Math.min(Math.round(vw * 0.535), Math.round(maxH * PANEL_RATIO));
-          cardW2 = maxW;
-          cardH2 = Math.round(cardW2 / PANEL_RATIO);
-        }
-        const cardCx = portrait ? vw * 0.5 : Math.max(arrowGutter + cardW2 * 0.5 + 10, Math.round(vw * 0.375));
-        const cardCy = portrait ? Math.max(cardH2 * 0.5 + backMargin + backSize + 8, vh * 0.36) : Math.round(vh * 0.51);
-        const cardLeft = cardCx - cardW2 * 0.5;
-        const cardTop2 = cardCy - cardH2 * 0.5;
-        const cardRight = cardLeft + cardW2;
-        const cardBottom = cardTop2 + cardH2;
         const bossLevelNum = LEVELS.find((lvl) => Boolean(lvl.boss))?.id ?? 15;
         const isBossDefeated = s.completedLevels.includes(bossLevelNum);
         const bossTexKey = isBossDefeated && this.textures.exists(epDef.bossDefeatedKey) ? epDef.bossDefeatedKey : epDef.bossNormalKey;
-        const availRightW = Math.max(150, vw - arrowGutter - cardRight - 14);
-        const availBottomH = Math.max(110, vh - cardBottom - 10);
-        const pedestalW = portrait ? Math.min(vw * 0.56, availBottomH * 1.15, 255) : Math.min(availRightW * 0.88, vh * 0.48, 370);
-        const pedestalH = pedestalW * (433 / 1122);
-        const pedestalCx = portrait ? vw * 0.5 : cardRight + (vw - arrowGutter - cardRight) * 0.5;
-        const pedestalBottomY = portrait ? vh - 10 : Math.min(vh - 18, vh * 0.91);
-        if (this.textures.exists("selector_pedestal")) {
-          const pedImg = this.add.image(pedestalCx, pedestalBottomY, "selector_pedestal").setOrigin(0.5, 1).setDisplaySize(pedestalW, pedestalH);
-          children.push(pedImg);
-        }
-        if (this.textures.exists(bossTexKey)) {
-          const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
-          const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
-          const bW = bossImg.width || 584;
-          const bH = bossImg.height || 649;
-          const contentW = Math.max(1, bW * metrics.contentWidthRatio);
-          const contentH = Math.max(1, bH * metrics.contentHeightRatio);
-          const baseTargetVisibleH = portrait ? Math.max(76, (availBottomH - pedestalH * 0.42) * 0.94) : Math.min(vh * 0.44, pedestalW * 0.88);
-          const targetVisibleH = baseTargetVisibleH * metrics.visualHeightMult;
-          const maxPortraitH = portrait ? Math.max(92, availBottomH - pedestalH * 0.25) : vh * 0.68;
-          const clampedTargetH = Math.min(targetVisibleH, maxPortraitH);
-          const baseMaxVisibleW = portrait ? Math.max(92, vw * 0.5) : Math.max(120, Math.min(availRightW * 0.84, pedestalW * 0.94));
-          const maxVisibleW = baseMaxVisibleW * (metrics.maxWidthMult ?? 1);
-          const bScale = Math.min(clampedTargetH / contentH, maxVisibleW / contentW);
-          const renderedVisibleW = contentW * bScale;
-          const feetY = pedestalBottomY - pedestalH * 0.68;
-          const bossY = feetY + bH * bScale * metrics.feetBottomPadRatio;
-          const bossX = pedestalCx + bW * bScale * (metrics.offsetXRatio ?? 0);
-          const shadowW = Math.min(
-            pedestalW * 0.68,
-            Math.max(pedestalW * 0.3, renderedVisibleW * metrics.shadowWidthRatio)
-          );
-          const shadowH = Math.max(10, Math.round(pedestalH * 0.145));
-          const shadowGfx = this.add.graphics();
-          const outerAlpha = metrics.hasBakedShadow ? 0.15 : 0.24;
-          const innerAlpha = metrics.hasBakedShadow ? 0.26 : 0.4;
-          shadowGfx.fillStyle(467224, outerAlpha);
-          shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW, shadowH);
-          shadowGfx.fillStyle(333842, innerAlpha);
-          shadowGfx.fillEllipse(pedestalCx, feetY + 1, shadowW * 0.72, shadowH * 0.66);
-          children.push(shadowGfx);
-          bossImg.setScale(bScale).setPosition(bossX, bossY);
-          this.tweens.add({
-            targets: bossImg,
-            scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
-            scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
-            duration: isBossDefeated ? 1900 : 1400,
-            yoyo: true,
-            repeat: -1,
-            ease: "Sine.easeInOut"
-          });
-          children.push(bossImg);
-        }
-        const plaqueY = pedestalBottomY - pedestalH * 0.285;
-        const plaqueFontPx = Math.max(12, Math.round(pedestalH * 0.2));
-        const bossPlaqueLabel = this.add.text(pedestalCx, plaqueY, epDef.bossName[s.language], {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
-          fontSize: `${plaqueFontPx}px`,
-          color: "#5b3e1e",
-          padding: { x: 4, y: 2 }
-        }).setOrigin(0.5);
-        const maxPlaqueW = pedestalW * 0.36;
-        if (bossPlaqueLabel.width > maxPlaqueW && bossPlaqueLabel.width > 0) {
-          bossPlaqueLabel.setScale(maxPlaqueW / bossPlaqueLabel.width);
-        }
-        children.push(bossPlaqueLabel);
-        const headerH = Math.round(cardH2 * 0.122);
-        const headerW = Math.round(cardW2 * 0.56);
-        const bottomBarTop = cardTop2 + Math.round(cardH2 * 0.8);
-        const bottomBarH = cardBottom - bottomBarTop;
-        if (this.textures.exists("selector_panel")) {
-          const panelImg = this.add.image(cardCx, cardCy, "selector_panel").setOrigin(0.5, 0.5).setDisplaySize(cardW2, cardH2);
-          children.push(panelImg);
-        } else {
-          const cardGfx = this.add.graphics();
-          cardGfx.fillStyle(13822965, 0.9);
-          cardGfx.fillRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
-          cardGfx.fillStyle(16121087, 0.96);
-          cardGfx.fillRoundedRect(cardLeft + 2, bottomBarTop, cardW2 - 4, bottomBarH - 2, {
-            tl: 0,
-            tr: 0,
-            bl: 26,
-            br: 26
-          });
-          cardGfx.fillStyle(16121087, 0.96);
-          cardGfx.fillRoundedRect(cardCx - headerW * 0.5, cardTop2 + 2, headerW, headerH, {
-            tl: 0,
-            tr: 0,
-            bl: 20,
-            br: 20
-          });
-          cardGfx.lineStyle(2, 16777215, 0.85);
-          cardGfx.strokeRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
-          children.push(cardGfx);
-        }
-        const headerFontPx = Math.max(15, Math.min(26, Math.round(headerH * 0.44)));
-        const headerTitle = this.add.text(cardCx, cardTop2 + headerH * 0.5, epDef.title[s.language], {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
-          fontSize: `${headerFontPx}px`,
-          color: "#6e1b1b",
-          padding: { x: 4, y: 2 }
-        }).setOrigin(0.5);
-        const maxHeaderW = headerW - 22;
-        if (headerTitle.width > maxHeaderW && headerTitle.width > 0) {
-          headerTitle.setScale(maxHeaderW / headerTitle.width);
-        }
-        children.push(headerTitle);
-        const dotsY = bottomBarTop - Math.round(cardH2 * 0.055);
-        const gridTop = cardTop2 + headerH + Math.round(cardH2 * 0.025);
-        const gridBottom = dotsY - Math.round(cardH2 * 0.048);
-        const padX = Math.round(cardW2 * 0.055);
-        const availGridW = cardW2 - padX * 2;
-        const availGridH = Math.max(80, gridBottom - gridTop);
-        const cols = 5;
-        const rows = 3;
-        const gapX = Math.max(6, Math.round(cardW2 * 0.022));
-        const gapY = Math.max(6, Math.round(cardH2 * 0.022));
-        const BTN_RATIO = 220 / 177;
-        const maxTileW = (availGridW - gapX * (cols - 1)) / cols;
-        const maxTileH = (availGridH - gapY * (rows - 1)) / rows;
-        const tileH = Math.floor(Math.min(maxTileH, maxTileW / BTN_RATIO));
-        const tileW = Math.round(tileH * BTN_RATIO);
-        const totalGridW = tileW * cols + gapX * (cols - 1);
-        const totalGridH = tileH * rows + gapY * (rows - 1);
-        const startX = cardCx - totalGridW * 0.5 + tileW * 0.5;
-        const startY = gridTop + (availGridH - totalGridH) * 0.5 + tileH * 0.5;
         const lockedTex = this.textures.exists("lvl_btn_locked") ? "lvl_btn_locked" : "lvl_button_03";
         const openTex = this.textures.exists("lvl_btn_open") ? "lvl_btn_open" : "lvl_button_02";
         const goldTex = this.textures.exists("lvl_btn_gold") ? "lvl_btn_gold" : "lvl_button_01";
         const padlockTex = this.textures.exists("lvl_btn_padlock") ? "lvl_btn_padlock" : "lvl_button_lock";
         const starGoldTex = this.textures.exists("selector_star_gold") ? "selector_star_gold" : "ui_star_filled";
         const starGrayTex = this.textures.exists("selector_star_gray") ? "selector_star_gray" : "ui_star_empty";
-        for (let idx = 0; idx < LEVELS.length; idx++) {
+        const chestClosedKey = this.textures.exists("selector_chest_closed") ? "selector_chest_closed" : "hud_star";
+        const chestOpenKey = this.textures.exists("selector_chest_open") ? "selector_chest_open" : chestClosedKey;
+        const epStars = Math.min(s.episodeStarsTotal || 45, Math.max(0, s.episodeStars ?? 0));
+        const epStarsTotal = s.episodeStarsTotal || 45;
+        const playChestAnimNow = Boolean(s.shouldPlayChestOpen);
+        const chestAlreadyOpen = Boolean(s.episodeChestOpened) && !playChestAnimNow;
+        const allEpisodeTitles = EPISODES.map((ep) => ep.title[s.language]);
+        const allBossNames = EPISODES.map((ep) => ep.bossName[s.language]);
+        let levelSelecting = false;
+        const buildLevelTile = (idx, tx, ty, uScale) => {
           const levelNum = idx + 1;
-          const col = idx % cols;
-          const row = Math.floor(idx / cols);
-          const tx = startX + col * (tileW + gapX);
-          const ty = startY + row * (tileH + gapY);
           const isUnlocked = levelNum <= s.unlockedLevel;
           const starsEarned = Math.min(3, Math.max(0, s.levelStars[String(levelNum)] ?? 0));
+          const tileW = 162 * uScale;
+          const tileH = 164 * uScale;
           const tile = this.add.container(tx, ty);
           if (!isUnlocked) {
             const bg = this.add.image(0, 0, lockedTex).setDisplaySize(tileW, tileH);
-            const lockH = Math.round(tileH * 0.48);
-            const lockW = Math.round(lockH * (73 / 86));
-            const lockIcon = this.add.image(0, 0, padlockTex).setDisplaySize(lockW, lockH);
+            const lockIcon = this.add.image(0, 0, padlockTex).setDisplaySize(80 * uScale, 103 * uScale);
             tile.add([bg, lockIcon]);
             tile.setSize(tileW, tileH);
             tile.setInteractive({ useHandCursor: true });
+            let lockShakeTween;
             tile.on("pointerdown", () => {
               this.playUiClickOnly();
+              if (lockShakeTween) {
+                lockShakeTween.stop();
+                lockShakeTween = void 0;
+              }
               this.tweens.killTweensOf(lockIcon);
               this.tweens.killTweensOf(tile);
               lockIcon.setPosition(0, 0).setAngle(0);
-              tile.setPosition(tx, ty);
+              tile.setPosition(tx, ty).setScale(0.93);
+              this.tweens.add({
+                targets: tile,
+                scaleX: 1,
+                scaleY: 1,
+                duration: 120,
+                ease: "Back.easeOut"
+              });
               const shakeAmpX = Math.max(5, Math.round(tileW * 0.075));
               const tileAmpX = Math.max(2, Math.round(tileW * 0.024));
-              this.tweens.addCounter({
+              lockShakeTween = this.tweens.addCounter({
                 from: 0,
                 to: 1,
                 duration: 340,
@@ -11989,6 +12172,7 @@ Stars: ${stars}/${total}`,
                   tile.setPosition(tx + osc * tileAmpX, ty);
                 },
                 onComplete: () => {
+                  lockShakeTween = void 0;
                   if (lockIcon.active) lockIcon.setPosition(0, 0).setAngle(0);
                   if (tile.active) tile.setPosition(tx, ty);
                 }
@@ -11998,67 +12182,93 @@ Stars: ${stars}/${total}`,
             const isThreeStar = starsEarned >= 3;
             const texKey = isThreeStar ? goldTex : openTex;
             const bg = this.add.image(0, 0, texKey).setDisplaySize(tileW, tileH);
-            const numFontPx = Math.max(16, Math.round(tileH * 0.41));
-            const numText = this.add.text(0, -tileH * 0.16, `${levelNum}`, {
+            const numFontPx = Math.max(14, Math.round(64 * uScale));
+            const numText = this.add.text(0, -25 * uScale, `${levelNum}`, {
               fontFamily: "'Balsamiq Sans', sans-serif",
               fontStyle: "700",
               fontSize: `${numFontPx}px`,
-              color: "#7a1c1c",
+              color: "#4a1c15",
               padding: { x: 2, y: 2 }
             }).setOrigin(0.5);
             tile.add([bg, numText]);
-            const starSize = Math.max(11, Math.round(tileH * 0.25));
-            const starGap = Math.round(starSize * 1.05);
-            const starY = tileH * 0.23;
+            const starOffsetsX = [-40.5, 0, 40.5];
+            const starY = 36 * uScale;
             for (let st = 0; st < 3; st++) {
-              const starTex = st < starsEarned ? starGoldTex : starGrayTex;
-              const starImg = this.add.image((st - 1) * starGap, starY, starTex).setDisplaySize(starSize, starSize);
+              const isGold = st < starsEarned;
+              const starTex = isGold ? starGoldTex : starGrayTex;
+              const starW = (isGold ? 42 : 38) * uScale;
+              const starH = (isGold ? 43 : 38) * uScale;
+              const starImg = this.add.image(starOffsetsX[st] * uScale, starY, starTex).setDisplaySize(starW, starH);
               tile.add(starImg);
             }
             tile.setSize(tileW, tileH);
             tile.setInteractive({ useHandCursor: true });
+            tile.setData("hovered", false);
+            tile.setData("pressed", false);
             tile.on("pointerover", () => {
+              tile.setData("hovered", true);
+              if (tile.getData("pressed") || levelSelecting) return;
               this.tweens.killTweensOf(tile);
               this.tweens.add({ targets: tile, scaleX: 1.06, scaleY: 1.06, duration: 85, ease: "Quad.easeOut" });
             });
             tile.on("pointerout", () => {
+              tile.setData("hovered", false);
+              tile.setData("pressed", false);
+              if (levelSelecting) return;
               this.tweens.killTweensOf(tile);
-              this.tweens.add({ targets: tile, scaleX: 1, scaleY: 1, duration: 85, ease: "Quad.easeOut" });
+              this.tweens.add({ targets: tile, scaleX: 1, scaleY: 1, duration: 95, ease: "Quad.easeOut" });
             });
             tile.on("pointerdown", () => {
-              tile.setScale(0.94);
+              if (levelSelecting) return;
+              tile.setData("pressed", true);
+              this.tweens.killTweensOf(tile);
+              this.tweens.add({
+                targets: tile,
+                scaleX: 0.88,
+                scaleY: 0.88,
+                duration: 55,
+                ease: "Quad.easeOut"
+              });
+            });
+            tile.on("pointerup", () => {
+              if (!tile.getData("pressed") || levelSelecting) return;
+              tile.setData("pressed", false);
+              levelSelecting = true;
               this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
-              gameBus.emit("ui:select-level", idx);
+              this.tweens.killTweensOf(tile);
+              this.tweens.add({
+                targets: tile,
+                scaleX: 1,
+                scaleY: 1,
+                duration: 85,
+                ease: "Back.easeOut"
+              });
+              this.time.delayedCall(90, () => {
+                if (this.hudState.screen === "selector") {
+                  gameBus.emit("ui:select-level", idx);
+                }
+              });
             });
           }
-          children.push(tile);
-        }
-        const activeDotSize = Math.max(15, Math.min(24, Math.round(cardH2 * 0.044)));
-        const inactiveDotSize = Math.max(13, Math.min(20, Math.round(cardH2 * 0.037)));
-        const dotSpacing = Math.min(
-          Math.round(cardW2 * 0.072),
-          Math.max(activeDotSize + 8, cardW2 * 0.65 / Math.max(1, epCount - 1))
-        );
-        const dotsStartX = cardCx - (epCount - 1) * dotSpacing * 0.5;
-        for (let epIdx = 0; epIdx < epCount; epIdx++) {
+          return tile;
+        };
+        const buildEpisodeDot = (epIdx, dx, dy, uScale) => {
           const isCurrent = epIdx === s.episodeIndex;
-          const dx = dotsStartX + epIdx * dotSpacing;
-          const dotSize = isCurrent ? activeDotSize : inactiveDotSize;
-          const dotContainer = this.add.container(dx, dotsY);
+          const dotContainer = this.add.container(dx, dy);
           const dotKey = isCurrent ? "selector_dot_active" : "selector_dot_inactive";
+          const dotW = (isCurrent ? 51 : 43) * uScale;
+          const dotH = (isCurrent ? 53 : 45) * uScale;
           if (this.textures.exists(dotKey)) {
-            const dotImg = this.add.image(0, 0, dotKey).setDisplaySize(dotSize, dotSize);
+            const dotImg = this.add.image(0, 0, dotKey).setDisplaySize(dotW, dotH);
             dotContainer.add(dotImg);
           } else {
-            const r = dotSize * 0.5;
+            const r = dotW * 0.5;
             const dotGfx = this.add.graphics();
-            dotGfx.fillStyle(isCurrent ? 5036388 : 16777215, 1);
+            dotGfx.fillStyle(isCurrent ? 16777215 : 3885138, 1);
             dotGfx.fillCircle(0, 0, r);
-            dotGfx.lineStyle(2, 2372672, 0.9);
-            dotGfx.strokeCircle(0, 0, r);
             dotContainer.add(dotGfx);
           }
-          const hitSize = Math.max(26, activeDotSize + 10);
+          const hitSize = Math.max(28, Math.round(58 * uScale));
           const dotHit = this.add.circle(0, 0, hitSize * 0.5, 0, 0);
           dotContainer.addAt(dotHit, 0);
           dotContainer.setSize(hitSize, hitSize);
@@ -12076,89 +12286,10 @@ Stars: ${stars}/${total}`,
           dotContainer.on("pointerdown", () => {
             gameBus.emit("ui:select-episode", epIdx);
           });
-          children.push(dotContainer);
-        }
-        const epStars = Math.min(s.episodeStarsTotal || 45, Math.max(0, s.episodeStars ?? 0));
-        const epStarsTotal = s.episodeStarsTotal || 45;
-        const playChestAnimNow = Boolean(s.shouldPlayChestOpen);
-        const chestAlreadyOpen = Boolean(s.episodeChestOpened) && !playChestAnimNow;
-        const infoCx = cardCx - cardW2 * 0.105;
-        const labelFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.21)));
-        const chestLabel = this.add.text(infoCx, bottomBarTop + bottomBarH * 0.3, chestAlreadyOpen ? t.selectorChestOpened : t.selectorOpenChest, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
-          fontSize: `${labelFontPx}px`,
-          color: "#1e2a32",
-          padding: { x: 4, y: 2 }
-        }).setOrigin(0.5);
-        children.push(chestLabel);
-        const starBadgeY = bottomBarTop + bottomBarH * 0.68;
-        const starBadgeFontPx = Math.max(13, Math.min(20, Math.round(bottomBarH * 0.22)));
-        const starBadgeH = Math.max(22, Math.round(bottomBarH * 0.3));
-        const starBadgeIconSize = Math.round(starBadgeH * 1.18);
-        const starCountText = this.add.text(0, 0, `${epStars} / ${epStarsTotal}`, {
-          fontFamily: "'Balsamiq Sans', sans-serif",
-          fontStyle: "700",
-          fontSize: `${starBadgeFontPx}px`,
-          color: "#182b47",
-          padding: { x: 4, y: 2 }
-        }).setOrigin(0.5, 0.5);
-        const starPillW = Math.max(Math.round(cardW2 * 0.14), Math.ceil(starCountText.width + starBadgeH * 0.95));
-        const starGroupW = starBadgeIconSize * 0.55 + starPillW;
-        const starIconX = infoCx - starGroupW * 0.5 + starBadgeIconSize * 0.45;
-        const starPillLeft = starIconX + starBadgeIconSize * 0.12;
-        const starPillGfx = this.add.graphics();
-        starPillGfx.fillStyle(14413567, 0.95);
-        starPillGfx.fillRoundedRect(
-          starPillLeft,
-          starBadgeY - starBadgeH * 0.5,
-          starPillW,
-          starBadgeH,
-          starBadgeH * 0.5
-        );
-        starPillGfx.lineStyle(1.5, 11720951, 0.9);
-        starPillGfx.strokeRoundedRect(
-          starPillLeft,
-          starBadgeY - starBadgeH * 0.5,
-          starPillW,
-          starBadgeH,
-          starBadgeH * 0.5
-        );
-        children.push(starPillGfx);
-        const badgeStarImg = this.add.image(starIconX, starBadgeY, starGoldTex).setOrigin(0.5, 0.5).setDisplaySize(starBadgeIconSize, starBadgeIconSize);
-        children.push(badgeStarImg);
-        starCountText.setPosition(starPillLeft + starPillW * 0.54, starBadgeY);
-        children.push(starCountText);
-        const chestCx = cardCx + cardW2 * 0.145;
-        const chestBottomY = cardBottom - Math.round(cardH2 * 0.015);
-        const chestTargetH = Math.round(cardH2 * 0.168);
-        const chestClosedKey = this.textures.exists("selector_chest_closed") ? "selector_chest_closed" : "hud_star";
-        const chestOpenKey = this.textures.exists("selector_chest_open") ? "selector_chest_open" : chestClosedKey;
-        if (chestAlreadyOpen && this.textures.exists("checkpoint_glow")) {
-          const openGlow = this.add.image(chestCx, chestBottomY - chestTargetH * 0.52, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 1.9, chestTargetH * 1.6).setTint(16769400).setAlpha(0.32).setBlendMode(import_phaser4.default.BlendModes.ADD);
-          this.tweens.add({
-            targets: openGlow,
-            alpha: { from: 0.24, to: 0.44 },
-            scaleX: { from: openGlow.scaleX * 0.94, to: openGlow.scaleX * 1.06 },
-            scaleY: { from: openGlow.scaleY * 0.94, to: openGlow.scaleY * 1.06 },
-            duration: 1600,
-            yoyo: true,
-            repeat: -1,
-            ease: "Sine.easeInOut"
-          });
-          children.push(openGlow);
-        }
-        const initialChestKey = chestAlreadyOpen ? chestOpenKey : chestClosedKey;
-        const chestImg = this.add.image(chestCx, chestBottomY, initialChestKey).setOrigin(0.5, 1);
-        const chestNaturalH = chestImg.height || 277;
-        const chestNaturalW = chestImg.width || 336;
-        const chestScale = chestTargetH / chestNaturalH;
-        chestImg.setScale(chestScale);
-        const chestDisplayW = chestNaturalW * chestScale;
-        children.push(chestImg);
-        const makeEpisodeArrow = (dir, ax, ay) => {
+          return dotContainer;
+        };
+        const makeEpisodeArrow = (dir, ax, ay, arrowH) => {
           const arrowTexKey = dir < 0 ? "selector_arrow_left" : "selector_arrow_right";
-          const arrowH = portrait ? 58 : compact ? 70 : Math.min(122, Math.round(vh * 0.185));
           const arrowW = Math.round(arrowH * (99 / 186));
           const hitW = Math.max(48, arrowW + 22);
           const hitH = Math.max(70, arrowH + 24);
@@ -12202,10 +12333,345 @@ Stars: ${stars}/${total}`,
           });
           return arrowContainer;
         };
-        const arrowY = portrait ? cardCy : vh * 0.5;
-        const leftArrow = makeEpisodeArrow(-1, arrowGutter * 0.5, arrowY);
-        const rightArrow = makeEpisodeArrow(1, vw - arrowGutter * 0.5, arrowY);
-        children.push(leftArrow, rightArrow);
+        let chestImg;
+        let chestCx = 0;
+        let chestBottomY = 0;
+        let chestDisplayW = 0;
+        let chestTargetH = 0;
+        const addRewardChest = (cxPos, bottomY, cScale, showOpenGlow) => {
+          chestCx = cxPos;
+          chestBottomY = bottomY;
+          chestTargetH = 122 * cScale;
+          if (chestAlreadyOpen && showOpenGlow && this.textures.exists("checkpoint_glow")) {
+            const openGlow = this.add.image(chestCx, chestBottomY - chestTargetH * 0.52, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 1.9, chestTargetH * 1.6).setTint(16769400).setAlpha(0.32).setBlendMode(import_phaser5.default.BlendModes.ADD);
+            this.tweens.add({
+              targets: openGlow,
+              alpha: { from: 0.24, to: 0.44 },
+              scaleX: { from: openGlow.scaleX * 0.94, to: openGlow.scaleX * 1.06 },
+              scaleY: { from: openGlow.scaleY * 0.94, to: openGlow.scaleY * 1.06 },
+              duration: 1600,
+              yoyo: true,
+              repeat: -1,
+              ease: "Sine.easeInOut"
+            });
+            children.push(openGlow);
+          }
+          if (chestAlreadyOpen) {
+            chestImg = this.add.image(chestCx, chestBottomY, chestOpenKey).setOrigin(0.5, 1);
+            const openH = chestImg.height || 298;
+            const openW = chestImg.width || 326;
+            const openScale = 128 * cScale / openH;
+            chestImg.setScale(openScale);
+            chestDisplayW = openW * openScale;
+            children.push(chestImg);
+            return;
+          }
+          if (playChestAnimNow) {
+            chestImg = this.add.image(chestCx, chestBottomY, chestClosedKey).setOrigin(0.5, 1);
+            chestImg.setScale(cScale);
+            chestDisplayW = (chestImg.width || 143) * cScale;
+            children.push(chestImg);
+            return;
+          }
+          const hasSplitLock = this.textures.exists("selector_chest_closed_body") && this.textures.exists("selector_chest_lock");
+          const bodyKey = hasSplitLock ? "selector_chest_closed_body" : chestClosedKey;
+          chestImg = this.add.image(chestCx, chestBottomY, bodyKey).setOrigin(0.5, 1);
+          chestImg.setScale(cScale);
+          chestDisplayW = (chestImg.width || 143) * cScale;
+          children.push(chestImg);
+          const lockBaseX = chestCx - 28.5 * cScale;
+          const lockBaseY = chestBottomY - 61 * cScale;
+          let chestLockImg;
+          if (hasSplitLock) {
+            chestLockImg = this.add.image(lockBaseX, lockBaseY, "selector_chest_lock").setOrigin(0.5357, 0.1286).setScale(cScale);
+            children.push(chestLockImg);
+          }
+          let chestShakeTween;
+          const triggerChestLockShake = () => {
+            this.playUiClickOnly();
+            if (chestShakeTween) {
+              chestShakeTween.stop();
+              chestShakeTween = void 0;
+            }
+            chestImg.setPosition(chestCx, chestBottomY).setAngle(0);
+            if (chestLockImg?.active) {
+              chestLockImg.setPosition(lockBaseX, lockBaseY).setAngle(0);
+            }
+            const lockAmpX = Math.max(4, Math.round(chestDisplayW * 0.055));
+            const bodyAmpX = Math.max(1.5, Math.round(chestDisplayW * 0.018));
+            chestShakeTween = this.tweens.addCounter({
+              from: 0,
+              to: 1,
+              duration: 340,
+              ease: "Linear",
+              onUpdate: (tw) => {
+                if (!chestImg.active) return;
+                const p = tw.getValue() ?? 0;
+                const osc = Math.sin(p * Math.PI * 6) * (1 - p);
+                if (chestLockImg?.active) {
+                  chestLockImg.setPosition(lockBaseX + osc * lockAmpX, lockBaseY).setAngle(osc * 18);
+                  chestImg.setPosition(chestCx + osc * bodyAmpX, chestBottomY);
+                } else {
+                  chestImg.setPosition(chestCx + osc * lockAmpX, chestBottomY).setAngle(osc * 8);
+                }
+              },
+              onComplete: () => {
+                chestShakeTween = void 0;
+                if (chestImg.active) chestImg.setPosition(chestCx, chestBottomY).setAngle(0);
+                if (chestLockImg?.active) chestLockImg.setPosition(lockBaseX, lockBaseY).setAngle(0);
+              }
+            });
+          };
+          chestImg.setInteractive({ useHandCursor: true });
+          chestImg.on("pointerdown", triggerChestLockShake);
+          if (chestLockImg) {
+            chestLockImg.setInteractive({ useHandCursor: true });
+            chestLockImg.on("pointerdown", triggerChestLockShake);
+          }
+        };
+        if (!portrait) {
+          if (this.textures.exists("selector_pedestal")) {
+            const pedImg = this.add.image(sx(1122), sy(840), "selector_pedestal").setOrigin(0, 0).setScale(safeScale);
+            children.push(pedImg);
+          }
+          if (this.textures.exists(bossTexKey)) {
+            const isExactEp1Normal = bossTexKey === "selector_guardian";
+            const isExactEp1Defeated = bossTexKey === "selector_guardian_defeated";
+            if (isExactEp1Normal || isExactEp1Defeated) {
+              const bossCx1920 = isExactEp1Defeated ? 1490.5 : 1458;
+              const bossBot1920 = isExactEp1Defeated ? 940 : 925;
+              const bossImg = this.add.image(sx(bossCx1920), sy(bossBot1920), bossTexKey).setOrigin(0.5, 1).setScale(safeScale);
+              this.tweens.add({
+                targets: bossImg,
+                scaleY: safeScale * (isBossDefeated ? 1.014 : 1.022),
+                scaleX: safeScale * (isBossDefeated ? 0.992 : 0.988),
+                duration: isBossDefeated ? 1900 : 1400,
+                yoyo: true,
+                repeat: -1,
+                ease: "Sine.easeInOut"
+              });
+              children.push(bossImg);
+            } else {
+              const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
+              const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+              const bW = bossImg.width || 440;
+              const bH = bossImg.height || 584;
+              const contentW = Math.max(1, bW * metrics.contentWidthRatio);
+              const contentH = Math.max(1, bH * metrics.contentHeightRatio);
+              const targetVisibleH = sz(470) * metrics.visualHeightMult;
+              const maxVisibleW = sz(435) * (metrics.maxWidthMult ?? 1);
+              const bScale = Math.min(targetVisibleH / contentH, maxVisibleW / contentW);
+              const renderedVisibleW = contentW * bScale;
+              const pedestalTopCx = sx(1480);
+              const feetY = sy(912);
+              const bossY = feetY + bH * bScale * metrics.feetBottomPadRatio;
+              const bossX = pedestalTopCx + bW * bScale * (metrics.offsetXRatio ?? 0);
+              const shadowW = Math.min(sz(340), Math.max(sz(150), renderedVisibleW * metrics.shadowWidthRatio));
+              const shadowH = Math.max(10, Math.round(sz(34)));
+              const shadowGfx = this.add.graphics();
+              shadowGfx.fillStyle(467224, metrics.hasBakedShadow ? 0.14 : 0.24);
+              shadowGfx.fillEllipse(pedestalTopCx, feetY + 1, shadowW, shadowH);
+              shadowGfx.fillStyle(333842, metrics.hasBakedShadow ? 0.24 : 0.38);
+              shadowGfx.fillEllipse(pedestalTopCx, feetY + 1, shadowW * 0.72, shadowH * 0.66);
+              children.push(shadowGfx);
+              bossImg.setScale(bScale).setPosition(bossX, bossY);
+              this.tweens.add({
+                targets: bossImg,
+                scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
+                scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
+                duration: isBossDefeated ? 1900 : 1400,
+                yoyo: true,
+                repeat: -1,
+                ease: "Sine.easeInOut"
+              });
+              children.push(bossImg);
+            }
+          }
+          const maxPlaqueW = sz(225);
+          const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, sz(40), 10, 4);
+          const bossPlaqueLabel = this.add.text(sx(1480), sy(985), epDef.bossName[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: "700",
+            fontSize: `${plaqueFontPx}px`,
+            color: "#3b2a18",
+            padding: { x: 4, y: 2 }
+          }).setOrigin(0.5);
+          children.push(bossPlaqueLabel);
+          if (this.textures.exists("selector_panel")) {
+            const panelImg = this.add.image(sx(185), sy(75), "selector_panel").setOrigin(0, 0).setScale(safeScale);
+            children.push(panelImg);
+          }
+          if (this.textures.exists("selector_title_back")) {
+            const titleBackImg = this.add.image(sx(305), sy(91), "selector_title_back").setOrigin(0, 0).setScale(safeScale);
+            children.push(titleBackImg);
+          }
+          const maxHeaderW = sz(670);
+          const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, sz(60), 12, 4);
+          const headerTitle = this.add.text(sx(682), sy(149), epDef.title[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: "700",
+            fontSize: `${headerFontPx}px`,
+            color: "#6e1b1b",
+            padding: { x: 4, y: 2 }
+          }).setOrigin(0.5);
+          children.push(headerTitle);
+          const colCentersX = [326.5, 504.25, 682, 859.75, 1037.5];
+          const rowCentersY = [316.5, 494.25, 672];
+          for (let idx = 0; idx < LEVELS.length; idx++) {
+            const col = idx % 5;
+            const row = Math.floor(idx / 5);
+            children.push(buildLevelTile(idx, sx(colCentersX[col]), sy(rowCentersY[row]), safeScale));
+          }
+          const dotSpacing1920 = 72.5;
+          for (let epIdx = 0; epIdx < epCount; epIdx++) {
+            const dx1920 = 682.5 + (epIdx - (epCount - 1) * 0.5) * dotSpacing1920;
+            children.push(buildEpisodeDot(epIdx, sx(dx1920), sy(805.5), safeScale));
+          }
+          if (this.textures.exists("selector_star_counter_back")) {
+            const starCounterBg = this.add.image(sx(475), sy(855), "selector_star_counter_back").setOrigin(0, 0).setScale(safeScale);
+            children.push(starCounterBg);
+          }
+          const starCountFontPx = Math.max(14, Math.round(sz(48)));
+          const starCountText = this.add.text(sx(654), sy(902), `${epStars}/${epStarsTotal}`, {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: "700",
+            fontSize: `${starCountFontPx}px`,
+            color: "#ffffff",
+            padding: { x: 4, y: 2 }
+          }).setOrigin(0.5, 0.5).setShadow(0, 2, "rgba(0, 0, 0, 0.55)", 3, false, true);
+          const maxStarTextW = sz(172);
+          if (starCountText.width > maxStarTextW && starCountText.width > 0) {
+            starCountText.setScale(maxStarTextW / starCountText.width);
+          }
+          children.push(starCountText);
+          addRewardChest(sx(817.5), sy(965), safeScale, true);
+          const arrowH = compact ? Math.max(54, Math.min(96, Math.round(vh * 0.2))) : Math.max(64, Math.min(168, Math.round(Math.min(vh * 0.155, vw * 0.105))));
+          const arrowW = Math.round(arrowH * (99 / 186));
+          const arrowEdgePad = compact ? 14 : Math.max(18, Math.round(Math.min(vw, vh) * 0.028));
+          const leftArrowX = insets.left + arrowEdgePad + arrowW * 0.5;
+          const rightArrowX = vw - insets.right - arrowEdgePad - arrowW * 0.5;
+          const arrowY = cy;
+          children.push(makeEpisodeArrow(-1, leftArrowX, arrowY, arrowH));
+          children.push(makeEpisodeArrow(1, rightArrowX, arrowY, arrowH));
+        } else {
+          const arrowGutter = Math.max(34, Math.round(vw * 0.095));
+          const maxPanelW = Math.min(vw - arrowGutter * 2 - 4, 430);
+          const maxPanelH = Math.min(Math.round(vh * 0.54), 420);
+          const uScale = Math.min(maxPanelW / 968, maxPanelH / 896);
+          const panelCx = vw * 0.5;
+          const panelTopY = Math.max(insets.top + backMargin + backSize + 8, Math.round(vh * 0.09));
+          const pOriginX = panelCx - 683 * uScale;
+          const pOriginY = panelTopY - 93 * uScale;
+          const px = (x1920) => pOriginX + x1920 * uScale;
+          const py = (y1920) => pOriginY + y1920 * uScale;
+          const panelBottomY = py(989);
+          const availBottomH = Math.max(120, vh - panelBottomY - 8);
+          const pedScale = Math.min(vw * 0.68 / 743, availBottomH * 0.42 / 234);
+          const pedCx = vw * 0.5;
+          const pedBottomY = vh - 6;
+          if (this.textures.exists("selector_pedestal")) {
+            const pedImg = this.add.image(pedCx, pedBottomY, "selector_pedestal").setOrigin(0.5, 1).setScale(pedScale);
+            children.push(pedImg);
+          }
+          if (this.textures.exists(bossTexKey)) {
+            const isExactEp1Normal = bossTexKey === "selector_guardian";
+            const isExactEp1Defeated = bossTexKey === "selector_guardian_defeated";
+            const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+            const pedFeetY = pedBottomY - 162 * pedScale;
+            let bScale;
+            let bossX = pedCx;
+            let bossY = pedFeetY;
+            if (isExactEp1Normal || isExactEp1Defeated) {
+              const availBossH = Math.max(84, availBottomH - 130 * pedScale);
+              bScale = Math.min(pedScale, availBossH / (bossImg.height || 531));
+              bossY = pedFeetY + (isExactEp1Defeated ? 28 : 13) * bScale;
+            } else {
+              const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
+              const bW = bossImg.width || 440;
+              const bH = bossImg.height || 584;
+              const contentW = Math.max(1, bW * metrics.contentWidthRatio);
+              const contentH = Math.max(1, bH * metrics.contentHeightRatio);
+              const targetH = Math.max(80, availBottomH - 130 * pedScale) * metrics.visualHeightMult;
+              const maxW = Math.max(100, vw * 0.52) * (metrics.maxWidthMult ?? 1);
+              bScale = Math.min(targetH / contentH, maxW / contentW);
+              bossY = pedFeetY + bH * bScale * metrics.feetBottomPadRatio;
+              bossX = pedCx + bW * bScale * (metrics.offsetXRatio ?? 0);
+            }
+            bossImg.setScale(bScale).setPosition(bossX, bossY);
+            this.tweens.add({
+              targets: bossImg,
+              scaleY: bScale * (isBossDefeated ? 1.014 : 1.022),
+              scaleX: bScale * (isBossDefeated ? 0.992 : 0.988),
+              duration: isBossDefeated ? 1900 : 1400,
+              yoyo: true,
+              repeat: -1,
+              ease: "Sine.easeInOut"
+            });
+            children.push(bossImg);
+          }
+          const maxPlaqueW = 225 * pedScale;
+          const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, 40 * pedScale, 9, 4);
+          const bossPlaqueLabel = this.add.text(pedCx - 13 * pedScale, pedBottomY - 89 * pedScale, epDef.bossName[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: "700",
+            fontSize: `${plaqueFontPx}px`,
+            color: "#3b2a18",
+            padding: { x: 4, y: 2 }
+          }).setOrigin(0.5);
+          children.push(bossPlaqueLabel);
+          if (this.textures.exists("selector_panel")) {
+            children.push(this.add.image(px(185), py(75), "selector_panel").setOrigin(0, 0).setScale(uScale));
+          }
+          if (this.textures.exists("selector_title_back")) {
+            children.push(this.add.image(px(305), py(91), "selector_title_back").setOrigin(0, 0).setScale(uScale));
+          }
+          const maxHeaderW = 670 * uScale;
+          const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, 60 * uScale, 10, 4);
+          const headerTitle = this.add.text(px(682), py(149), epDef.title[s.language], {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: "700",
+            fontSize: `${headerFontPx}px`,
+            color: "#6e1b1b",
+            padding: { x: 4, y: 2 }
+          }).setOrigin(0.5);
+          children.push(headerTitle);
+          const colCentersX = [326.5, 504.25, 682, 859.75, 1037.5];
+          const rowCentersY = [316.5, 494.25, 672];
+          for (let idx = 0; idx < LEVELS.length; idx++) {
+            const col = idx % 5;
+            const row = Math.floor(idx / 5);
+            children.push(buildLevelTile(idx, px(colCentersX[col]), py(rowCentersY[row]), uScale));
+          }
+          for (let epIdx = 0; epIdx < epCount; epIdx++) {
+            const dx1920 = 682.5 + (epIdx - (epCount - 1) * 0.5) * 72.5;
+            children.push(buildEpisodeDot(epIdx, px(dx1920), py(805.5), uScale));
+          }
+          if (this.textures.exists("selector_star_counter_back")) {
+            children.push(
+              this.add.image(px(475), py(855), "selector_star_counter_back").setOrigin(0, 0).setScale(uScale)
+            );
+          }
+          const starCountText = this.add.text(px(654), py(902), `${epStars}/${epStarsTotal}`, {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: "700",
+            fontSize: `${Math.max(13, Math.round(48 * uScale))}px`,
+            color: "#ffffff",
+            padding: { x: 4, y: 2 }
+          }).setOrigin(0.5, 0.5).setShadow(0, 1, "rgba(0, 0, 0, 0.55)", 2, false, true);
+          children.push(starCountText);
+          addRewardChest(px(817.5), py(965), uScale, false);
+          const arrowH = 56;
+          const arrowW = Math.round(arrowH * (99 / 186));
+          const arrowEdgePad = 8;
+          const leftArrowX = insets.left + arrowEdgePad + arrowW * 0.5;
+          const rightArrowX = vw - insets.right - arrowEdgePad - arrowW * 0.5;
+          const arrowY = py(541);
+          children.push(makeEpisodeArrow(-1, leftArrowX, arrowY, arrowH));
+          children.push(makeEpisodeArrow(1, rightArrowX, arrowY, arrowH));
+        }
+        children.push(coinPillGfx);
+        if (coinImg) children.push(coinImg);
+        children.push(coinCountText, backContainer);
         this.overlayContainer.add(children);
         if (playChestAnimNow) {
           this.hudState.shouldPlayChestOpen = false;
@@ -12218,13 +12684,260 @@ Stars: ${stars}/${total}`,
             chestDisplayW,
             chestTargetH,
             chestOpenKey,
-            chestLabel,
+            void 0,
             t.selectorChestOpened
           );
         }
         return;
       }
-      const dim = this.add.rectangle(cx, cy, vw, vh, 1056021, 0.56).setInteractive();
+      if (s.screen === "paused" || s.screen === "level_settings") {
+        const dim2 = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
+        const uiScale = Math.min(vw / 1920, vh / 1080);
+        const sx = (refX) => cx + (refX - 960) * uiScale;
+        const sy = (refY) => cy + (refY - 540) * uiScale;
+        const pauseFontPx = Math.max(24, Math.round(104 * uiScale));
+        const titleY = Math.round(sy(288));
+        const pauseWord = this.add.text(cx, titleY, t.pauseWord, {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
+          fontSize: `${pauseFontPx}px`,
+          color: "#fff6da",
+          stroke: "#352010",
+          strokeThickness: Math.max(3, Math.round(15 * uiScale)),
+          padding: { x: 10, y: 6 }
+        }).setOrigin(0.5).setShadow(0, Math.max(2, Math.round(4 * uiScale)), "rgba(0, 0, 0, 0.45)", Math.max(4, Math.round(7 * uiScale)), true, true);
+        const topSettingsBtn = this.add.container(this.settingsBtnX, this.settingsBtnY);
+        const gearDrawSize = Math.round(this.topBtnSize * (112 / 71));
+        const gearImg = this.add.image(0, 0, "hud_btn_settings").setOrigin(0.5, 0.5).setDisplaySize(gearDrawSize, gearDrawSize);
+        const gearHitSize = Math.max(44, this.topBtnSize);
+        topSettingsBtn.add([gearImg]);
+        topSettingsBtn.setSize(gearHitSize, gearHitSize);
+        topSettingsBtn.setInteractive({ useHandCursor: true });
+        let gearPressed = false;
+        topSettingsBtn.setScale(0.88);
+        this.tweens.add({
+          targets: topSettingsBtn,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 130,
+          ease: "Back.easeOut"
+        });
+        topSettingsBtn.on("pointerover", () => {
+          gearImg.setTint(16120831);
+          if (!gearPressed) {
+            this.tweens.killTweensOf(topSettingsBtn);
+            this.tweens.add({
+              targets: topSettingsBtn,
+              scaleX: 1.07,
+              scaleY: 1.07,
+              duration: 90,
+              ease: "Quad.easeOut"
+            });
+          }
+        });
+        topSettingsBtn.on("pointerout", () => {
+          gearPressed = false;
+          gearImg.clearTint();
+          this.tweens.killTweensOf(topSettingsBtn);
+          this.tweens.add({
+            targets: topSettingsBtn,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 90,
+            ease: "Quad.easeOut"
+          });
+        });
+        topSettingsBtn.on("pointerdown", () => {
+          gearPressed = true;
+          this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+          this.tweens.killTweensOf(topSettingsBtn);
+          topSettingsBtn.setScale(0.86);
+        });
+        topSettingsBtn.on("pointerup", () => {
+          if (!gearPressed) return;
+          gearPressed = false;
+          this.tweens.killTweensOf(topSettingsBtn);
+          this.tweens.add({
+            targets: topSettingsBtn,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 120,
+            ease: "Back.easeOut"
+          });
+          gameBus.emit("ui:open-level-settings");
+        });
+        const children = [dim2, pauseWord, topSettingsBtn];
+        const labelFontPx = Math.max(14, Math.round(37 * uiScale));
+        const sliderLabelStyle = {
+          fontFamily: "'Balsamiq Sans', sans-serif",
+          fontStyle: "700",
+          fontSize: `${labelFontPx}px`,
+          color: "#ffffff",
+          padding: { x: 2, y: 2 }
+        };
+        const soundLabelText = this.add.text(0, 0, t.levelSettingsSfx, sliderLabelStyle).setOrigin(0, 0.5).setShadow(0, Math.max(1, Math.round(2 * uiScale)), "rgba(0, 0, 0, 0.55)", Math.max(3, Math.round(5 * uiScale)), false, true);
+        const musicLabelText = this.add.text(0, 0, t.levelSettingsMusic, sliderLabelStyle).setOrigin(0, 0.5).setShadow(0, Math.max(1, Math.round(2 * uiScale)), "rgba(0, 0, 0, 0.55)", Math.max(3, Math.round(5 * uiScale)), false, true);
+        const trackLeft = sx(815);
+        const trackW = 508 * uiScale;
+        const trackH = 34 * uiScale;
+        const knobDisplaySize = 58 * (96 / 61) * uiScale;
+        const maxLabelW = Math.max(soundLabelText.width, musicLabelText.width);
+        const minGapToTrack = 24 * uiScale;
+        const defaultLabelX = sx(673);
+        const labelShiftLeft = Math.max(0, defaultLabelX + maxLabelW + minGapToTrack - trackLeft);
+        const labelX = defaultLabelX - labelShiftLeft;
+        const iconX = sx(625) - labelShiftLeft;
+        const slider1Y = sy(468);
+        const slider2Y = sy(557);
+        const fillTexW = 528;
+        const fillTexH = 36;
+        const buildGlassySlider = (kind, iconKey, iconDisplaySize, labelObj, initialValue, rowY) => {
+          let value = import_phaser5.default.Math.Clamp(initialValue, 0, 1);
+          const iconImg = this.add.image(iconX, rowY, iconKey).setOrigin(0.5, 0.5).setDisplaySize(iconDisplaySize, iconDisplaySize);
+          labelObj.setPosition(labelX, rowY);
+          const trackImg = this.add.image(trackLeft, rowY, "pause_slider_track").setOrigin(0, 0.5).setDisplaySize(trackW, trackH);
+          const fillImg = this.add.image(trackLeft, rowY, "pause_slider_fill").setOrigin(0, 0.5).setDisplaySize(trackW, trackH);
+          const knobImg = this.add.image(trackLeft + trackW * value, rowY, "pause_slider_knob").setOrigin(0.5, 0.5).setDisplaySize(knobDisplaySize, knobDisplaySize);
+          const syncSliderVisuals = () => {
+            const thumbX = trackLeft + trackW * value;
+            knobImg.setPosition(thumbX, rowY);
+            if (value <= 5e-3) {
+              fillImg.setVisible(false);
+            } else {
+              fillImg.setVisible(true);
+              const cropW = Math.max(12, Math.min(fillTexW, Math.round(fillTexW * value)));
+              fillImg.setCrop(0, 0, cropW, fillTexH);
+            }
+          };
+          syncSliderVisuals();
+          const updateFromWorldX = (worldX) => {
+            const next = import_phaser5.default.Math.Clamp((worldX - trackLeft) / Math.max(1, trackW), 0, 1);
+            const snapped = Math.round(next * 100) / 100;
+            if (Math.abs(snapped - value) < 5e-3) return;
+            value = snapped;
+            if (kind === "music") {
+              this.hudState.musicVolume = value;
+              gameBus.emit("ui:set-music-volume", value);
+            } else {
+              this.hudState.sfxVolume = value;
+              gameBus.emit("ui:set-sfx-volume", value);
+            }
+            if (knobImg.active && fillImg.active) {
+              syncSliderVisuals();
+            }
+          };
+          const hitPad = Math.max(14, Math.round(24 * uiScale));
+          const hitZone = this.add.zone(trackLeft + trackW * 0.5, rowY, trackW + hitPad * 2, Math.max(44, Math.round(64 * uiScale))).setOrigin(0.5).setInteractive({ useHandCursor: true });
+          hitZone.on("pointerdown", (pointer) => {
+            this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+            updateFromWorldX(pointer.worldX);
+            this.activeSliderDrag = {
+              pointerId: pointer.id,
+              kind,
+              updateFromClientX: updateFromWorldX
+            };
+          });
+          children.push(iconImg, labelObj, trackImg, fillImg, knobImg, hitZone);
+        };
+        buildGlassySlider("sfx", "pause_icon_sound", 60 * uiScale, soundLabelText, s.sfxVolume ?? 0.15, slider1Y);
+        buildGlassySlider("music", "pause_icon_music", 58 * uiScale, musicLabelText, s.musicVolume ?? 0.15, slider2Y);
+        const btnDisplaySize = Math.round(173 * (256 / 201) * uiScale);
+        const btnCoreSize = Math.round(173 * uiScale);
+        const btnSpacing = Math.round(307 * uiScale);
+        const btnRowY = sy(820);
+        const btnLabelY = sy(924);
+        const btnLabelFontPx = Math.max(14, Math.round(39 * uiScale));
+        const maxBtnLabelW = Math.round(288 * uiScale);
+        const buildCircularActionBtn = (x, y, texKey, labelStr, onClick) => {
+          const btn = this.add.container(x, y);
+          const img = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5).setDisplaySize(btnDisplaySize, btnDisplaySize);
+          btn.add([img]);
+          const hitD = Math.max(44, btnCoreSize);
+          btn.setSize(hitD, hitD);
+          btn.setInteractive({ useHandCursor: true });
+          let pressed = false;
+          btn.on("pointerover", () => {
+            img.setTint(16120831);
+            if (!pressed) {
+              this.tweens.killTweensOf(btn);
+              this.tweens.add({
+                targets: btn,
+                scaleX: 1.07,
+                scaleY: 1.07,
+                duration: 90,
+                ease: "Quad.easeOut"
+              });
+            }
+          });
+          btn.on("pointerout", () => {
+            pressed = false;
+            img.clearTint();
+            this.tweens.killTweensOf(btn);
+            this.tweens.add({
+              targets: btn,
+              scaleX: 1,
+              scaleY: 1,
+              duration: 90,
+              ease: "Quad.easeOut"
+            });
+          });
+          btn.on("pointerdown", () => {
+            pressed = true;
+            this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+            this.tweens.killTweensOf(btn);
+            btn.setScale(0.86);
+          });
+          btn.on("pointerup", () => {
+            if (!pressed) return;
+            pressed = false;
+            this.tweens.killTweensOf(btn);
+            this.tweens.add({
+              targets: btn,
+              scaleX: 1,
+              scaleY: 1,
+              duration: 120,
+              ease: "Back.easeOut"
+            });
+            onClick();
+          });
+          const lbl = this.add.text(x, btnLabelY, labelStr, {
+            fontFamily: "'Balsamiq Sans', sans-serif",
+            fontStyle: "700",
+            fontSize: `${btnLabelFontPx}px`,
+            color: "#ffffff",
+            align: "center",
+            padding: { x: 4, y: 2 }
+          }).setOrigin(0.5, 0).setShadow(0, Math.max(1, Math.round(3 * uiScale)), "rgba(0, 0, 0, 0.65)", Math.max(4, Math.round(6 * uiScale)), false, true);
+          if (lbl.width > maxBtnLabelW && lbl.width > 0) {
+            lbl.setScale(maxBtnLabelW / lbl.width);
+          }
+          children.push(btn, lbl);
+        };
+        buildCircularActionBtn(
+          cx - btnSpacing,
+          btnRowY,
+          "pause_btn_restart",
+          t.levelSettingsRestart,
+          () => gameBus.emit("ui:restart-game")
+        );
+        buildCircularActionBtn(
+          cx,
+          btnRowY,
+          "pause_btn_resume",
+          t.levelSettingsResume,
+          () => gameBus.emit("ui:resume")
+        );
+        buildCircularActionBtn(
+          cx + btnSpacing,
+          btnRowY,
+          "pause_btn_selector",
+          t.levelSettingsSelector,
+          () => gameBus.emit("ui:exit-to-selector")
+        );
+        this.overlayContainer.add(children);
+        return;
+      }
+      const dim = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
       const cardW = Math.min(vw - 28, 490);
       const cardH = Math.min(vh - 20, compact ? 290 : 330);
       const cardTop = cy - cardH * 0.5;
@@ -12305,9 +13018,10 @@ Stars: ${stars}/${total}`,
       const baseScaleX = chestImg.scaleX;
       const baseScaleY = chestImg.scaleY;
       const playSfx = (key, volume, rate = 1) => {
-        if (!this.hudState.muted && this.cache.audio.exists(key)) {
+        const effVol = this.getScaledSfxVolume(volume);
+        if (!this.hudState.muted && effVol > 1e-3 && this.cache.audio.exists(key)) {
           try {
-            this.sound.play(key, { volume, rate });
+            this.sound.play(key, { volume: effVol, rate });
           } catch {
           }
         }
@@ -12326,12 +13040,12 @@ Stars: ${stars}/${total}`,
         raysGfx.closePath();
         raysGfx.fillPath();
       }
-      raysGfx.setBlendMode(import_phaser4.default.BlendModes.ADD);
+      raysGfx.setBlendMode(import_phaser5.default.BlendModes.ADD);
       const chestIndex = this.overlayContainer.getIndex(chestImg);
       this.overlayContainer.addAt(raysGfx, Math.max(0, chestIndex));
       let auraGlow;
       if (this.textures.exists("checkpoint_glow")) {
-        auraGlow = this.add.image(chestCx, chestMidY, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 1.6, chestTargetH * 1.4).setTint(16768875).setAlpha(0).setBlendMode(import_phaser4.default.BlendModes.ADD);
+        auraGlow = this.add.image(chestCx, chestMidY, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 1.6, chestTargetH * 1.4).setTint(16768875).setAlpha(0).setBlendMode(import_phaser5.default.BlendModes.ADD);
         this.overlayContainer.addAt(auraGlow, Math.max(0, this.overlayContainer.getIndex(chestImg)));
       }
       this.tweens.add({
@@ -12392,7 +13106,7 @@ Stars: ${stars}/${total}`,
               const openScale = chestDisplayW / openNaturalW;
               chestImg.setScale(openScale * 0.88, openScale * 1.24);
               chestImg.setPosition(chestCx, chestBottomY - 14);
-              if (chestLabel.active) {
+              if (chestLabel?.active) {
                 chestLabel.setText(openedLabelStr);
                 this.tweens.add({
                   targets: chestLabel,
@@ -12401,11 +13115,13 @@ Stars: ${stars}/${total}`,
                   duration: 280,
                   ease: "Back.easeOut"
                 });
+              } else {
+                this.onHudToast(openedLabelStr, "#ffe885");
               }
               const flashRing = this.add.graphics().setPosition(chestCx, chestMidY);
               flashRing.lineStyle(5, 16775372, 0.95);
               flashRing.strokeCircle(0, 0, chestTargetH * 0.35);
-              flashRing.setBlendMode(import_phaser4.default.BlendModes.ADD);
+              flashRing.setBlendMode(import_phaser5.default.BlendModes.ADD);
               this.overlayContainer.add(flashRing);
               this.tweens.add({
                 targets: flashRing,
@@ -12419,7 +13135,7 @@ Stars: ${stars}/${total}`,
                 }
               });
               if (this.textures.exists("checkpoint_glow")) {
-                const burstFlash = this.add.image(chestCx, chestMidY - chestTargetH * 0.08, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 2.6, chestTargetH * 2.2).setTint(16776160).setAlpha(0.95).setBlendMode(import_phaser4.default.BlendModes.ADD);
+                const burstFlash = this.add.image(chestCx, chestMidY - chestTargetH * 0.08, "checkpoint_glow").setOrigin(0.5, 0.5).setDisplaySize(chestTargetH * 2.6, chestTargetH * 2.2).setTint(16776160).setAlpha(0.95).setBlendMode(import_phaser5.default.BlendModes.ADD);
                 this.overlayContainer.add(burstFlash);
                 this.tweens.add({
                   targets: burstFlash,
@@ -12438,23 +13154,23 @@ Stars: ${stars}/${total}`,
               const sparkTints = [16776688, 16770155, 16762941, 16773798];
               for (let i = 0; i < 28; i++) {
                 const useStar = i % 5 === 0;
-                const px = chestCx + import_phaser4.default.Math.FloatBetween(-chestDisplayW * 0.28, chestDisplayW * 0.28);
-                const py = chestMidY - import_phaser4.default.Math.FloatBetween(0, chestTargetH * 0.16);
-                const pImg = this.add.image(px, py, useStar ? starKey : sparkKey).setOrigin(0.5, 0.5).setTint(sparkTints[i % sparkTints.length]).setBlendMode(useStar ? import_phaser4.default.BlendModes.NORMAL : import_phaser4.default.BlendModes.ADD);
-                const startSize = useStar ? import_phaser4.default.Math.FloatBetween(11, 18) : import_phaser4.default.Math.FloatBetween(10, 22);
+                const px = chestCx + import_phaser5.default.Math.FloatBetween(-chestDisplayW * 0.28, chestDisplayW * 0.28);
+                const py = chestMidY - import_phaser5.default.Math.FloatBetween(0, chestTargetH * 0.16);
+                const pImg = this.add.image(px, py, useStar ? starKey : sparkKey).setOrigin(0.5, 0.5).setTint(sparkTints[i % sparkTints.length]).setBlendMode(useStar ? import_phaser5.default.BlendModes.NORMAL : import_phaser5.default.BlendModes.ADD);
+                const startSize = useStar ? import_phaser5.default.Math.FloatBetween(11, 18) : import_phaser5.default.Math.FloatBetween(10, 22);
                 pImg.setDisplaySize(startSize, startSize);
                 this.overlayContainer.add(pImg);
-                const angleRad = import_phaser4.default.Math.FloatBetween(-Math.PI * 0.92, -Math.PI * 0.08);
-                const dist = import_phaser4.default.Math.FloatBetween(chestTargetH * 0.65, chestTargetH * 1.85);
+                const angleRad = import_phaser5.default.Math.FloatBetween(-Math.PI * 0.92, -Math.PI * 0.08);
+                const dist = import_phaser5.default.Math.FloatBetween(chestTargetH * 0.65, chestTargetH * 1.85);
                 const targetX = px + Math.cos(angleRad) * dist;
-                const targetY = py + Math.sin(angleRad) * dist - import_phaser4.default.Math.FloatBetween(6, 26);
-                const dur = import_phaser4.default.Math.Between(620, 1180);
-                const delay = import_phaser4.default.Math.Between(0, 140);
+                const targetY = py + Math.sin(angleRad) * dist - import_phaser5.default.Math.FloatBetween(6, 26);
+                const dur = import_phaser5.default.Math.Between(620, 1180);
+                const delay = import_phaser5.default.Math.Between(0, 140);
                 this.tweens.add({
                   targets: pImg,
                   x: targetX,
                   y: targetY,
-                  angle: import_phaser4.default.Math.Between(-160, 160),
+                  angle: import_phaser5.default.Math.Between(-160, 160),
                   alpha: { from: 1, to: 0 },
                   scaleX: pImg.scaleX * 0.22,
                   scaleY: pImg.scaleY * 0.22,
@@ -12512,11 +13228,12 @@ Stars: ${stars}/${total}`,
   };
 
   // src/main.ts
-  var textProto = import_phaser5.default.GameObjects.Text.prototype;
+  var textProto = import_phaser6.default.GameObjects.Text.prototype;
   if (!textProto._crispPatched) {
     textProto._crispPatched = true;
     const origUpdateText = textProto.updateText;
     textProto.updateText = function() {
+      fitReplacementFont(this);
       const targetRes = getTextResolution();
       if (this.style && this.style.resolution < targetRes) {
         this.style.resolution = targetRes;
@@ -12528,7 +13245,7 @@ Stars: ${stars}/${total}`,
       }
       const res = origUpdateText.call(this);
       if (this.texture) {
-        this.texture.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
+        this.texture.setFilter(import_phaser6.default.Textures.FilterMode.LINEAR);
       }
       return res;
     };
@@ -12545,7 +13262,7 @@ Stars: ${stars}/${total}`,
       origRun.call(this, ctx, go, el);
       const f = this.frame;
       const glTex = f?.source?.glTexture;
-      const hwRepeat = !go.isCropped && glTex?.wrapS === import_phaser5.default.Textures.WrapMode.REPEAT && glTex?.wrapT === import_phaser5.default.Textures.WrapMode.REPEAT && f?.u0 === 0 && f?.v0 === 1 && f?.u1 === 1 && f?.v1 === 0;
+      const hwRepeat = !go.isCropped && glTex?.wrapS === import_phaser6.default.Textures.WrapMode.REPEAT && glTex?.wrapT === import_phaser6.default.Textures.WrapMode.REPEAT && f?.u0 === 0 && f?.v0 === 1 && f?.u1 === 1 && f?.v1 === 0;
       submitter._renderOptions.wrapFrame = !hwRepeat;
       if (hwRepeat) {
         const q = this.uvMatrix.quad;
@@ -12570,6 +13287,7 @@ Stars: ${stars}/${total}`,
     };
   }
   var phaserGame = null;
+  var fontsReady = false;
   var lastBackingW = 0;
   var lastBackingH = 0;
   var lastCssW = 0;
@@ -12579,7 +13297,7 @@ Stars: ${stars}/${total}`,
   var gameContainer = document.getElementById("game-container");
   var buildInfo = document.getElementById("build-info");
   if (buildInfo) {
-    buildInfo.textContent = `Build ${"5"}`;
+    buildInfo.textContent = `Build ${"6"}`;
   }
   function isLandscape() {
     return window.innerWidth >= window.innerHeight;
@@ -12593,7 +13311,7 @@ Stars: ${stars}/${total}`,
     lastCssH = initial.cssH;
     lastDpr = initial.dpr;
     const config = {
-      type: import_phaser5.default.AUTO,
+      type: import_phaser6.default.AUTO,
       parent: "game-container",
       width: initial.backingW,
       height: initial.backingH,
@@ -12611,8 +13329,8 @@ Stars: ${stars}/${total}`,
         powerPreference: "high-performance"
       },
       scale: {
-        mode: import_phaser5.default.Scale.NONE,
-        autoCenter: import_phaser5.default.Scale.NO_CENTER,
+        mode: import_phaser6.default.Scale.NONE,
+        autoCenter: import_phaser6.default.Scale.NO_CENTER,
         width: initial.backingW,
         height: initial.backingH,
         zoom: 1 / initial.dpr
@@ -12645,9 +13363,9 @@ Stars: ${stars}/${total}`,
       },
       scene: [BootScene, GameScene, HudScene]
     };
-    const game = new import_phaser5.default.Game(config);
+    const game = new import_phaser6.default.Game(config);
     window.__phaserGame = game;
-    console.info(`[Blazzy Tales] Build ${"5"}`);
+    console.info(`[Blazzy Tales] Build ${"6"}`);
     return game;
   }
   function syncCanvasResolution() {
@@ -12681,6 +13399,7 @@ Stars: ${stars}/${total}`,
       return;
     }
     if (!phaserGame) {
+      if (!fontsReady) return;
       phaserGame = startGame();
       return;
     }
@@ -12700,7 +13419,13 @@ Stars: ${stars}/${total}`,
       ro.observe(container);
     }
   }
-  applyOrientation();
+  void Promise.all([
+    document.fonts.load("700 24px 'Balsamiq Sans'", "Play \u0418\u0433\u0440\u0430\u0442\u044C"),
+    document.fonts.load("700 24px 'Balsamiq Layout Reference'", "Play \u0418\u0433\u0440\u0430\u0442\u044C")
+  ]).then(() => {
+    fontsReady = true;
+    applyOrientation();
+  });
   window.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
   });

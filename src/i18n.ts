@@ -1,5 +1,18 @@
 export type Language = 'en' | 'ru';
 
+export function detectDeviceLanguage(): Language {
+  if (typeof navigator === 'undefined') return 'en';
+  const primary =
+    (typeof navigator.language === 'string' && navigator.language.trim()) ||
+    (Array.isArray(navigator.languages)
+      ? navigator.languages.find((l) => typeof l === 'string' && l.trim().length > 0)?.trim()
+      : undefined);
+  if (primary && /^ru(?:[-_]|$)/i.test(primary)) {
+    return 'ru';
+  }
+  return 'en';
+}
+
 export interface EpisodeDef {
   id: number;
   title: { en: string; ru: string };
@@ -12,51 +25,51 @@ export interface EpisodeDef {
 export const EPISODES: EpisodeDef[] = [
   {
     id: 1,
-    title: { en: 'Episode 1: Dark Forest', ru: 'Эпизод 1: Тёмный лес' },
-    bossName: { en: 'Thunderhorn', ru: 'Громорог' },
+    title: { en: '1: Dark Forest', ru: '1: Чернолесье' },
+    bossName: { en: 'Thunderhorn', ru: 'Гаврюша' },
     bossNormalKey: 'selector_guardian',
     bossDefeatedKey: 'selector_guardian_defeated',
     legacyNormalMargin: true,
   },
   {
     id: 2,
-    title: { en: 'Episode 2: Bearblaze', ru: 'Эпизод 2: Медвежар' },
-    bossName: { en: 'Bearblaze', ru: 'Медвежар' },
+    title: { en: '2: Bearblaze', ru: '2: Полосатая опасность' },
+    bossName: { en: 'Bearblaze', ru: 'Михасик' },
     bossNormalKey: 'selector_boss_ep2',
     bossDefeatedKey: 'selector_boss_ep2_defeated',
   },
   {
     id: 3,
-    title: { en: 'Episode 3: Shellking', ru: 'Эпизод 3: Панцирник' },
-    bossName: { en: 'Shellking', ru: 'Панцирник' },
+    title: { en: '3: Shellking', ru: '3: Водный путь' },
+    bossName: { en: 'Shellking', ru: 'Тортилыч' },
     bossNormalKey: 'selector_boss_ep3',
     bossDefeatedKey: 'selector_boss_ep3_defeated',
   },
   {
     id: 4,
-    title: { en: 'Episode 4: Flufftail', ru: 'Эпизод 4: Пушистик' },
-    bossName: { en: 'Flufftail', ru: 'Пушистик' },
+    title: { en: '4: Flufftail', ru: '4: С ветки на ветку' },
+    bossName: { en: 'Flufftail', ru: 'Беляшик' },
     bossNormalKey: 'selector_boss_ep4',
     bossDefeatedKey: 'selector_boss_ep4_defeated',
   },
   {
     id: 5,
-    title: { en: 'Episode 5: Alpacore', ru: 'Эпизод 5: Альпакор' },
-    bossName: { en: 'Alpacore', ru: 'Альпакор' },
+    title: { en: '5: Alpacore', ru: '5: По колено в снегу' },
+    bossName: { en: 'Alpacore', ru: 'Альпачино' },
     bossNormalKey: 'selector_boss_ep5',
     bossDefeatedKey: 'selector_boss_ep5_defeated',
   },
   {
     id: 6,
-    title: { en: 'Episode 6: Swiftfoot', ru: 'Эпизод 6: Быстроног' },
-    bossName: { en: 'Swiftfoot', ru: 'Быстроног' },
+    title: { en: '6: Swiftfoot', ru: '6: Бродячий Цирк' },
+    bossName: { en: 'Swiftfoot', ru: 'Косой' },
     bossNormalKey: 'selector_boss_ep6',
     bossDefeatedKey: 'selector_boss_ep6_defeated',
   },
   {
     id: 7,
-    title: { en: 'Episode 7: Featherdash', ru: 'Эпизод 7: Перышко' },
-    bossName: { en: 'Featherdash', ru: 'Перышко' },
+    title: { en: '7: Featherdash', ru: '7: Среди песков' },
+    bossName: { en: 'Featherdash', ru: 'Эмочка' },
     bossNormalKey: 'selector_boss_ep7',
     bossDefeatedKey: 'selector_boss_ep7_defeated',
   },
@@ -84,7 +97,7 @@ export const LEVEL_SUBTITLES: Record<number, { en: string; ru: string }> = {
   12: { en: 'Crystal Ascent', ru: 'Хрустальный подъём' },
   13: { en: 'Obsidian Bridge', ru: 'Обсидиановый мост' },
   14: { en: 'Citadel Steps', ru: 'Ступени цитадели' },
-  15: { en: 'Thunderhorn', ru: 'Громорог' },
+  15: { en: 'Thunderhorn', ru: 'Гаврюша' },
 };
 
 export interface Translations {
@@ -104,6 +117,7 @@ export interface Translations {
   settingsUnlockAllOrbs: string;
   settingsLanguageBtn: string;
   storiesTitle: string;
+  characterUpgradeTitle: string;
   storiesLockedToast: (required: number) => string;
   toastProgressReset: string;
   toastAllUnlocked: string;
@@ -123,6 +137,15 @@ export interface Translations {
   modalPausedTitle: string;
   modalPausedBody: string;
   modalPausedBtn: string;
+  pauseWord: string;
+  levelSettingsTitle: string;
+  levelSettingsMusic: string;
+  levelSettingsSfx: string;
+  levelSettingsRestart: string;
+  levelSettingsResume: string;
+  levelSettingsSelector: string;
+  levelSettingsExit: string;
+  levelSettingsClose: string;
   modalClearTitle: string;
   modalClearBody: (stars: number, total: number) => string;
   modalClearBtn: string;
@@ -157,7 +180,7 @@ const EN: Translations = {
   menuStories: 'Stories',
   menuCharacter: 'Character',
   menuPlay: 'Play',
-  episodeHeader: 'Episode 1: Dark Forest',
+  episodeHeader: '1: Dark Forest',
   selectorOpenChest: 'Open chest',
   selectorChestOpened: 'Chest opened!',
   settingsTitle: 'Settings',
@@ -167,6 +190,7 @@ const EN: Translations = {
   settingsUnlockAllOrbs: 'Unlock All Orbs',
   settingsLanguageBtn: 'Language: EN',
   storiesTitle: 'Stories',
+  characterUpgradeTitle: 'Character Upgrade',
   storiesLockedToast: (required) => `Collect ${required} stars to unlock!`,
   toastProgressReset: 'Progress reset!',
   toastAllUnlocked: 'All levels unlocked!',
@@ -186,6 +210,15 @@ const EN: Translations = {
   modalPausedTitle: 'PAUSED',
   modalPausedBody: 'Taking a quick rest in the glade!',
   modalPausedBtn: 'RESUME',
+  pauseWord: 'Pause',
+  levelSettingsTitle: 'Settings',
+  levelSettingsMusic: 'Music',
+  levelSettingsSfx: 'Sound',
+  levelSettingsRestart: 'Restart Level',
+  levelSettingsResume: 'Resume',
+  levelSettingsSelector: 'Level Selector',
+  levelSettingsExit: 'Exit',
+  levelSettingsClose: 'Close',
   modalClearTitle: 'LEVEL CLEAR!',
   modalClearBody: (stars, total) => `Stars: ${stars}/${total}`,
   modalClearBtn: 'NEXT',
@@ -221,7 +254,7 @@ const RU: Translations = {
   menuStories: 'Истории',
   menuCharacter: 'Персонаж',
   menuPlay: 'Играть',
-  episodeHeader: 'Эпизод 1: Тёмный лес',
+  episodeHeader: '1: Чернолесье',
   selectorOpenChest: 'Открыть сундук',
   selectorChestOpened: 'Сундук открыт!',
   settingsTitle: 'Настройки',
@@ -231,6 +264,7 @@ const RU: Translations = {
   settingsUnlockAllOrbs: 'Открыть все шары',
   settingsLanguageBtn: 'Язык: RU',
   storiesTitle: 'Истории',
+  characterUpgradeTitle: 'Прокачка персонажа',
   storiesLockedToast: (required) => `Собери ${required} звёзд, чтобы открыть!`,
   toastProgressReset: 'Прогресс сброшен!',
   toastAllUnlocked: 'Все уровни открыты!',
@@ -243,13 +277,22 @@ const RU: Translations = {
   hudSoundOn: 'ЗВУК: ♪',
   hudSoundOff: 'ЗВУК: ×',
   hudBack: 'НАЗАД',
-  bossName: 'Громорог',
+  bossName: 'Гаврюша',
   touchMove: 'ДВИЖЕНИЕ',
   touchFire: 'ОГОНЬ',
   touchJump: 'ПРЫЖОК',
   modalPausedTitle: 'ПАУЗА',
   modalPausedBody: 'Передохнём на полянке!',
   modalPausedBtn: 'ПРОДОЛЖИТЬ',
+  pauseWord: 'Пауза',
+  levelSettingsTitle: 'Настройки',
+  levelSettingsMusic: 'Музыка',
+  levelSettingsSfx: 'Звуки',
+  levelSettingsRestart: 'Заново',
+  levelSettingsResume: 'Продолжить',
+  levelSettingsSelector: 'Выбор уровней',
+  levelSettingsExit: 'Выйти',
+  levelSettingsClose: 'Закрыть',
   modalClearTitle: 'УРОВЕНЬ ПРОЙДЕН!',
   modalClearBody: (stars, total) => `Звёзды: ${stars}/${total}`,
   modalClearBtn: 'ДАЛЕЕ',

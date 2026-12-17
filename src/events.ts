@@ -12,6 +12,7 @@ export interface GameEvents {
   'ui:open-selector': () => void;
   'ui:open-settings': () => void;
   'ui:open-stories': () => void;
+  'ui:open-character': () => void;
   'ui:back-to-title': () => void;
   'ui:exit-to-selector': () => void;
   'ui:select-level': (levelIndex: number) => void;
@@ -21,6 +22,10 @@ export interface GameEvents {
   'ui:restart-game': () => void;
   'ui:resume': () => void;
   'ui:toggle-pause': () => void;
+  'ui:open-level-settings': () => void;
+  'ui:close-level-settings': () => void;
+  'ui:set-music-volume': (volume: number) => void;
+  'ui:set-sfx-volume': (volume: number) => void;
   'ui:toggle-mute': () => void;
   'ui:reset-progress': () => void;
   'ui:unlock-all-levels': () => void;
