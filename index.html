@@ -13,6 +13,12 @@
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=5">
   <link rel="manifest" href="manifest.webmanifest?v=5">
   <style>
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+    }
     @font-face {
       font-family: 'Balsamiq Layout Reference';
       src: url('assets/fonts/BalsamiqSans-LayoutReference.ttf') format('truetype');
@@ -130,7 +136,7 @@
       <p>Игра работает только в горизонтальной ориентации.<br>Rotate your device to landscape.</p>
     </div>
   </div>
-  <div id="build-info" aria-label="Номер сборки">Build 7</div>
-  <script src="dist/bundle.js?v=7"></script>
+  <div id="build-info" aria-label="Номер сборки">Build 8</div>
+  <script src="dist/bundle.js?v=8"></script>
 </body>
 </html>

@@ -212,6 +212,18 @@ export class BootScene extends Phaser.Scene {
     this.load.image('touch_btn_fire', 'assets/ui/touch_btn_fire.png');
     this.load.image('touch_btn_jump', 'assets/ui/touch_btn_jump.png');
 
+    // Level Complete window UI assets
+    this.load.image('lc_card', 'assets/ui/lc_card.png');
+    this.load.image('lc_ribbon', 'assets/ui/lc_ribbon.png');
+    this.load.image('lc_star_gold', 'assets/ui/lc_star_gold.png');
+    this.load.image('lc_star_empty', 'assets/ui/lc_star_empty.png');
+    this.load.image('lc_btn_selector', 'assets/ui/lc_btn_selector.png');
+    this.load.image('lc_btn_next', 'assets/ui/lc_btn_next.png');
+    for (let i = 1; i <= 10; i++) {
+      const num = String(i).padStart(2, '0');
+      this.load.image(`lc_blazzy_pose_${num}`, `assets/ui/lc_blazzy_pose_${num}.png`);
+    }
+
     // Static sprites
     this.load.image('dragon_boy_idle', 'assets/sprites/dragon_boy_idle.png');
     this.load.image('dragon_boy_happy', 'assets/sprites/dragon_boy_happy.png');
@@ -296,6 +308,8 @@ export class BootScene extends Phaser.Scene {
     this.load.audio('sfx_checkpoint', 'assets/audio/sfx_checkpoint.wav');
     this.load.audio('sfx_boss_charge', 'assets/audio/sfx_boss_charge.wav');
     this.load.audio('sfx_boss_hit', 'assets/audio/sfx_boss_hit.wav');
+    this.load.audio('sfx_level_complete', 'assets/audio/sfx_level_complete.wav');
+    this.load.audio('sfx_star_place', 'assets/audio/sfx_star_place.wav');
   }
 
   public async create(): Promise<void> {
@@ -315,7 +329,7 @@ export class BootScene extends Phaser.Scene {
           Promise.all([
             document.fonts.load("400 16px 'Days One'"),
             document.fonts.load("400 24px 'Days One'"),
-            document.fonts.load("400 32px 'Days One'", 'Приключения Играть'),
+            document.fonts.load("400 32px 'Days One'", 'Приключения Играть Уровень пройден Селектор Дальше'),
             document.fonts.ready,
           ]),
           new Promise((resolve) => setTimeout(resolve, 200)),

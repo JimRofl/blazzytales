@@ -165,6 +165,10 @@ function startGame(): Phaser.Game {
           game.canvas.style.width = `${initial.cssW}px`;
           game.canvas.style.height = `${initial.cssH}px`;
         }
+        game.textures.on(Phaser.Textures.Events.ADD, (key: string) => {
+          if (key === '__DEFAULT' || key === '__MISSING' || key === '__WHITE') return;
+          game.textures.get(key)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+        });
         game.scale.updateBounds();
       },
     },
@@ -188,7 +192,7 @@ function startGame(): Phaser.Game {
 }
 
 function syncCanvasResolution(): void {
-  if (!phaserGame) return;
+  if (!phaserGame?.isBooted || !phaserGame.scale) return;
   const m = measureViewport();
   if (
     m.backingW === lastBackingW &&
@@ -244,6 +248,8 @@ function handleViewportChange(): void {
 
 window.addEventListener('resize', handleViewportChange);
 window.addEventListener('orientationchange', handleViewportChange);
+document.addEventListener('fullscreenchange', handleViewportChange);
+document.addEventListener('webkitfullscreenchange', handleViewportChange);
 if (typeof ResizeObserver !== 'undefined') {
   const container = document.getElementById('game-container');
   if (container) {

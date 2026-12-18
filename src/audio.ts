@@ -15,7 +15,9 @@ export type SfxKey =
   | 'sfx_boss_charge'
   | 'sfx_boss_hit'
   | 'sfx_step'
-  | 'sfx_land';
+  | 'sfx_land'
+  | 'sfx_level_complete'
+  | 'sfx_star_place';
 
 export type BgmKey = 'bgm_menu' | 'bgm_forest' | 'bgm_boss';
 

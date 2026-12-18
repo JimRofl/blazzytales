@@ -17,6 +17,88 @@ import { StoriesController } from './StoriesController';
 
 const SCREEN_DIM_COLOR = 0x061016;
 const SCREEN_DIM_ALPHA = 0.625;
+const LEVEL_COMPLETE_DIM_COLOR = 0x000000;
+const LEVEL_COMPLETE_DIM_ALPHA = 0.7;
+
+interface LevelCompletePoseMetric {
+  key: string;
+  path: string;
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+}
+
+const LEVEL_COMPLETE_POSES: LevelCompletePoseMetric[] = [
+  { key: 'lc_blazzy_pose_01', path: 'assets/ui/lc_blazzy_pose_01.png', cx: 998.0, cy: 759.5, w: 492, h: 617 },
+  { key: 'lc_blazzy_pose_02', path: 'assets/ui/lc_blazzy_pose_02.png', cx: 960.5, cy: 776.5, w: 603, h: 607 },
+  { key: 'lc_blazzy_pose_03', path: 'assets/ui/lc_blazzy_pose_03.png', cx: 1005.0, cy: 769.0, w: 394, h: 500 },
+  { key: 'lc_blazzy_pose_04', path: 'assets/ui/lc_blazzy_pose_04.png', cx: 980.5, cy: 782.0, w: 419, h: 524 },
+  { key: 'lc_blazzy_pose_05', path: 'assets/ui/lc_blazzy_pose_05.png', cx: 976.5, cy: 782.5, w: 627, h: 579 },
+  { key: 'lc_blazzy_pose_06', path: 'assets/ui/lc_blazzy_pose_06.png', cx: 952.5, cy: 749.5, w: 469, h: 637 },
+  { key: 'lc_blazzy_pose_07', path: 'assets/ui/lc_blazzy_pose_07.png', cx: 933.0, cy: 781.5, w: 480, h: 593 },
+  { key: 'lc_blazzy_pose_08', path: 'assets/ui/lc_blazzy_pose_08.png', cx: 978.0, cy: 762.5, w: 528, h: 549 },
+  { key: 'lc_blazzy_pose_09', path: 'assets/ui/lc_blazzy_pose_09.png', cx: 984.0, cy: 762.5, w: 534, h: 635 },
+  { key: 'lc_blazzy_pose_10', path: 'assets/ui/lc_blazzy_pose_10.png', cx: 961.0, cy: 760.0, w: 598, h: 640 },
+];
+
+interface LevelCompleteStarSparkle {
+  img: Phaser.GameObjects.Image;
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  baseScale: number;
+  rotDir: number;
+}
+
+interface LevelCompleteStarAnim {
+  slotIdx: number;
+  ready: boolean;
+  sheenTexKey: string;
+  sheenImg?: Phaser.GameObjects.Image;
+  sheenActive: boolean;
+  sheenElapsed: number;
+  sheenDuration: number;
+  sheenCooldown: number;
+  sparkles: LevelCompleteStarSparkle[];
+  sparkleCooldown: number;
+  lastSparkleIdx: number;
+}
+
+interface LevelCompleteAnimState {
+  elapsed: number;
+  vw: number;
+  vh: number;
+  confetti: Array<{
+    img: Phaser.GameObjects.Image;
+    x: number;
+    y: number;
+    vy: number;
+    vx: number;
+    swayAmp: number;
+    swaySpeed: number;
+    phase: number;
+    rotSpeed: number;
+    flipSpeed: number;
+    flipPhase: number;
+    baseScaleX: number;
+    baseScaleY: number;
+  }>;
+  tinsel: Array<{
+    img: Phaser.GameObjects.Image;
+    x: number;
+    y: number;
+    vy: number;
+    swayAmp: number;
+    swaySpeed: number;
+    phase: number;
+    rotAmp: number;
+    rotSpeed: number;
+    shimmerSpeed: number;
+    baseAlpha: number;
+  }>;
+  stars: LevelCompleteStarAnim[];
+}
 
 interface BossSpriteMetrics {
   contentHeightRatio: number;
@@ -378,6 +460,9 @@ export class HudScene extends Phaser.Scene {
     playGlowBaseH: number;
   } | null = null;
 
+  private lastLevelClearAnimatedRunId = -1;
+  private levelCompleteAnimState: LevelCompleteAnimState | null = null;
+
   constructor() {
     super({ key: 'HudScene' });
   }
@@ -395,6 +480,8 @@ export class HudScene extends Phaser.Scene {
     this.settingsBtnHovered = false;
     this.activeSliderDrag = null;
     this.titleAnimState = null;
+    this.levelCompleteAnimState = null;
+    this.lastLevelClearAnimatedRunId = -1;
     this.movePointerId = null;
     this.actionPointers.clear();
     resetTouchInput();
@@ -460,6 +547,8 @@ export class HudScene extends Phaser.Scene {
 
     this.resizeHandler = () => this.relayout();
     this.scale.on('resize', this.resizeHandler);
+    document.addEventListener('fullscreenchange', this.onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', this.onFullscreenChange);
 
     this.events.once('shutdown', () => {
       gameBus.off('hud:update', this.onHudUpdate, this);
@@ -478,6 +567,8 @@ export class HudScene extends Phaser.Scene {
       this.input.off('gameout', this.cancelActiveCheat, this);
       this.input.off('pointermove', this.onGlobalPointerMove, this);
       this.input.off('pointerup', this.onGlobalPointerUp, this);
+      document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', this.onFullscreenChange);
       this.activeSliderDrag = null;
       this.cancelActiveCheat();
       this.cancelLevelIntro();
@@ -491,6 +582,8 @@ export class HudScene extends Phaser.Scene {
       this.storiesController?.destroy();
       this.storiesController = undefined;
       this.titleAnimState = null;
+      this.levelCompleteAnimState = null;
+      this.lastLevelClearAnimatedRunId = -1;
       this.overlayContainer?.removeAll(true);
       this.touchContainer?.removeAll(true);
       this.hudContainer?.removeAll(true);
@@ -506,6 +599,11 @@ export class HudScene extends Phaser.Scene {
     const dt = Math.min(Math.max(delta, 0), 50) * 0.001;
     if (this.hudState.screen === 'stories') {
       this.storiesController?.update(dt);
+      return;
+    }
+
+    if (this.hudState.screen === 'level_clear' && this.levelCompleteAnimState) {
+      this.updateLevelCompleteAnimations(dt);
       return;
     }
 
@@ -903,6 +1001,234 @@ export class HudScene extends Phaser.Scene {
     sheenTex.refresh();
   }
 
+  private ensureLevelCompleteEffectTextures(): void {
+    if (!this.textures.exists('lc_confetti_rect')) {
+      const tex = this.textures.createCanvas('lc_confetti_rect', 24, 14);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, 24, 14);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(2, 2, 20, 10, 3);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(3, 3, 18, 3);
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    if (!this.textures.exists('lc_tinsel_strip')) {
+      const tex = this.textures.createCanvas('lc_tinsel_strip', 24, 72);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, 24, 72);
+        // Wavy festive curled ribbon/tinsel strand with bright metallic highlight
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(12, 4);
+        ctx.bezierCurveTo(21, 16, 3, 28, 12, 38);
+        ctx.bezierCurveTo(21, 48, 3, 58, 12, 68);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(11, 5);
+        ctx.bezierCurveTo(19, 16, 4, 28, 11, 38);
+        ctx.bezierCurveTo(19, 48, 4, 58, 11, 67);
+        ctx.stroke();
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const key = `lc_star_sheen_${i}`;
+      if (!this.textures.exists(key)) {
+        const tex = this.textures.createCanvas(key, 128, 128);
+        if (tex) {
+          tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+        }
+      }
+    }
+  }
+
+  private updateLevelCompleteStarSheenTexture(texKey: string, progress: number): void {
+    const sheenTex = this.textures.exists(texKey)
+      ? (this.textures.get(texKey) as Phaser.Textures.CanvasTexture)
+      : undefined;
+    if (!sheenTex || typeof sheenTex.getContext !== 'function') return;
+
+    const starSrc = this.textures.exists('lc_star_gold')
+      ? (this.textures.get('lc_star_gold').getSourceImage() as CanvasImageSource | undefined)
+      : undefined;
+    if (!starSrc) return;
+
+    const size = 128;
+    const ctx = sheenTex.getContext();
+    ctx.clearRect(0, 0, size, size);
+
+    const bandCenterX = -46 + progress * (size + 92);
+    ctx.save();
+    ctx.translate(bandCenterX, size * 0.5);
+    ctx.rotate(0.45);
+
+    const mainHalfW = 24;
+    const mainGrad = ctx.createLinearGradient(-mainHalfW, 0, mainHalfW, 0);
+    mainGrad.addColorStop(0, 'rgba(255, 250, 210, 0)');
+    mainGrad.addColorStop(0.28, 'rgba(255, 250, 214, 0.45)');
+    mainGrad.addColorStop(0.5, 'rgba(255, 255, 250, 0.96)');
+    mainGrad.addColorStop(0.72, 'rgba(255, 250, 214, 0.45)');
+    mainGrad.addColorStop(1, 'rgba(255, 250, 210, 0)');
+    ctx.fillStyle = mainGrad;
+    ctx.fillRect(-mainHalfW, -size, mainHalfW * 2, size * 2);
+
+    const trailOffset = -26;
+    const trailHalfW = 7;
+    const trailGrad = ctx.createLinearGradient(
+      trailOffset - trailHalfW,
+      0,
+      trailOffset + trailHalfW,
+      0
+    );
+    trailGrad.addColorStop(0, 'rgba(255, 255, 245, 0)');
+    trailGrad.addColorStop(0.5, 'rgba(255, 255, 245, 0.65)');
+    trailGrad.addColorStop(1, 'rgba(255, 255, 245, 0)');
+    ctx.fillStyle = trailGrad;
+    ctx.fillRect(trailOffset - trailHalfW, -size, trailHalfW * 2, size * 2);
+    ctx.restore();
+
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(starSrc, 0, 0, size, size);
+    ctx.globalCompositeOperation = 'source-over';
+
+    sheenTex.refresh();
+  }
+
+  private updateLevelCompleteAnimations(dt: number): void {
+    const anim = this.levelCompleteAnimState;
+    if (!anim) return;
+    anim.elapsed += dt;
+    const t = anim.elapsed;
+
+    // 1. Falling colorful confetti pieces
+    for (const c of anim.confetti) {
+      if (!c.img.active) continue;
+      c.y += c.vy * dt;
+      c.x += c.vx * dt;
+      if (c.y > anim.vh + 32) {
+        c.y = -Phaser.Math.FloatBetween(18, 90);
+        c.x = Phaser.Math.FloatBetween(0, anim.vw);
+      }
+      if (c.x < -30) c.x = anim.vw + 24;
+      if (c.x > anim.vw + 30) c.x = -24;
+
+      const drawX = c.x + Math.sin(t * c.swaySpeed + c.phase) * c.swayAmp;
+      const flip = Math.cos(t * c.flipSpeed + c.flipPhase);
+      c.img.setPosition(drawX, c.y);
+      c.img.setAngle(c.img.angle + c.rotSpeed * dt);
+      c.img.setScale(c.baseScaleX, c.baseScaleY * (0.18 + Math.abs(flip) * 0.82));
+    }
+
+    // 2. Falling festive tinsel / streamers (мишура)
+    for (const ts of anim.tinsel) {
+      if (!ts.img.active) continue;
+      ts.y += ts.vy * dt;
+      if (ts.y > anim.vh + 64) {
+        ts.y = -Phaser.Math.FloatBetween(40, 140);
+        ts.x = Phaser.Math.FloatBetween(0, anim.vw);
+      }
+      const drawX = ts.x + Math.sin(t * ts.swaySpeed + ts.phase) * ts.swayAmp;
+      const swayAngle = Math.sin(t * ts.rotSpeed + ts.phase) * ts.rotAmp;
+      const shimmer = 0.62 + 0.38 * Math.sin(t * ts.shimmerSpeed + ts.phase * 1.7);
+      ts.img.setPosition(drawX, ts.y);
+      ts.img.setAngle(swayAngle);
+      ts.img.setAlpha(ts.baseAlpha * shimmer);
+    }
+
+    // 3. Per-star diagonal sheen sweep & sparkle flashes (same logic as main menu logo!)
+    for (const st of anim.stars) {
+      if (!st.ready) continue;
+
+      if (st.sheenImg?.active) {
+        if (st.sheenActive) {
+          st.sheenElapsed += dt;
+          const rawP = Phaser.Math.Clamp(st.sheenElapsed / st.sheenDuration, 0, 1);
+          const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+          const sheenEnv = Math.sin(rawP * Math.PI);
+          this.updateLevelCompleteStarSheenTexture(st.sheenTexKey, easedP);
+          st.sheenImg.setVisible(true);
+          st.sheenImg.setAlpha(0.84 * sheenEnv);
+
+          if (st.sheenElapsed >= st.sheenDuration) {
+            st.sheenActive = false;
+            st.sheenElapsed = 0;
+            st.sheenCooldown = Phaser.Math.FloatBetween(2.8, 5.8);
+            st.sheenImg.setVisible(false);
+          }
+        } else {
+          if (st.sheenImg.visible) {
+            st.sheenImg.setVisible(false);
+          }
+          st.sheenCooldown -= dt;
+          if (st.sheenCooldown <= 0) {
+            st.sheenActive = true;
+            st.sheenElapsed = 0;
+          }
+        }
+      }
+
+      if (st.sparkles.length > 0) {
+        st.sparkleCooldown -= dt;
+        if (st.sparkleCooldown <= 0) {
+          const idleIndices: number[] = [];
+          for (let i = 0; i < st.sparkles.length; i++) {
+            if (!st.sparkles[i].active) idleIndices.push(i);
+          }
+          if (idleIndices.length > 0) {
+            const filtered =
+              idleIndices.length > 1
+                ? idleIndices.filter((idx) => idx !== st.lastSparkleIdx)
+                : idleIndices;
+            const picked = filtered[Phaser.Math.Between(0, filtered.length - 1)];
+            const sp = st.sparkles[picked];
+            sp.active = true;
+            sp.elapsed = 0;
+            st.lastSparkleIdx = picked;
+          }
+          st.sparkleCooldown = Phaser.Math.FloatBetween(1.4, 3.4);
+        }
+
+        for (const sp of st.sparkles) {
+          if (!sp.img.active) continue;
+          if (sp.active) {
+            sp.elapsed += dt;
+            const u = Phaser.Math.Clamp(sp.elapsed / sp.duration, 0, 1);
+            const intensity =
+              u < 0.26
+                ? Math.sin((u / 0.26) * Math.PI * 0.5)
+                : Math.pow(Math.cos(((u - 0.26) / 0.74) * Math.PI * 0.5), 1.55);
+            sp.img.setVisible(true);
+            sp.img.setAlpha(intensity * 0.98);
+            sp.img.setScale(sp.baseScale * (0.2 + intensity * 0.96));
+            sp.img.setAngle(sp.rotDir * u * 54);
+            if (sp.elapsed >= sp.duration) {
+              sp.active = false;
+              sp.img.setVisible(false);
+            }
+          } else if (sp.img.visible) {
+            sp.img.setVisible(false);
+          }
+        }
+      }
+    }
+  }
+
   private preloadExtraEpisodeBosses(): void {
     let queued = 0;
     const storiesAssets: Array<[string, string]> = [
@@ -918,6 +1244,13 @@ export class HudScene extends Phaser.Scene {
     for (const [key, path] of storiesAssets) {
       if (!this.textures.exists(key)) {
         this.load.image(key, path);
+        queued++;
+      }
+    }
+
+    for (const pose of LEVEL_COMPLETE_POSES) {
+      if (!this.textures.exists(pose.key)) {
+        this.load.image(pose.key, pose.path);
         queued++;
       }
     }
@@ -950,6 +1283,8 @@ export class HudScene extends Phaser.Scene {
       }
       if (key.startsWith('selector_boss_ep') && this.hudState.screen === 'selector') {
         this.renderOverlay();
+      } else if (key.startsWith('lc_blazzy_pose_') && this.hudState.screen === 'level_clear') {
+        this.renderOverlay();
       } else if (
         storiesKeys.has(key) &&
         this.hudState.screen === 'stories' &&
@@ -961,7 +1296,7 @@ export class HudScene extends Phaser.Scene {
     this.load.on('filecomplete-image', onFileComplete);
     this.load.once('complete', () => {
       this.load.off('filecomplete-image', onFileComplete);
-      if (this.hudState.screen === 'selector') {
+      if (this.hudState.screen === 'selector' || this.hudState.screen === 'level_clear') {
         this.renderOverlay();
       } else if (
         this.hudState.screen === 'stories' &&
@@ -1934,7 +2269,10 @@ export class HudScene extends Phaser.Scene {
       this.hudState.screen !== 'selector' &&
       this.hudState.screen !== 'settings' &&
       this.hudState.screen !== 'stories' &&
-      this.hudState.screen !== 'character';
+      this.hudState.screen !== 'character' &&
+      this.hudState.screen !== 'paused' &&
+      this.hudState.screen !== 'level_settings' &&
+      this.hudState.screen !== 'level_clear';
     this.hudContainer.setVisible(showHud);
 
     const bossMax = this.hudState.bossMaxHp ?? 0;
@@ -2634,6 +2972,53 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
+  private isFullscreenActive(): boolean {
+    if (typeof document === 'undefined') return false;
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+  }
+
+  private toggleFullscreen(): void {
+    this.playUiClickOnly();
+    if (typeof document === 'undefined') return;
+    try {
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      let result: Promise<void> | void | undefined;
+      if (this.isFullscreenActive()) {
+        if (typeof doc.exitFullscreen === 'function') {
+          result = doc.exitFullscreen();
+        } else if (typeof doc.webkitExitFullscreen === 'function') {
+          result = doc.webkitExitFullscreen();
+        }
+      } else {
+        if (typeof el.requestFullscreen === 'function') {
+          result = el.requestFullscreen();
+        } else if (typeof el.webkitRequestFullscreen === 'function') {
+          result = el.webkitRequestFullscreen();
+        }
+      }
+      if (result && typeof (result as Promise<void>).catch === 'function') {
+        void (result as Promise<void>).catch(() => {
+          // Ignore fullscreen rejection on restricted devices/browsers
+        });
+      }
+    } catch {
+      // Ignore fullscreen errors on restricted devices/browsers
+    }
+  }
+
+  private readonly onFullscreenChange = (): void => {
+    if (this.hudState.screen === 'settings') {
+      this.renderOverlay();
+    }
+  };
+
   private measureCanvasCtx?: CanvasRenderingContext2D | null;
 
   private computeUniformFontSize(
@@ -2683,6 +3068,7 @@ export class HudScene extends Phaser.Scene {
 
   private renderOverlay(): void {
     this.titleAnimState = null;
+    this.levelCompleteAnimState = null;
     if (this.hudState.screen !== 'stories') {
       this.storiesController?.destroy();
     }
@@ -3205,7 +3591,7 @@ export class HudScene extends Phaser.Scene {
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.74', {
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.79', {
           fontFamily: "'Days One', sans-serif",
           fontStyle: '400',
           fontSize: `${verFontSize}px`,
@@ -3315,7 +3701,7 @@ export class HudScene extends Phaser.Scene {
 
       // Centered frosted settings card matching Selector style
       const cardW = Math.min(vw - 32, compact ? 380 : 480);
-      const cardH = Math.min(vh - 56, compact ? 420 : 520);
+      const cardH = Math.min(vh - 48, compact ? 440 : 570);
       const cardLeft = cx - cardW * 0.5;
       const cardTop = cy - cardH * 0.5;
 
@@ -3325,7 +3711,7 @@ export class HudScene extends Phaser.Scene {
       cardGfx.lineStyle(2, 0xffffff, 0.72);
       cardGfx.strokeRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
 
-      const headerH = compact ? 44 : 52;
+      const headerH = compact ? 42 : 52;
       const headerW = Math.min(cardW - 44, Math.round(cardW * 0.78));
       cardGfx.fillStyle(0xf5fbfa, 0.94);
       cardGfx.fillRoundedRect(cx - headerW * 0.5, cardTop + 2, headerW, headerH, {
@@ -3347,17 +3733,20 @@ export class HudScene extends Phaser.Scene {
         .setOrigin(0.5);
       children.push(headerTitle);
 
-      // 5 Action Buttons: Reset (red), Unlock All Levels / Complete ALL / Unlock All Orbs / Language (grey)
-      const btnCount = 5;
-      const bodyTop = cardTop + headerH + 14;
-      const bodyH = cardTop + cardH - 16 - bodyTop;
-      const btnMaxW = Math.min(cardW - 56, 320);
-      const gap = compact ? 8 : 10;
+      // 6 Action Buttons: Reset (red), Unlock All Levels / Complete ALL / Unlock All Orbs / Language / Fullscreen (grey)
+      const btnCount = 6;
+      const bodyTop = cardTop + headerH + (compact ? 10 : 14);
+      const bodyH = cardTop + cardH - (compact ? 12 : 16) - bodyTop;
+      const btnMaxW = Math.min(cardW - 48, 330);
+      const gap = compact ? 6 : 10;
       const btnH = Math.min(
         Math.round(btnMaxW * (160 / 431)),
         Math.floor((bodyH - gap * (btnCount - 1)) / btnCount)
       );
-      const adjW = Math.min(btnMaxW, Math.round(btnH * (431 / 160)) + 48);
+      const adjW = Math.min(
+        btnMaxW,
+        Math.max(Math.round(btnH * (431 / 160)) + 48, compact ? 240 : 280)
+      );
       const totalStackH = btnH * btnCount + gap * (btnCount - 1);
       const firstY = bodyTop + (bodyH - totalStackH) * 0.5 + btnH * 0.5;
 
@@ -3392,7 +3781,21 @@ export class HudScene extends Phaser.Scene {
       });
       langBtn.setPosition(cx, firstY + 4 * (btnH + gap));
 
-      children.push(resetBtn, unlockBtn, completeAllBtn, unlockOrbsBtn, langBtn);
+      const fullscreenLabel = this.isFullscreenActive()
+        ? t.settingsFullscreenOn
+        : t.settingsFullscreenOff;
+      const fullscreenBtn = this.makeGlossyMenuButton(
+        'btn_menu_settings',
+        adjW,
+        btnH,
+        fullscreenLabel,
+        () => {
+          this.toggleFullscreen();
+        }
+      );
+      fullscreenBtn.setPosition(cx, firstY + 5 * (btnH + gap));
+
+      children.push(resetBtn, unlockBtn, completeAllBtn, unlockOrbsBtn, langBtn, fullscreenBtn);
 
       this.overlayContainer.add(children);
       return;
@@ -4230,20 +4633,20 @@ export class HudScene extends Phaser.Scene {
     }
 
     // Unified Pause / Level Settings screen matching setting_window_example.jpg:
-    // Full-screen dim, top-right Settings gear button above dim (toggle/resume),
-    // smaller centered "Pause"/"Пауза" title, Sound & Music glassy sliders, and
-    // 3 circular glassy buttons (Restart Level, Resume, Level Selector).
+    // Full-screen 70% black dim, top-right Settings gear button above dim (toggle/resume),
+    // large higher "Pause"/"Пауза" title, icon-only Sound & Music glassy sliders with
+    // lime-green fill, and 3 large circular glassy buttons (Selector, Restart, Resume).
     if (s.screen === 'paused' || s.screen === 'level_settings') {
-      const dim = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
+      const dim = this.add.rectangle(cx, cy, vw, vh, 0x000000, 0.7).setInteractive();
 
       // Exact 1920x1080 safe-zone scaling matching setting_window_example.jpg 1:1
       const uiScale = Math.min(vw / 1920, vh / 1080);
       const sx = (refX: number) => cx + (refX - 960) * uiScale;
       const sy = (refY: number) => cy + (refY - 540) * uiScale;
 
-      // "Pause" / "Пауза" title centered at (960, 288) in 1920x1080
-      const pauseFontPx = Math.max(24, Math.round(104 * uiScale));
-      const titleY = Math.round(sy(288));
+      // Larger "Pause" / "Пауза" title centered higher at (960, 210) in 1920x1080
+      const pauseFontPx = Math.max(32, Math.round(156 * uiScale));
+      const titleY = Math.round(sy(210));
       const pauseWord = this.add
         .text(cx, titleY, t.pauseWord, {
           fontFamily: "'Days One', sans-serif",
@@ -4251,11 +4654,18 @@ export class HudScene extends Phaser.Scene {
           fontSize: `${pauseFontPx}px`,
           color: '#fff6da',
           stroke: '#352010',
-          strokeThickness: Math.max(3, Math.round(15 * uiScale)),
-          padding: { x: 10, y: 6 },
+          strokeThickness: Math.max(4, Math.round(22 * uiScale)),
+          padding: { x: 14, y: 8 },
         })
         .setOrigin(0.5)
-        .setShadow(0, Math.max(2, Math.round(4 * uiScale)), 'rgba(0, 0, 0, 0.45)', Math.max(4, Math.round(7 * uiScale)), true, true);
+        .setShadow(
+          0,
+          Math.max(2, Math.round(5 * uiScale)),
+          'rgba(0, 0, 0, 0.5)',
+          Math.max(4, Math.round(9 * uiScale)),
+          true,
+          true
+        );
 
       // Top-right Settings gear button rendered ABOVE the dim overlay, duplicating Resume logic
       const topSettingsBtn = this.add.container(this.settingsBtnX, this.settingsBtnY);
@@ -4325,50 +4735,27 @@ export class HudScene extends Phaser.Scene {
 
       const children: Phaser.GameObjects.GameObject[] = [dim, pauseWord, topSettingsBtn];
 
-      // Exact Sound & Music sliders matching setting_window_example.jpg (1920x1080)
-      // Sound row y=468, Music row y=557; Track x=815..1323 (w=508, h=34)
-      const labelFontPx = Math.max(14, Math.round(37 * uiScale));
-      const sliderLabelStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-        fontFamily: "'Days One', sans-serif",
-        fontStyle: '400',
-        fontSize: `${labelFontPx}px`,
-        color: '#ffffff',
-        padding: { x: 2, y: 2 },
-      };
+      // Exact icon-only Sound & Music sliders matching setting_window_example.jpg (1920x1080):
+      // Sound row y=440, Music row y=570; Icon x=646; Track x=713..1313 (w=600, h=62)
+      const iconX = sx(646);
+      const trackLeft = sx(713);
+      const trackW = 600 * uiScale;
+      const trackH = 62 * uiScale;
+      const knobInset = 26 * uiScale;
+      const fillLeft = trackLeft + knobInset;
+      const fillRight = trackLeft + trackW - knobInset;
+      // pause_slider_knob.png is 128x128 with core circle 84px; match 72px core in 1920x1080
+      const knobDisplaySize = (72 * (128 / 84)) * uiScale;
 
-      const soundLabelText = this.add
-        .text(0, 0, t.levelSettingsSfx, sliderLabelStyle)
-        .setOrigin(0, 0.5)
-        .setShadow(0, Math.max(1, Math.round(2 * uiScale)), 'rgba(0, 0, 0, 0.55)', Math.max(3, Math.round(5 * uiScale)), false, true);
-      const musicLabelText = this.add
-        .text(0, 0, t.levelSettingsMusic, sliderLabelStyle)
-        .setOrigin(0, 0.5)
-        .setShadow(0, Math.max(1, Math.round(2 * uiScale)), 'rgba(0, 0, 0, 0.55)', Math.max(3, Math.round(5 * uiScale)), false, true);
-
-      const trackLeft = sx(815);
-      const trackW = 508 * uiScale;
-      const trackH = 34 * uiScale;
-      // pause_slider_knob.png is 96x96 with core circle 61px; match 58px core in 1920x1080
-      const knobDisplaySize = (58 * (96 / 61)) * uiScale;
-
-      // Default 1920x1080 label & icon X; shift left slightly if localized label (e.g. "Музыка") is wider
-      const maxLabelW = Math.max(soundLabelText.width, musicLabelText.width);
-      const minGapToTrack = 24 * uiScale;
-      const defaultLabelX = sx(673);
-      const labelShiftLeft = Math.max(0, defaultLabelX + maxLabelW + minGapToTrack - trackLeft);
-      const labelX = defaultLabelX - labelShiftLeft;
-      const iconX = sx(625) - labelShiftLeft;
-
-      const slider1Y = sy(468);
-      const slider2Y = sy(557);
-      const fillTexW = 528;
-      const fillTexH = 36;
+      const slider1Y = sy(440);
+      const slider2Y = sy(570);
+      const fillTexW = 600;
+      const fillTexH = 62;
 
       const buildGlassySlider = (
         kind: 'sfx' | 'music',
         iconKey: string,
         iconDisplaySize: number,
-        labelObj: Phaser.GameObjects.Text,
         initialValue: number,
         rowY: number
       ) => {
@@ -4378,7 +4765,6 @@ export class HudScene extends Phaser.Scene {
           .image(iconX, rowY, iconKey)
           .setOrigin(0.5, 0.5)
           .setDisplaySize(iconDisplaySize, iconDisplaySize);
-        labelObj.setPosition(labelX, rowY);
 
         const trackImg = this.add
           .image(trackLeft, rowY, 'pause_slider_track')
@@ -4391,25 +4777,26 @@ export class HudScene extends Phaser.Scene {
           .setDisplaySize(trackW, trackH);
 
         const knobImg = this.add
-          .image(trackLeft + trackW * value, rowY, 'pause_slider_knob')
+          .image(fillLeft + (fillRight - fillLeft) * value, rowY, 'pause_slider_knob')
           .setOrigin(0.5, 0.5)
           .setDisplaySize(knobDisplaySize, knobDisplaySize);
 
         const syncSliderVisuals = () => {
-          const thumbX = trackLeft + trackW * value;
+          const thumbX = fillLeft + (fillRight - fillLeft) * value;
           knobImg.setPosition(thumbX, rowY);
           if (value <= 0.005) {
             fillImg.setVisible(false);
           } else {
             fillImg.setVisible(true);
-            const cropW = Math.max(12, Math.min(fillTexW, Math.round(fillTexW * value)));
+            const relRatio = Phaser.Math.Clamp((thumbX - trackLeft) / Math.max(1, trackW), 0, 1);
+            const cropW = Math.max(20, Math.min(fillTexW, Math.round(fillTexW * relRatio)));
             fillImg.setCrop(0, 0, cropW, fillTexH);
           }
         };
         syncSliderVisuals();
 
         const updateFromWorldX = (worldX: number) => {
-          const next = Phaser.Math.Clamp((worldX - trackLeft) / Math.max(1, trackW), 0, 1);
+          const next = Phaser.Math.Clamp((worldX - fillLeft) / Math.max(1, fillRight - fillLeft), 0, 1);
           const snapped = Math.round(next * 100) / 100;
           if (Math.abs(snapped - value) < 0.005) return;
           value = snapped;
@@ -4425,9 +4812,9 @@ export class HudScene extends Phaser.Scene {
           }
         };
 
-        const hitPad = Math.max(14, Math.round(24 * uiScale));
+        const hitPad = Math.max(14, Math.round(28 * uiScale));
         const hitZone = this.add
-          .zone(trackLeft + trackW * 0.5, rowY, trackW + hitPad * 2, Math.max(44, Math.round(64 * uiScale)))
+          .zone(trackLeft + trackW * 0.5, rowY, trackW + hitPad * 2, Math.max(44, Math.round(78 * uiScale)))
           .setOrigin(0.5)
           .setInteractive({ useHandCursor: true });
 
@@ -4441,22 +4828,23 @@ export class HudScene extends Phaser.Scene {
           };
         });
 
-        children.push(iconImg, labelObj, trackImg, fillImg, knobImg, hitZone);
+        children.push(iconImg, trackImg, fillImg, knobImg, hitZone);
       };
 
-      buildGlassySlider('sfx', 'pause_icon_sound', 60 * uiScale, soundLabelText, s.sfxVolume ?? 0.15, slider1Y);
-      buildGlassySlider('music', 'pause_icon_music', 58 * uiScale, musicLabelText, s.musicVolume ?? 0.15, slider2Y);
+      buildGlassySlider('sfx', 'pause_icon_sound', 68 * uiScale, s.sfxVolume ?? 0.15, slider1Y);
+      buildGlassySlider('music', 'pause_icon_music', 64 * uiScale, s.musicVolume ?? 0.15, slider2Y);
 
       // Three large circular glossy buttons matching setting_window_example.jpg (1920x1080):
-      // Centers at x = 653, 960, 1267 (spacing 307), y = 820; core circle diameter = 173px
-      // Extracted 256x256 sprites have core circle = 201px (+ outer glow), so displaySize = 173 * (256/201) = 220.3px
-      const btnDisplaySize = Math.round(173 * (256 / 201) * uiScale);
-      const btnCoreSize = Math.round(173 * uiScale);
-      const btnSpacing = Math.round(307 * uiScale);
-      const btnRowY = sy(820);
-      const btnLabelY = sy(924);
-      const btnLabelFontPx = Math.max(14, Math.round(39 * uiScale));
-      const maxBtnLabelW = Math.round(288 * uiScale);
+      // Left-to-right: Selector (red), Restart (blue), Resume (green)
+      // Centers at x = 556, 960, 1364 (spacing 404), y = 827; core circle diameter = 228px
+      // Extracted 256x256 sprites have core circle = 201px (+ outer glow), so displaySize = 228 * (256/201) = 290.4px
+      const btnDisplaySize = Math.round(228 * (256 / 201) * uiScale);
+      const btnCoreSize = Math.round(228 * uiScale);
+      const btnSpacing = Math.round(404 * uiScale);
+      const btnRowY = sy(827);
+      const btnLabelY = sy(1012);
+      const btnLabelFontPx = Math.max(14, Math.round(44 * uiScale));
+      const maxBtnLabelW = Math.round(360 * uiScale);
 
       const buildCircularActionBtn = (
         x: number,
@@ -4531,8 +4919,15 @@ export class HudScene extends Phaser.Scene {
             align: 'center',
             padding: { x: 4, y: 2 },
           })
-          .setOrigin(0.5, 0)
-          .setShadow(0, Math.max(1, Math.round(3 * uiScale)), 'rgba(0, 0, 0, 0.65)', Math.max(4, Math.round(6 * uiScale)), false, true);
+          .setOrigin(0.5, 0.5)
+          .setShadow(
+            0,
+            Math.max(1, Math.round(3 * uiScale)),
+            'rgba(0, 0, 0, 0.65)',
+            Math.max(4, Math.round(6 * uiScale)),
+            false,
+            true
+          );
 
         if (lbl.width > maxBtnLabelW && lbl.width > 0) {
           lbl.setScale(maxBtnLabelW / lbl.width);
@@ -4544,30 +4939,665 @@ export class HudScene extends Phaser.Scene {
       buildCircularActionBtn(
         cx - btnSpacing,
         btnRowY,
+        'pause_btn_selector',
+        t.levelSettingsSelector,
+        () => gameBus.emit('ui:exit-to-selector')
+      );
+      buildCircularActionBtn(
+        cx,
+        btnRowY,
         'pause_btn_restart',
         t.levelSettingsRestart,
         () => gameBus.emit('ui:restart-game')
       );
       buildCircularActionBtn(
-        cx,
+        cx + btnSpacing,
         btnRowY,
         'pause_btn_resume',
         t.levelSettingsResume,
         () => gameBus.emit('ui:resume')
-      );
-      buildCircularActionBtn(
-        cx + btnSpacing,
-        btnRowY,
-        'pause_btn_selector',
-        t.levelSettingsSelector,
-        () => gameBus.emit('ui:exit-to-selector')
       );
 
       this.overlayContainer.add(children);
       return;
     }
 
-    // Modals: level_clear, gameover, victory
+    // Level Complete window (1-to-1 with lvl_complete_window_example_01..10.jpg):
+    // All level HUD elements are hidden; 70% black dim covers the level background,
+    // with confetti/tinsel, red ribbon, 3 stars, 1-of-10 Blazzy pose, and Selector / Next Level buttons above it.
+    if (s.screen === 'level_clear') {
+      this.ensureLevelCompleteEffectTextures();
+
+      const dim = this.add
+        .rectangle(cx, cy, vw, vh, LEVEL_COMPLETE_DIM_COLOR, LEVEL_COMPLETE_DIM_ALPHA)
+        .setInteractive();
+
+      const runId = s.levelClearRunId ?? 0;
+      const isFreshOpen = runId !== this.lastLevelClearAnimatedRunId;
+      if (isFreshOpen) {
+        this.lastLevelClearAnimatedRunId = runId;
+        this.playUiSfx('sfx_level_complete', 0.8);
+      }
+
+      // Exact 1920x1080 safe-zone scaling matching lvl_complete_window_example_01..10.jpg 1:1
+      const uiScale = Math.min(vw / 1920, vh / 1080);
+      const sx = (refX: number) => cx + (refX - 960) * uiScale;
+      const sy = (refY: number) => cy + (refY - 540) * uiScale;
+
+      const confettiContainer = this.add.container(0, 0);
+      const windowContainer = this.add.container(0, 0);
+
+      // Initialize continuous celebration animation state (confetti, tinsel, star glints & sparkles)
+      const confettiPalette = [
+        0xffd740,
+        0xff5252,
+        0x40c4ff,
+        0x69f0ae,
+        0xff80ab,
+        0xffab40,
+        0xb388ff,
+        0xfff59d,
+      ];
+      const tinselPalette = [0xffe066, 0xfff8dc, 0xff80ab, 0x80d8ff, 0xa7ffeb, 0xffcc80];
+
+      const confettiList: LevelCompleteAnimState['confetti'] = [];
+      const confettiCount = compact ? 34 : 52;
+      for (let i = 0; i < confettiCount; i++) {
+        const startX = Phaser.Math.FloatBetween(0, vw);
+        // On fresh open, start confetti cascading from top & upper band; on resize, spread across screen
+        const startY = isFreshOpen
+          ? Phaser.Math.FloatBetween(-vh * 0.65, vh * 0.25)
+          : Phaser.Math.FloatBetween(-40, vh);
+        const sc = Phaser.Math.FloatBetween(0.55, 1.18) * Math.max(0.65, uiScale * 1.15);
+        const cImg = this.add
+          .image(startX, startY, 'lc_confetti_rect')
+          .setOrigin(0.5, 0.5)
+          .setTint(confettiPalette[i % confettiPalette.length])
+          .setAlpha(Phaser.Math.FloatBetween(0.78, 0.96))
+          .setAngle(Phaser.Math.FloatBetween(0, 360))
+          .setScale(sc, sc);
+        confettiContainer.add(cImg);
+        confettiList.push({
+          img: cImg,
+          x: startX,
+          y: startY,
+          vy: Phaser.Math.FloatBetween(110, 235) * Math.max(0.75, uiScale * 1.25),
+          vx: Phaser.Math.FloatBetween(-24, 24),
+          swayAmp: Phaser.Math.FloatBetween(14, 42) * Math.max(0.7, uiScale * 1.2),
+          swaySpeed: Phaser.Math.FloatBetween(1.6, 3.4),
+          phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+          rotSpeed: Phaser.Math.FloatBetween(-160, 160),
+          flipSpeed: Phaser.Math.FloatBetween(3.2, 6.8),
+          flipPhase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+          baseScaleX: sc,
+          baseScaleY: sc,
+        });
+      }
+
+      const tinselList: LevelCompleteAnimState['tinsel'] = [];
+      const tinselCount = compact ? 14 : 22;
+      for (let i = 0; i < tinselCount; i++) {
+        const startX = Phaser.Math.FloatBetween(0, vw);
+        const startY = isFreshOpen
+          ? Phaser.Math.FloatBetween(-vh * 0.75, vh * 0.15)
+          : Phaser.Math.FloatBetween(-60, vh);
+        const scX = Phaser.Math.FloatBetween(0.55, 0.95) * Math.max(0.65, uiScale * 1.15);
+        const scY = Phaser.Math.FloatBetween(0.72, 1.35) * Math.max(0.65, uiScale * 1.15);
+        const baseAlpha = Phaser.Math.FloatBetween(0.62, 0.92);
+        const tImg = this.add
+          .image(startX, startY, 'lc_tinsel_strip')
+          .setOrigin(0.5, 0.5)
+          .setTint(tinselPalette[i % tinselPalette.length])
+          .setAlpha(baseAlpha)
+          .setScale(scX, scY)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        confettiContainer.add(tImg);
+        tinselList.push({
+          img: tImg,
+          x: startX,
+          y: startY,
+          vy: Phaser.Math.FloatBetween(82, 168) * Math.max(0.75, uiScale * 1.25),
+          swayAmp: Phaser.Math.FloatBetween(18, 52) * Math.max(0.7, uiScale * 1.2),
+          swaySpeed: Phaser.Math.FloatBetween(1.2, 2.5),
+          phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
+          rotAmp: Phaser.Math.FloatBetween(14, 34),
+          rotSpeed: Phaser.Math.FloatBetween(1.5, 3.0),
+          shimmerSpeed: Phaser.Math.FloatBetween(4.0, 7.5),
+          baseAlpha,
+        });
+      }
+
+      const starAnimList: LevelCompleteStarAnim[] = [];
+      this.levelCompleteAnimState = {
+        elapsed: 0,
+        vw,
+        vh,
+        confetti: confettiList,
+        tinsel: tinselList,
+        stars: starAnimList,
+      };
+
+      // 1. Red ribbon banner with gold trim & sparkles (937x313 in 1920x1080, centered at y=206)
+      const ribbonW = 937 * uiScale;
+      const ribbonH = 313 * uiScale;
+      const ribbonImg = this.add
+        .image(cx, sy(206), 'lc_ribbon')
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(ribbonW, ribbonH);
+      windowContainer.add(ribbonImg);
+
+      // 2. Curved arched title ("Level Complete" / "Уровень пройден") along the red ribbon
+      const titleTexKey = this.ensureLevelCompleteTitleTexture(s.language, t.modalClearTitle);
+      const titleImg = this.add
+        .image(cx, sy(175), titleTexKey)
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(768 * uiScale, 192 * uiScale);
+      windowContainer.add(titleImg);
+
+      // 3. Three stars in gentle arch below the ribbon (matching lvl_complete_window_example 1:1)
+      const totalStars = Phaser.Math.Clamp(
+        s.levelClearTotalStars ?? s.starsCollected ?? 0,
+        0,
+        3
+      );
+      const prevStars = Phaser.Math.Clamp(
+        s.levelClearPrevStars ?? 0,
+        0,
+        totalStars
+      );
+      const starBaseSize = 183 * uiScale;
+      const starPositions: Array<{ x: number; y: number; scaleMult: number }> = [
+        { x: sx(786), y: sy(383), scaleMult: 1.0 },
+        { x: cx, y: sy(368), scaleMult: 1.03 },
+        { x: sx(1134), y: sy(383), scaleMult: 1.0 },
+      ];
+
+      starPositions.forEach((pos, idx) => {
+        const targetSize = starBaseSize * pos.scaleMult;
+
+        // Always render empty star socket underneath so newly-earned stars visibly lock into place
+        const emptySlot = this.add
+          .image(pos.x, pos.y, 'lc_star_empty')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(targetSize, targetSize);
+        windowContainer.add(emptySlot);
+
+        const isEarned = idx < totalStars;
+        if (!isEarned) return;
+
+        const isNewlyEarned = isFreshOpen && idx >= prevStars;
+        const starImg = this.add
+          .image(pos.x, pos.y, 'lc_star_gold')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(targetSize, targetSize);
+        windowContainer.add(starImg);
+
+        // Diagonal glossy sheen clipped to star silhouette (same effect as main menu logo)
+        const sheenTexKey = `lc_star_sheen_${idx}`;
+        let sheenImg: Phaser.GameObjects.Image | undefined;
+        if (this.textures.exists(sheenTexKey)) {
+          sheenImg = this.add
+            .image(pos.x, pos.y, sheenTexKey)
+            .setOrigin(0.5, 0.5)
+            .setDisplaySize(targetSize, targetSize)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setVisible(false);
+          windowContainer.add(sheenImg);
+        }
+
+        // Sparkle glints on the star tips (same flash envelope & rotation as logo sparkles)
+        const starSparkles: LevelCompleteStarSparkle[] = [];
+        if (this.textures.exists('sparkle_px')) {
+          const glintSpots = [
+            { dx: -44, dy: -46, sz: 34, rotDir: 1 },
+            { dx: 48, dy: -32, sz: 30, rotDir: -1 },
+            { dx: -38, dy: 42, sz: 26, rotDir: 1 },
+          ];
+          for (const g of glintSpots) {
+            const spImg = this.add
+              .image(pos.x + g.dx * uiScale, pos.y + g.dy * uiScale, 'sparkle_px')
+              .setOrigin(0.5, 0.5)
+              .setDisplaySize(g.sz * uiScale, g.sz * uiScale)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setVisible(false);
+            windowContainer.add(spImg);
+            starSparkles.push({
+              img: spImg,
+              active: false,
+              elapsed: 0,
+              duration: Phaser.Math.FloatBetween(0.58, 0.85),
+              baseScale: spImg.scaleX,
+              rotDir: g.rotDir,
+            });
+          }
+        }
+
+        const starAnimEntry: LevelCompleteStarAnim = {
+          slotIdx: idx,
+          ready: !isNewlyEarned,
+          sheenTexKey,
+          sheenImg,
+          sheenActive: false,
+          sheenElapsed: 0,
+          sheenDuration: 0.72,
+          sheenCooldown: !isNewlyEarned ? 0.65 + idx * 0.85 : 2.6,
+          sparkles: starSparkles,
+          sparkleCooldown: !isNewlyEarned ? 0.5 + idx * 0.6 : 1.6,
+          lastSparkleIdx: -1,
+        };
+        starAnimList.push(starAnimEntry);
+
+        if (isNewlyEarned) {
+          const newOrder = idx - prevStars;
+          // Sequential overlapping start times: next star begins while previous is still settling
+          const startDelay = 200 + newOrder * 250;
+          const finalScaleX = starImg.scaleX;
+          const finalScaleY = starImg.scaleY;
+
+          starImg
+            .setPosition(pos.x, pos.y - 54 * uiScale)
+            .setScale(finalScaleX * 2.1, finalScaleY * 2.1)
+            .setAngle(-26)
+            .setAlpha(0);
+
+          this.tweens.add({
+            targets: starImg,
+            y: pos.y,
+            scaleX: finalScaleX,
+            scaleY: finalScaleY,
+            angle: 0,
+            alpha: 1,
+            duration: 360,
+            delay: startDelay,
+            ease: 'Back.easeOut',
+            onStart: () => {
+              // Play ascending star-placement chime right as the star locks in
+              this.time.delayedCall(120, () => {
+                if (this.hudState.screen !== 'level_clear') return;
+                const effVol = this.getScaledSfxVolume(0.72);
+                if (!this.hudState.muted && effVol > 0.001 && this.cache.audio.exists('sfx_star_place')) {
+                  try {
+                    this.sound.play('sfx_star_place', {
+                      volume: effVol,
+                      rate: 1.0 + newOrder * 0.12,
+                    });
+                  } catch {
+                    // Ignore before audio unlock
+                  }
+                }
+              });
+            },
+            onComplete: () => {
+              if (!starImg.active || !windowContainer.active) return;
+
+              // Impact flash ring + radial golden sparkle burst
+              const ring = this.add.graphics().setPosition(pos.x, pos.y);
+              ring.lineStyle(Math.max(2, 5 * uiScale), 0xfff5b8, 0.95);
+              ring.strokeCircle(0, 0, targetSize * 0.28);
+              ring.setBlendMode(Phaser.BlendModes.ADD);
+              windowContainer.add(ring);
+              this.tweens.add({
+                targets: ring,
+                scaleX: 2.35,
+                scaleY: 2.35,
+                alpha: 0,
+                duration: 420,
+                ease: 'Cubic.easeOut',
+                onComplete: () => {
+                  if (ring.active) ring.destroy();
+                },
+              });
+
+              if (this.textures.exists('sparkle_px')) {
+                const burstCount = 10;
+                for (let b = 0; b < burstCount; b++) {
+                  const ang = (b / burstCount) * Math.PI * 2 + Phaser.Math.FloatBetween(-0.2, 0.2);
+                  const dist = Phaser.Math.FloatBetween(54, 108) * uiScale;
+                  const bSz = Phaser.Math.FloatBetween(14, 26) * uiScale;
+                  const bImg = this.add
+                    .image(pos.x, pos.y, 'sparkle_px')
+                    .setOrigin(0.5, 0.5)
+                    .setDisplaySize(bSz, bSz)
+                    .setTint(b % 2 === 0 ? 0xfffbe0 : 0xffd740)
+                    .setBlendMode(Phaser.BlendModes.ADD);
+                  windowContainer.add(bImg);
+                  this.tweens.add({
+                    targets: bImg,
+                    x: pos.x + Math.cos(ang) * dist,
+                    y: pos.y + Math.sin(ang) * dist,
+                    angle: Phaser.Math.Between(-120, 120),
+                    scaleX: bImg.scaleX * 0.15,
+                    scaleY: bImg.scaleY * 0.15,
+                    alpha: 0,
+                    duration: Phaser.Math.Between(360, 560),
+                    ease: 'Cubic.easeOut',
+                    onComplete: () => {
+                      if (bImg.active) bImg.destroy();
+                    },
+                  });
+                }
+              }
+
+              // Immediately run a celebratory diagonal sheen + 2 sparkle flashes on the newly placed star!
+              starAnimEntry.ready = true;
+              starAnimEntry.sheenActive = true;
+              starAnimEntry.sheenElapsed = 0;
+              if (starAnimEntry.sparkles.length >= 2) {
+                starAnimEntry.sparkles[0].active = true;
+                starAnimEntry.sparkles[0].elapsed = 0;
+                this.time.delayedCall(190, () => {
+                  if (starAnimEntry.sparkles[1]?.img?.active) {
+                    starAnimEntry.sparkles[1].active = true;
+                    starAnimEntry.sparkles[1].elapsed = 0;
+                  }
+                });
+              }
+            },
+          });
+        }
+      });
+
+      // 4. Boy character pose between the two bottom buttons (1 of 10 from persistent shuffle bag)
+      const poseNum = Phaser.Math.Clamp(
+        Math.floor(s.levelClearPose ?? 1),
+        1,
+        LEVEL_COMPLETE_POSES.length
+      );
+      const pose = LEVEL_COMPLETE_POSES[poseNum - 1];
+      if (this.textures.exists(pose.key)) {
+        const poseX = sx(pose.cx);
+        const poseY = sy(pose.cy);
+        const targetW = pose.w * uiScale;
+        const targetH = pose.h * uiScale;
+
+        let poseShadow: Phaser.GameObjects.Image | null = null;
+        if (isFreshOpen) {
+          poseShadow = this.add
+            .image(poseX + 34 * uiScale, poseY + 38 * uiScale, pose.key)
+            .setOrigin(0.5, 0.5)
+            .setDisplaySize(targetW, targetH)
+            .setTint(0x000000)
+            .setTintMode(Phaser.TintModes.FILL)
+            .setAlpha(0);
+          windowContainer.add(poseShadow);
+        }
+
+        const poseImg = this.add
+          .image(poseX, poseY, pose.key)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(targetW, targetH);
+        windowContainer.add(poseImg);
+
+        if (isFreshOpen) {
+          const targetScaleX = poseImg.scaleX;
+          const targetScaleY = poseImg.scaleY;
+          const slapDelay = 120;
+          const slapDur = 210;
+
+          // Start lifted, tilted, and slightly foreshortened like a vinyl sticker about to be slapped down
+          poseImg
+            .setPosition(poseX + 28 * uiScale, poseY - 76 * uiScale)
+            .setScale(targetScaleX * 1.48, targetScaleY * 1.24)
+            .setAngle(-16)
+            .setAlpha(0);
+
+          if (poseShadow) {
+            poseShadow
+              .setScale(targetScaleX * 1.18, targetScaleY * 1.06)
+              .setAngle(-14);
+            this.tweens.add({
+              targets: poseShadow,
+              alpha: 0.34,
+              duration: 80,
+              delay: slapDelay,
+              ease: 'Quad.easeOut',
+            });
+            this.tweens.add({
+              targets: poseShadow,
+              x: poseX,
+              y: poseY + 4 * uiScale,
+              scaleX: targetScaleX * 1.02,
+              scaleY: targetScaleY * 0.96,
+              angle: 3.5,
+              duration: slapDur,
+              delay: slapDelay,
+              ease: 'Cubic.easeIn',
+              onComplete: () => {
+                if (!poseShadow || !poseShadow.active) return;
+                this.tweens.add({
+                  targets: poseShadow,
+                  alpha: 0,
+                  duration: 90,
+                  ease: 'Quad.easeOut',
+                  onComplete: () => {
+                    if (poseShadow?.active) poseShadow.destroy();
+                  },
+                });
+              },
+            });
+          }
+
+          // Quick fade-in as the sticker enters from above
+          this.tweens.add({
+            targets: poseImg,
+            alpha: 1,
+            duration: 75,
+            delay: slapDelay,
+            ease: 'Quad.easeOut',
+          });
+
+          // Phase 1: Crisp accelerated slap down onto its spot with impact squash
+          this.tweens.add({
+            targets: poseImg,
+            x: poseX,
+            y: poseY,
+            scaleX: targetScaleX * 1.09,
+            scaleY: targetScaleY * 0.9,
+            angle: 3.5,
+            duration: slapDur,
+            delay: slapDelay,
+            ease: 'Cubic.easeIn',
+            onComplete: () => {
+              if (!poseImg.active || !windowContainer.active) return;
+
+              // Subtle sticker-stick air-puff sparkles around the perimeter on contact
+              if (this.textures.exists('sparkle_px')) {
+                const puffCount = 6;
+                for (let p = 0; p < puffCount; p++) {
+                  const ang = (p / puffCount) * Math.PI * 2 + 0.35;
+                  const rx = targetW * 0.38;
+                  const ry = targetH * 0.36;
+                  const sx0 = poseX + Math.cos(ang) * rx;
+                  const sy0 = poseY + Math.sin(ang) * ry;
+                  const dist = Phaser.Math.FloatBetween(26, 56) * uiScale;
+                  const pSz = Phaser.Math.FloatBetween(14, 24) * uiScale;
+                  const pImg = this.add
+                    .image(sx0, sy0, 'sparkle_px')
+                    .setOrigin(0.5, 0.5)
+                    .setDisplaySize(pSz, pSz)
+                    .setTint(p % 2 === 0 ? 0xffffff : 0xfff3b0)
+                    .setBlendMode(Phaser.BlendModes.ADD);
+                  windowContainer.add(pImg);
+                  this.tweens.add({
+                    targets: pImg,
+                    x: sx0 + Math.cos(ang) * dist,
+                    y: sy0 + Math.sin(ang) * dist,
+                    angle: Phaser.Math.Between(-90, 90),
+                    scaleX: pImg.scaleX * 0.15,
+                    scaleY: pImg.scaleY * 0.15,
+                    alpha: 0,
+                    duration: Phaser.Math.Between(280, 420),
+                    ease: 'Cubic.easeOut',
+                    onComplete: () => {
+                      if (pImg.active) pImg.destroy();
+                    },
+                  });
+                }
+              }
+
+              // Phase 2a: Snappy rubbery rebound
+              this.tweens.add({
+                targets: poseImg,
+                scaleX: targetScaleX * 0.96,
+                scaleY: targetScaleY * 1.04,
+                angle: -1.5,
+                duration: 105,
+                ease: 'Quad.easeOut',
+                onComplete: () => {
+                  if (!poseImg.active) return;
+                  // Phase 2b: Settle flat and stuck into final pose
+                  this.tweens.add({
+                    targets: poseImg,
+                    scaleX: targetScaleX,
+                    scaleY: targetScaleY,
+                    angle: 0,
+                    duration: 135,
+                    ease: 'Back.easeOut',
+                  });
+                },
+              });
+            },
+          });
+        }
+      }
+
+      // 5. Bottom-left Selector button & Bottom-right Next Level button (circular glossy orbs matching reference)
+      const btnDisplaySize = 335 * uiScale;
+      const btnHitSize = Math.max(56, Math.round(268 * uiScale));
+      const btnLabelFontPx = Math.max(15, Math.round(46 * uiScale));
+      const maxBtnLabelW = 360 * uiScale;
+
+      const buildCircularLevelCompleteButton = (
+        xRef: number,
+        yRef: number,
+        labelYRef: number,
+        texKey: string,
+        labelStr: string,
+        onClick: () => void
+      ): void => {
+        const bx = sx(xRef);
+        const by = sy(yRef);
+        const btn = this.add.container(bx, by);
+        const bgImg = this.add
+          .image(0, 0, texKey)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(btnDisplaySize, btnDisplaySize);
+        btn.add(bgImg);
+        btn.setSize(btnHitSize, btnHitSize);
+        btn.setInteractive({ useHandCursor: true });
+
+        let pressed = false;
+        let hovered = false;
+        btn.on('pointerover', () => {
+          hovered = true;
+          bgImg.setTint(0xf5fffb);
+          if (!pressed) {
+            this.tweens.killTweensOf(btn);
+            this.tweens.add({
+              targets: btn,
+              scaleX: 1.06,
+              scaleY: 1.06,
+              duration: 100,
+              ease: 'Quad.easeOut',
+            });
+          }
+        });
+        btn.on('pointerout', () => {
+          hovered = false;
+          pressed = false;
+          bgImg.clearTint();
+          this.tweens.killTweensOf(btn);
+          this.tweens.add({
+            targets: btn,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 110,
+            ease: 'Quad.easeOut',
+          });
+        });
+        btn.on('pointerdown', () => {
+          pressed = true;
+          this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+          bgImg.setTint(0xdceee6);
+          this.tweens.killTweensOf(btn);
+          btn.setScale(0.9);
+        });
+        btn.on('pointerup', () => {
+          if (!pressed) return;
+          pressed = false;
+          if (hovered) bgImg.setTint(0xf5fffb);
+          else bgImg.clearTint();
+          this.tweens.killTweensOf(btn);
+          this.tweens.add({
+            targets: btn,
+            scaleX: hovered ? 1.06 : 1,
+            scaleY: hovered ? 1.06 : 1,
+            duration: 120,
+            ease: 'Back.easeOut',
+          });
+          this.playUiSfx('sfx_click', 0.45);
+          onClick();
+        });
+
+        const lbl = this.add
+          .text(bx, sy(labelYRef), labelStr, {
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: '400',
+            fontSize: `${btnLabelFontPx}px`,
+            color: '#ffffff',
+            align: 'center',
+            padding: { x: 6, y: 4 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setShadow(
+            0,
+            Math.max(2, Math.round(4 * uiScale)),
+            'rgba(0, 0, 0, 0.72)',
+            Math.max(4, Math.round(8 * uiScale)),
+            false,
+            true
+          );
+
+        if (lbl.width > maxBtnLabelW && lbl.width > 0) {
+          lbl.setScale(maxBtnLabelW / lbl.width);
+        }
+
+        windowContainer.add([btn, lbl]);
+      };
+
+      buildCircularLevelCompleteButton(
+        444,
+        790,
+        982,
+        'pause_btn_selector',
+        t.modalClearSelectorBtn,
+        () => gameBus.emit('ui:exit-to-selector')
+      );
+      buildCircularLevelCompleteButton(
+        1476,
+        790,
+        982,
+        'pause_btn_resume',
+        t.modalClearNextBtn,
+        () => gameBus.emit('ui:next-level')
+      );
+
+      // Smooth subtle entrance for the whole window
+      if (isFreshOpen) {
+        windowContainer.setAlpha(0);
+        this.tweens.add({
+          targets: windowContainer,
+          alpha: 1,
+          duration: 180,
+          ease: 'Quad.easeOut',
+        });
+      }
+
+      this.overlayContainer.add([dim, confettiContainer, windowContainer]);
+      return;
+    }
+
+    // Modals: gameover, victory
     const dim = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
     const cardW = Math.min(vw - 28, 490);
     const cardH = Math.min(vh - 20, compact ? 290 : 330);
@@ -4585,13 +5615,7 @@ export class HudScene extends Phaser.Scene {
     let btnLabel = t.modalPausedBtn;
     let btnAction = () => gameBus.emit('ui:resume');
 
-    if (s.screen === 'level_clear') {
-      headingText = t.modalClearTitle;
-      headingColor = '#a8ffbe';
-      bodyText = t.modalClearBody(s.starsCollected, s.starsTotal);
-      btnLabel = t.modalClearBtn;
-      btnAction = () => gameBus.emit('ui:next-level');
-    } else if (s.screen === 'gameover') {
+    if (s.screen === 'gameover') {
       headingText = t.modalGameOverTitle;
       headingColor = '#ff9e9e';
       bodyText = t.modalGameOverBody(`${s.episodeIndex + 1}-${s.levelIndex + 1}`);
@@ -4655,6 +5679,100 @@ export class HudScene extends Phaser.Scene {
     toSelectorBtn.setPosition(cx, cardTop + cardH - (compact ? 44 : 50));
 
     this.overlayContainer.add([dim, card, heading, body, actionBtn, toSelectorBtn]);
+  }
+
+  private ensureLevelCompleteTitleTexture(lang: string, titleText: string): string {
+    const texKey = `lc_title_${lang}`;
+    if (this.textures.exists(texKey)) {
+      return texKey;
+    }
+
+    const cw = 1024;
+    const ch = 256;
+    const canvasTex = this.textures.createCanvas(texKey, cw, ch);
+    if (!canvasTex) return texKey;
+
+    const ctx = canvasTex.getContext();
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Fit font size so both "Level Complete" and "Уровень пройден" sit comfortably inside the red ribbon
+    let fontSize = 104;
+    const maxTextWidth = 760;
+    const letterSpacing = 1.5;
+
+    const measureChars = (px: number): { chars: string[]; widths: number[]; total: number } => {
+      ctx.font = `400 ${px}px 'Days One', sans-serif`;
+      const chars = Array.from(titleText);
+      const widths = chars.map((c) => ctx.measureText(c).width);
+      const total =
+        widths.reduce((acc, w) => acc + w, 0) + Math.max(0, chars.length - 1) * letterSpacing;
+      return { chars, widths, total };
+    };
+
+    let measured = measureChars(fontSize);
+    if (measured.total > maxTextWidth && measured.total > 0) {
+      fontSize = Math.max(64, Math.floor(fontSize * (maxTextWidth / measured.total)));
+      measured = measureChars(fontSize);
+    }
+
+    // Gentle upward arch matching the red ribbon curvature (R = 1350 in 1920x1080 -> 1800 in 1024x256)
+    const arcRadius = 1800;
+    const apexX = cw * 0.5;
+    const apexY = 108;
+    const arcCenterY = apexY + arcRadius;
+
+    ctx.font = `400 ${fontSize}px 'Days One', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.miterLimit = 2;
+
+    const strokeW = Math.max(8, Math.round(fontSize * 0.14));
+    const fillGrad = ctx.createLinearGradient(0, -fontSize * 0.48, 0, fontSize * 0.48);
+    fillGrad.addColorStop(0, '#fff7a8');
+    fillGrad.addColorStop(0.45, '#ffd740');
+    fillGrad.addColorStop(1, '#f3a114');
+
+    let cursorX = -measured.total * 0.5;
+    for (let i = 0; i < measured.chars.length; i++) {
+      const chStr = measured.chars[i];
+      const w = measured.widths[i];
+      const charCenterOffset = cursorX + w * 0.5;
+      const angle = charCenterOffset / arcRadius;
+
+      ctx.save();
+      ctx.translate(apexX, arcCenterY);
+      ctx.rotate(angle);
+      ctx.translate(0, -arcRadius);
+
+      // Soft warm drop shadow behind outline
+      ctx.save();
+      ctx.shadowColor = 'rgba(42, 8, 4, 0.62)';
+      ctx.shadowBlur = 7;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 6;
+      ctx.lineWidth = strokeW;
+      ctx.strokeStyle = '#4a140c';
+      ctx.strokeText(chStr, 0, 0);
+      ctx.restore();
+
+      // Crisp outline pass (no shadow) + golden gradient fill
+      ctx.lineWidth = strokeW;
+      ctx.strokeStyle = '#4a140c';
+      ctx.strokeText(chStr, 0, 0);
+      ctx.fillStyle = fillGrad;
+      ctx.fillText(chStr, 0, 0);
+
+      ctx.restore();
+      cursorX += w + letterSpacing;
+    }
+
+    canvasTex.refresh();
+    canvasTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    return texKey;
   }
 
   private playChestOpenAnimation(

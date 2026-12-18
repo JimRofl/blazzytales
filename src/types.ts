@@ -73,6 +73,10 @@ export interface HudState {
   bossMaxHp?: number;
   checkpointsActivated?: number;
   checkpointsTotal?: number;
+  levelClearPrevStars?: number;
+  levelClearTotalStars?: number;
+  levelClearPose?: number;
+  levelClearRunId?: number;
 }
 
 export interface GameHandle {
@@ -121,6 +125,7 @@ export interface GameHandle {
   openCharacter(): void;
   unlockAllOrbs(): void;
   setFlameStats?(stats: Partial<FlameStats>): FlameStats;
+  triggerLevelComplete?(prevStars?: number, totalStars?: number): void;
 }
 
 export interface SaveData {
@@ -139,6 +144,7 @@ export interface SaveData {
   sfxVolume: number;
   language: Language;
   languageManual?: boolean;
+  levelCompletePoseBag?: number[];
 }
 
 declare global {

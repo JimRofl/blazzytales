@@ -397,6 +397,8 @@
     settingsCompleteAll: "Complete ALL",
     settingsUnlockAllOrbs: "Unlock All Orbs",
     settingsLanguageBtn: "Language: EN",
+    settingsFullscreenOn: "Fullscreen: ON",
+    settingsFullscreenOff: "Fullscreen: OFF",
     storiesTitle: "Stories",
     characterUpgradeTitle: "Character Upgrade",
     storiesLockedToast: (required) => `Collect ${required} stars to unlock!`,
@@ -422,14 +424,16 @@
     levelSettingsTitle: "Settings",
     levelSettingsMusic: "Music",
     levelSettingsSfx: "Sound",
-    levelSettingsRestart: "Restart Level",
+    levelSettingsRestart: "Restart",
     levelSettingsResume: "Resume",
-    levelSettingsSelector: "Level Selector",
+    levelSettingsSelector: "Selector",
     levelSettingsExit: "Exit",
     levelSettingsClose: "Close",
-    modalClearTitle: "LEVEL CLEAR!",
+    modalClearTitle: "Level Complete",
     modalClearBody: (stars, total) => `Stars: ${stars}/${total}`,
     modalClearBtn: "NEXT",
+    modalClearSelectorBtn: "Selector",
+    modalClearNextBtn: "Next Level",
     modalGameOverTitle: "GAME OVER",
     modalGameOverBody: (levelLabel) => `All hearts lost!
 Restarting Level ${levelLabel}.`,
@@ -472,6 +476,8 @@ Stars: ${stars}/${total}`,
     settingsCompleteAll: "\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044C \u0432\u0441\u0435",
     settingsUnlockAllOrbs: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u0441\u0435 \u0448\u0430\u0440\u044B",
     settingsLanguageBtn: "\u042F\u0437\u044B\u043A: RU",
+    settingsFullscreenOn: "\u041F\u043E\u043B\u043D\u044B\u0439 \u044D\u043A\u0440\u0430\u043D: \u0412\u041A\u041B",
+    settingsFullscreenOff: "\u041F\u043E\u043B\u043D\u044B\u0439 \u044D\u043A\u0440\u0430\u043D: \u0412\u042B\u041A\u041B",
     storiesTitle: "\u0418\u0441\u0442\u043E\u0440\u0438\u0438",
     characterUpgradeTitle: "\u041F\u0440\u043E\u043A\u0430\u0447\u043A\u0430 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430",
     storiesLockedToast: (required) => `\u0421\u043E\u0431\u0435\u0440\u0438 ${required} \u0437\u0432\u0451\u0437\u0434, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u043A\u0440\u044B\u0442\u044C!`,
@@ -502,9 +508,11 @@ Stars: ${stars}/${total}`,
     levelSettingsSelector: "\u0412\u044B\u0431\u043E\u0440 \u0443\u0440\u043E\u0432\u043D\u0435\u0439",
     levelSettingsExit: "\u0412\u044B\u0439\u0442\u0438",
     levelSettingsClose: "\u0417\u0430\u043A\u0440\u044B\u0442\u044C",
-    modalClearTitle: "\u0423\u0420\u041E\u0412\u0415\u041D\u042C \u041F\u0420\u041E\u0419\u0414\u0415\u041D!",
+    modalClearTitle: "\u0423\u0440\u043E\u0432\u0435\u043D\u044C \u043F\u0440\u043E\u0439\u0434\u0435\u043D",
     modalClearBody: (stars, total) => `\u0417\u0432\u0451\u0437\u0434\u044B: ${stars}/${total}`,
     modalClearBtn: "\u0414\u0410\u041B\u0415\u0415",
+    modalClearSelectorBtn: "\u0421\u0435\u043B\u0435\u043A\u0442\u043E\u0440",
+    modalClearNextBtn: "\u0414\u0430\u043B\u044C\u0448\u0435",
     modalGameOverTitle: "\u041F\u041E\u0420\u0410\u0416\u0415\u041D\u0418\u0415",
     modalGameOverBody: (levelLabel) => `\u0413\u0435\u0440\u043E\u0439 \u043F\u043E\u0442\u0435\u0440\u044F\u043B \u0432\u0441\u0435 \u0441\u0435\u0440\u0434\u0446\u0430!
 \u041D\u0430\u0447\u0438\u043D\u0430\u0435\u043C \u0443\u0440\u043E\u0432\u0435\u043D\u044C ${levelLabel} \u0437\u0430\u043D\u043E\u0432\u043E.`,
@@ -710,6 +718,15 @@ Stars: ${stars}/${total}`,
     const language = languageManual ? src.language === "ru" ? "ru" : "en" : detectDeviceLanguage();
     const musicVolume = typeof src.musicVolume === "number" && Number.isFinite(src.musicVolume) ? Math.max(0, Math.min(1, src.musicVolume)) : 0.15;
     const sfxVolume = typeof src.sfxVolume === "number" && Number.isFinite(src.sfxVolume) ? Math.max(0, Math.min(1, src.sfxVolume)) : 0.15;
+    const poseBagSet = /* @__PURE__ */ new Set();
+    if (Array.isArray(src.levelCompletePoseBag)) {
+      for (const id of src.levelCompletePoseBag) {
+        if (typeof id === "number" && Number.isInteger(id) && id >= 1 && id <= 10) {
+          poseBagSet.add(id);
+        }
+      }
+    }
+    const levelCompletePoseBag = Array.from(poseBagSet);
     return {
       schemaVersion: DEFAULT_SAVE.schemaVersion,
       coins,
@@ -725,8 +742,27 @@ Stars: ${stars}/${total}`,
       musicVolume,
       sfxVolume,
       language,
-      languageManual
+      languageManual,
+      levelCompletePoseBag
     };
+  }
+  var LEVEL_COMPLETE_POSE_COUNT = 10;
+  function drawNextLevelCompletePose(save) {
+    const validBag = [];
+    const seen = /* @__PURE__ */ new Set();
+    if (Array.isArray(save.levelCompletePoseBag)) {
+      for (const id of save.levelCompletePoseBag) {
+        if (typeof id === "number" && Number.isInteger(id) && id >= 1 && id <= LEVEL_COMPLETE_POSE_COUNT && !seen.has(id)) {
+          seen.add(id);
+          validBag.push(id);
+        }
+      }
+    }
+    const bag = validBag.length > 0 ? validBag : Array.from({ length: LEVEL_COMPLETE_POSE_COUNT }, (_, idx) => idx + 1);
+    const pickIdx = Math.floor(Math.random() * bag.length);
+    const picked = bag.splice(pickIdx, 1)[0];
+    save.levelCompletePoseBag = bag;
+    return picked;
   }
   function safeLocalGet(key, fallback) {
     try {
@@ -981,6 +1017,16 @@ Stars: ${stars}/${total}`,
       this.load.image("touch_dpad_knob", "assets/ui/touch_dpad_knob.png");
       this.load.image("touch_btn_fire", "assets/ui/touch_btn_fire.png");
       this.load.image("touch_btn_jump", "assets/ui/touch_btn_jump.png");
+      this.load.image("lc_card", "assets/ui/lc_card.png");
+      this.load.image("lc_ribbon", "assets/ui/lc_ribbon.png");
+      this.load.image("lc_star_gold", "assets/ui/lc_star_gold.png");
+      this.load.image("lc_star_empty", "assets/ui/lc_star_empty.png");
+      this.load.image("lc_btn_selector", "assets/ui/lc_btn_selector.png");
+      this.load.image("lc_btn_next", "assets/ui/lc_btn_next.png");
+      for (let i = 1; i <= 10; i++) {
+        const num = String(i).padStart(2, "0");
+        this.load.image(`lc_blazzy_pose_${num}`, `assets/ui/lc_blazzy_pose_${num}.png`);
+      }
       this.load.image("dragon_boy_idle", "assets/sprites/dragon_boy_idle.png");
       this.load.image("dragon_boy_happy", "assets/sprites/dragon_boy_happy.png");
       this.load.image("dragon_boy_key_raise", "assets/sprites/dragon_boy_key_raise.png");
@@ -1060,6 +1106,8 @@ Stars: ${stars}/${total}`,
       this.load.audio("sfx_checkpoint", "assets/audio/sfx_checkpoint.wav");
       this.load.audio("sfx_boss_charge", "assets/audio/sfx_boss_charge.wav");
       this.load.audio("sfx_boss_hit", "assets/audio/sfx_boss_hit.wav");
+      this.load.audio("sfx_level_complete", "assets/audio/sfx_level_complete.wav");
+      this.load.audio("sfx_star_place", "assets/audio/sfx_star_place.wav");
     }
     async create() {
       for (const key of this.textures.getTextureKeys()) {
@@ -1074,7 +1122,7 @@ Stars: ${stars}/${total}`,
             Promise.all([
               document.fonts.load("400 16px 'Days One'"),
               document.fonts.load("400 24px 'Days One'"),
-              document.fonts.load("400 32px 'Days One'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0418\u0433\u0440\u0430\u0442\u044C"),
+              document.fonts.load("400 32px 'Days One'", "\u041F\u0440\u0438\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u0418\u0433\u0440\u0430\u0442\u044C \u0423\u0440\u043E\u0432\u0435\u043D\u044C \u043F\u0440\u043E\u0439\u0434\u0435\u043D \u0421\u0435\u043B\u0435\u043A\u0442\u043E\u0440 \u0414\u0430\u043B\u044C\u0448\u0435"),
               document.fonts.ready
             ]),
             new Promise((resolve) => setTimeout(resolve, 200))
@@ -4179,6 +4227,11 @@ Stars: ${stars}/${total}`,
       this.starsCollected = 0;
       this.starsTotal = 0;
       this.runStarMask = 0;
+      this.levelStartStarMask = 0;
+      this.lastLevelClearPrevStars = 0;
+      this.lastLevelClearTotalStars = 0;
+      this.lastLevelClearPose = 1;
+      this.levelClearRunId = 0;
       this.enemiesDefeated = 0;
       this.celebrating = false;
       this.invulnTimer = 0;
@@ -5114,10 +5167,15 @@ Stars: ${stars}/${total}`,
         epProg.completedLevels = [...epProg.completedLevels, levelNum].sort((a, b) => a - b);
       }
       const key = String(levelNum);
-      const prevMask = epProg.levelStarMasks[key] ?? 0;
-      const mergedMask = (prevMask | this.runStarMask) & 7;
+      const prevMask = this.levelStartStarMask & 7;
+      const savedMask = (epProg.levelStarMasks[key] ?? 0) & 7;
+      const mergedMask = (savedMask | this.runStarMask) & 7;
       this.runStarMask = mergedMask;
       this.starsCollected = countStarMaskBits(mergedMask);
+      this.lastLevelClearPrevStars = Math.min(this.starsCollected, countStarMaskBits(prevMask));
+      this.lastLevelClearTotalStars = this.starsCollected;
+      this.lastLevelClearPose = drawNextLevelCompletePose(this.saveData);
+      this.levelClearRunId += 1;
       epProg.levelStarMasks = {
         ...epProg.levelStarMasks,
         [key]: mergedMask
@@ -5210,6 +5268,7 @@ Stars: ${stars}/${total}`,
       this.hasKey = false;
       const epProg = this.getEpisodeProgress();
       const savedStarMask = (epProg.levelStarMasks[String(level.id)] ?? 0) & 7;
+      this.levelStartStarMask = savedStarMask;
       this.runStarMask = savedStarMask;
       this.starsCollected = countStarMaskBits(savedStarMask);
       this.starsTotal = level.stars.length;
@@ -8170,7 +8229,11 @@ Stars: ${stars}/${total}`,
         bossHp: this.boss ? this.boss.hp : 0,
         bossMaxHp: level.boss?.maxHp ?? 0,
         checkpointsActivated: this.checkpoints.filter((c) => c.activated).length,
-        checkpointsTotal: this.checkpoints.length
+        checkpointsTotal: this.checkpoints.length,
+        levelClearPrevStars: this.lastLevelClearPrevStars,
+        levelClearTotalStars: this.lastLevelClearTotalStars,
+        levelClearPose: this.lastLevelClearPose,
+        levelClearRunId: this.levelClearRunId
       };
       gameBus.emit("hud:update", payload);
     }
@@ -8204,6 +8267,10 @@ Stars: ${stars}/${total}`,
             sfxVolume: scene.audio?.getSfxVolume() ?? scene.saveData.sfxVolume ?? 0.15,
             levelStars: { ...epProg.levelStars },
             levelStarMasks: { ...epProg.levelStarMasks },
+            levelClearPose: scene.lastLevelClearPose,
+            levelCompletePoseBag: [...scene.saveData.levelCompletePoseBag ?? []],
+            levelClearPrevStars: scene.lastLevelClearPrevStars,
+            levelClearTotalStars: scene.lastLevelClearTotalStars,
             flameStats: { ...scene.flameStats },
             flameCooldown: Number(scene.flameCooldown.toFixed(2)),
             activeFlamesCount: scene.activeFlames.length,
@@ -8318,6 +8385,19 @@ Stars: ${stars}/${total}`,
           }
           scene.emitHudState();
           return { ...scene.flameStats };
+        },
+        triggerLevelComplete(prevStars, totalStars) {
+          if (typeof prevStars === "number") {
+            const p = import_phaser3.default.Math.Clamp(Math.floor(prevStars), 0, 3);
+            scene.levelStartStarMask = (1 << p) - 1;
+          }
+          if (typeof totalStars === "number") {
+            const t = import_phaser3.default.Math.Clamp(Math.floor(totalStars), 0, 3);
+            scene.runStarMask = (1 << t) - 1;
+            scene.starsCollected = t;
+          }
+          scene.completeCurrentLevel();
+          scene.setScreen("level_clear");
         }
       };
     }
@@ -8614,6 +8694,7 @@ Stars: ${stars}/${total}`,
       } else {
         starObj = this.scene.add.text(startX + starSize * 0.5, 0, "\u2605", {
           fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: `${fontPx}px`,
           color: "#ffd95e"
         }).setOrigin(0.5);
@@ -8834,6 +8915,7 @@ Stars: ${stars}/${total}`,
       } else {
         starObj = this.scene.add.text(startX + starSize * 0.5, 0, "\u2605", {
           fontFamily: "'Days One', sans-serif",
+          fontStyle: "400",
           fontSize: `${fontPx}px`,
           color: "#ffd95e"
         }).setOrigin(0.5);
@@ -9510,6 +9592,20 @@ Stars: ${stars}/${total}`,
   // src/scenes/HudScene.ts
   var SCREEN_DIM_COLOR = 397334;
   var SCREEN_DIM_ALPHA = 0.625;
+  var LEVEL_COMPLETE_DIM_COLOR = 0;
+  var LEVEL_COMPLETE_DIM_ALPHA = 0.7;
+  var LEVEL_COMPLETE_POSES = [
+    { key: "lc_blazzy_pose_01", path: "assets/ui/lc_blazzy_pose_01.png", cx: 998, cy: 759.5, w: 492, h: 617 },
+    { key: "lc_blazzy_pose_02", path: "assets/ui/lc_blazzy_pose_02.png", cx: 960.5, cy: 776.5, w: 603, h: 607 },
+    { key: "lc_blazzy_pose_03", path: "assets/ui/lc_blazzy_pose_03.png", cx: 1005, cy: 769, w: 394, h: 500 },
+    { key: "lc_blazzy_pose_04", path: "assets/ui/lc_blazzy_pose_04.png", cx: 980.5, cy: 782, w: 419, h: 524 },
+    { key: "lc_blazzy_pose_05", path: "assets/ui/lc_blazzy_pose_05.png", cx: 976.5, cy: 782.5, w: 627, h: 579 },
+    { key: "lc_blazzy_pose_06", path: "assets/ui/lc_blazzy_pose_06.png", cx: 952.5, cy: 749.5, w: 469, h: 637 },
+    { key: "lc_blazzy_pose_07", path: "assets/ui/lc_blazzy_pose_07.png", cx: 933, cy: 781.5, w: 480, h: 593 },
+    { key: "lc_blazzy_pose_08", path: "assets/ui/lc_blazzy_pose_08.png", cx: 978, cy: 762.5, w: 528, h: 549 },
+    { key: "lc_blazzy_pose_09", path: "assets/ui/lc_blazzy_pose_09.png", cx: 984, cy: 762.5, w: 534, h: 635 },
+    { key: "lc_blazzy_pose_10", path: "assets/ui/lc_blazzy_pose_10.png", cx: 961, cy: 760, w: 598, h: 640 }
+  ];
   var DEFAULT_BOSS_METRICS = {
     contentHeightRatio: 0.76,
     contentWidthRatio: 0.72,
@@ -9710,6 +9806,8 @@ Stars: ${stars}/${total}`,
       this.activeSliderDrag = null;
       // Live Start Screen animation state (cleaned up whenever leaving title screen)
       this.titleAnimState = null;
+      this.lastLevelClearAnimatedRunId = -1;
+      this.levelCompleteAnimState = null;
       this.onGlobalPointerMove = (pointer) => {
         if (this.activeSliderDrag && this.activeSliderDrag.pointerId === pointer.id) {
           if (pointer.isDown) {
@@ -9844,6 +9942,11 @@ Stars: ${stars}/${total}`,
           this.redrawTouchControls();
         }
       };
+      this.onFullscreenChange = () => {
+        if (this.hudState.screen === "settings") {
+          this.renderOverlay();
+        }
+      };
     }
     create() {
       this.keyFlying = false;
@@ -9858,6 +9961,8 @@ Stars: ${stars}/${total}`,
       this.settingsBtnHovered = false;
       this.activeSliderDrag = null;
       this.titleAnimState = null;
+      this.levelCompleteAnimState = null;
+      this.lastLevelClearAnimatedRunId = -1;
       this.movePointerId = null;
       this.actionPointers.clear();
       resetTouchInput();
@@ -9911,6 +10016,8 @@ Stars: ${stars}/${total}`,
       this.input.on("pointerup", this.onGlobalPointerUp, this);
       this.resizeHandler = () => this.relayout();
       this.scale.on("resize", this.resizeHandler);
+      document.addEventListener("fullscreenchange", this.onFullscreenChange);
+      document.addEventListener("webkitfullscreenchange", this.onFullscreenChange);
       this.events.once("shutdown", () => {
         gameBus.off("hud:update", this.onHudUpdate, this);
         gameBus.off("hud:toast", this.onHudToast, this);
@@ -9928,6 +10035,8 @@ Stars: ${stars}/${total}`,
         this.input.off("gameout", this.cancelActiveCheat, this);
         this.input.off("pointermove", this.onGlobalPointerMove, this);
         this.input.off("pointerup", this.onGlobalPointerUp, this);
+        document.removeEventListener("fullscreenchange", this.onFullscreenChange);
+        document.removeEventListener("webkitfullscreenchange", this.onFullscreenChange);
         this.activeSliderDrag = null;
         this.cancelActiveCheat();
         this.cancelLevelIntro();
@@ -9941,6 +10050,8 @@ Stars: ${stars}/${total}`,
         this.storiesController?.destroy();
         this.storiesController = void 0;
         this.titleAnimState = null;
+        this.levelCompleteAnimState = null;
+        this.lastLevelClearAnimatedRunId = -1;
         this.overlayContainer?.removeAll(true);
         this.touchContainer?.removeAll(true);
         this.hudContainer?.removeAll(true);
@@ -9954,6 +10065,10 @@ Stars: ${stars}/${total}`,
       const dt = Math.min(Math.max(delta, 0), 50) * 1e-3;
       if (this.hudState.screen === "stories") {
         this.storiesController?.update(dt);
+        return;
+      }
+      if (this.hudState.screen === "level_clear" && this.levelCompleteAnimState) {
+        this.updateLevelCompleteAnimations(dt);
         return;
       }
       const anim = this.titleAnimState;
@@ -10276,6 +10391,198 @@ Stars: ${stars}/${total}`,
       ctx.globalCompositeOperation = "source-over";
       sheenTex.refresh();
     }
+    ensureLevelCompleteEffectTextures() {
+      if (!this.textures.exists("lc_confetti_rect")) {
+        const tex = this.textures.createCanvas("lc_confetti_rect", 24, 14);
+        if (tex) {
+          const ctx = tex.getContext();
+          ctx.clearRect(0, 0, 24, 14);
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.roundRect(2, 2, 20, 10, 3);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.45)";
+          ctx.fillRect(3, 3, 18, 3);
+          tex.refresh();
+          tex.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      if (!this.textures.exists("lc_tinsel_strip")) {
+        const tex = this.textures.createCanvas("lc_tinsel_strip", 24, 72);
+        if (tex) {
+          const ctx = tex.getContext();
+          ctx.clearRect(0, 0, 24, 72);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(12, 4);
+          ctx.bezierCurveTo(21, 16, 3, 28, 12, 38);
+          ctx.bezierCurveTo(21, 48, 3, 58, 12, 68);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(255,255,255,0.92)";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(11, 5);
+          ctx.bezierCurveTo(19, 16, 4, 28, 11, 38);
+          ctx.bezierCurveTo(19, 48, 4, 58, 11, 67);
+          ctx.stroke();
+          tex.refresh();
+          tex.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
+        }
+      }
+      for (let i = 0; i < 3; i++) {
+        const key = `lc_star_sheen_${i}`;
+        if (!this.textures.exists(key)) {
+          const tex = this.textures.createCanvas(key, 128, 128);
+          if (tex) {
+            tex.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
+          }
+        }
+      }
+    }
+    updateLevelCompleteStarSheenTexture(texKey, progress) {
+      const sheenTex = this.textures.exists(texKey) ? this.textures.get(texKey) : void 0;
+      if (!sheenTex || typeof sheenTex.getContext !== "function") return;
+      const starSrc = this.textures.exists("lc_star_gold") ? this.textures.get("lc_star_gold").getSourceImage() : void 0;
+      if (!starSrc) return;
+      const size = 128;
+      const ctx = sheenTex.getContext();
+      ctx.clearRect(0, 0, size, size);
+      const bandCenterX = -46 + progress * (size + 92);
+      ctx.save();
+      ctx.translate(bandCenterX, size * 0.5);
+      ctx.rotate(0.45);
+      const mainHalfW = 24;
+      const mainGrad = ctx.createLinearGradient(-mainHalfW, 0, mainHalfW, 0);
+      mainGrad.addColorStop(0, "rgba(255, 250, 210, 0)");
+      mainGrad.addColorStop(0.28, "rgba(255, 250, 214, 0.45)");
+      mainGrad.addColorStop(0.5, "rgba(255, 255, 250, 0.96)");
+      mainGrad.addColorStop(0.72, "rgba(255, 250, 214, 0.45)");
+      mainGrad.addColorStop(1, "rgba(255, 250, 210, 0)");
+      ctx.fillStyle = mainGrad;
+      ctx.fillRect(-mainHalfW, -size, mainHalfW * 2, size * 2);
+      const trailOffset = -26;
+      const trailHalfW = 7;
+      const trailGrad = ctx.createLinearGradient(
+        trailOffset - trailHalfW,
+        0,
+        trailOffset + trailHalfW,
+        0
+      );
+      trailGrad.addColorStop(0, "rgba(255, 255, 245, 0)");
+      trailGrad.addColorStop(0.5, "rgba(255, 255, 245, 0.65)");
+      trailGrad.addColorStop(1, "rgba(255, 255, 245, 0)");
+      ctx.fillStyle = trailGrad;
+      ctx.fillRect(trailOffset - trailHalfW, -size, trailHalfW * 2, size * 2);
+      ctx.restore();
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(starSrc, 0, 0, size, size);
+      ctx.globalCompositeOperation = "source-over";
+      sheenTex.refresh();
+    }
+    updateLevelCompleteAnimations(dt) {
+      const anim = this.levelCompleteAnimState;
+      if (!anim) return;
+      anim.elapsed += dt;
+      const t = anim.elapsed;
+      for (const c of anim.confetti) {
+        if (!c.img.active) continue;
+        c.y += c.vy * dt;
+        c.x += c.vx * dt;
+        if (c.y > anim.vh + 32) {
+          c.y = -import_phaser5.default.Math.FloatBetween(18, 90);
+          c.x = import_phaser5.default.Math.FloatBetween(0, anim.vw);
+        }
+        if (c.x < -30) c.x = anim.vw + 24;
+        if (c.x > anim.vw + 30) c.x = -24;
+        const drawX = c.x + Math.sin(t * c.swaySpeed + c.phase) * c.swayAmp;
+        const flip = Math.cos(t * c.flipSpeed + c.flipPhase);
+        c.img.setPosition(drawX, c.y);
+        c.img.setAngle(c.img.angle + c.rotSpeed * dt);
+        c.img.setScale(c.baseScaleX, c.baseScaleY * (0.18 + Math.abs(flip) * 0.82));
+      }
+      for (const ts of anim.tinsel) {
+        if (!ts.img.active) continue;
+        ts.y += ts.vy * dt;
+        if (ts.y > anim.vh + 64) {
+          ts.y = -import_phaser5.default.Math.FloatBetween(40, 140);
+          ts.x = import_phaser5.default.Math.FloatBetween(0, anim.vw);
+        }
+        const drawX = ts.x + Math.sin(t * ts.swaySpeed + ts.phase) * ts.swayAmp;
+        const swayAngle = Math.sin(t * ts.rotSpeed + ts.phase) * ts.rotAmp;
+        const shimmer = 0.62 + 0.38 * Math.sin(t * ts.shimmerSpeed + ts.phase * 1.7);
+        ts.img.setPosition(drawX, ts.y);
+        ts.img.setAngle(swayAngle);
+        ts.img.setAlpha(ts.baseAlpha * shimmer);
+      }
+      for (const st of anim.stars) {
+        if (!st.ready) continue;
+        if (st.sheenImg?.active) {
+          if (st.sheenActive) {
+            st.sheenElapsed += dt;
+            const rawP = import_phaser5.default.Math.Clamp(st.sheenElapsed / st.sheenDuration, 0, 1);
+            const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+            const sheenEnv = Math.sin(rawP * Math.PI);
+            this.updateLevelCompleteStarSheenTexture(st.sheenTexKey, easedP);
+            st.sheenImg.setVisible(true);
+            st.sheenImg.setAlpha(0.84 * sheenEnv);
+            if (st.sheenElapsed >= st.sheenDuration) {
+              st.sheenActive = false;
+              st.sheenElapsed = 0;
+              st.sheenCooldown = import_phaser5.default.Math.FloatBetween(2.8, 5.8);
+              st.sheenImg.setVisible(false);
+            }
+          } else {
+            if (st.sheenImg.visible) {
+              st.sheenImg.setVisible(false);
+            }
+            st.sheenCooldown -= dt;
+            if (st.sheenCooldown <= 0) {
+              st.sheenActive = true;
+              st.sheenElapsed = 0;
+            }
+          }
+        }
+        if (st.sparkles.length > 0) {
+          st.sparkleCooldown -= dt;
+          if (st.sparkleCooldown <= 0) {
+            const idleIndices = [];
+            for (let i = 0; i < st.sparkles.length; i++) {
+              if (!st.sparkles[i].active) idleIndices.push(i);
+            }
+            if (idleIndices.length > 0) {
+              const filtered = idleIndices.length > 1 ? idleIndices.filter((idx) => idx !== st.lastSparkleIdx) : idleIndices;
+              const picked = filtered[import_phaser5.default.Math.Between(0, filtered.length - 1)];
+              const sp = st.sparkles[picked];
+              sp.active = true;
+              sp.elapsed = 0;
+              st.lastSparkleIdx = picked;
+            }
+            st.sparkleCooldown = import_phaser5.default.Math.FloatBetween(1.4, 3.4);
+          }
+          for (const sp of st.sparkles) {
+            if (!sp.img.active) continue;
+            if (sp.active) {
+              sp.elapsed += dt;
+              const u = import_phaser5.default.Math.Clamp(sp.elapsed / sp.duration, 0, 1);
+              const intensity = u < 0.26 ? Math.sin(u / 0.26 * Math.PI * 0.5) : Math.pow(Math.cos((u - 0.26) / 0.74 * Math.PI * 0.5), 1.55);
+              sp.img.setVisible(true);
+              sp.img.setAlpha(intensity * 0.98);
+              sp.img.setScale(sp.baseScale * (0.2 + intensity * 0.96));
+              sp.img.setAngle(sp.rotDir * u * 54);
+              if (sp.elapsed >= sp.duration) {
+                sp.active = false;
+                sp.img.setVisible(false);
+              }
+            } else if (sp.img.visible) {
+              sp.img.setVisible(false);
+            }
+          }
+        }
+      }
+    }
     preloadExtraEpisodeBosses() {
       let queued = 0;
       const storiesAssets = [
@@ -10291,6 +10598,12 @@ Stars: ${stars}/${total}`,
       for (const [key, path] of storiesAssets) {
         if (!this.textures.exists(key)) {
           this.load.image(key, path);
+          queued++;
+        }
+      }
+      for (const pose of LEVEL_COMPLETE_POSES) {
+        if (!this.textures.exists(pose.key)) {
+          this.load.image(pose.key, pose.path);
           queued++;
         }
       }
@@ -10320,6 +10633,8 @@ Stars: ${stars}/${total}`,
         }
         if (key.startsWith("selector_boss_ep") && this.hudState.screen === "selector") {
           this.renderOverlay();
+        } else if (key.startsWith("lc_blazzy_pose_") && this.hudState.screen === "level_clear") {
+          this.renderOverlay();
         } else if (storiesKeys.has(key) && this.hudState.screen === "stories" && !this.storiesController?.isPlayingCutscene()) {
           this.renderOverlay();
         }
@@ -10327,7 +10642,7 @@ Stars: ${stars}/${total}`,
       this.load.on("filecomplete-image", onFileComplete);
       this.load.once("complete", () => {
         this.load.off("filecomplete-image", onFileComplete);
-        if (this.hudState.screen === "selector") {
+        if (this.hudState.screen === "selector" || this.hudState.screen === "level_clear") {
           this.renderOverlay();
         } else if (this.hudState.screen === "stories" && !this.storiesController?.isPlayingCutscene()) {
           this.renderOverlay();
@@ -10952,7 +11267,7 @@ Stars: ${stars}/${total}`,
       const targetUiScale = this.computeLevelUiScale(vw, vh);
       const margin = narrow ? 8 : compact ? 10 : Math.round(12 * Math.min(1.6, targetUiScale));
       const t = getTranslations(this.hudState.language);
-      const showHud = this.hudState.screen !== "title" && this.hudState.screen !== "selector" && this.hudState.screen !== "settings" && this.hudState.screen !== "stories" && this.hudState.screen !== "character";
+      const showHud = this.hudState.screen !== "title" && this.hudState.screen !== "selector" && this.hudState.screen !== "settings" && this.hudState.screen !== "stories" && this.hudState.screen !== "character" && this.hudState.screen !== "paused" && this.hudState.screen !== "level_settings" && this.hudState.screen !== "level_clear";
       this.hudContainer.setVisible(showHud);
       const bossMax = this.hudState.bossMaxHp ?? 0;
       const bossHp = Math.max(0, this.hudState.bossHp ?? 0);
@@ -11480,6 +11795,38 @@ Stars: ${stars}/${total}`,
         }
       }
     }
+    isFullscreenActive() {
+      if (typeof document === "undefined") return false;
+      const doc = document;
+      return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+    }
+    toggleFullscreen() {
+      this.playUiClickOnly();
+      if (typeof document === "undefined") return;
+      try {
+        const doc = document;
+        const el = document.documentElement;
+        let result;
+        if (this.isFullscreenActive()) {
+          if (typeof doc.exitFullscreen === "function") {
+            result = doc.exitFullscreen();
+          } else if (typeof doc.webkitExitFullscreen === "function") {
+            result = doc.webkitExitFullscreen();
+          }
+        } else {
+          if (typeof el.requestFullscreen === "function") {
+            result = el.requestFullscreen();
+          } else if (typeof el.webkitRequestFullscreen === "function") {
+            result = el.webkitRequestFullscreen();
+          }
+        }
+        if (result && typeof result.catch === "function") {
+          void result.catch(() => {
+          });
+        }
+      } catch {
+      }
+    }
     computeUniformFontSize(texts, maxWidth, maxFontPx, minFontPx = 10, paddingX = 4) {
       const upper = Math.max(minFontPx, Math.floor(maxFontPx * 2) / 2);
       if (texts.length === 0 || maxWidth <= 0) return upper;
@@ -11517,6 +11864,7 @@ Stars: ${stars}/${total}`,
     }
     renderOverlay() {
       this.titleAnimState = null;
+      this.levelCompleteAnimState = null;
       if (this.hudState.screen !== "stories") {
         this.storiesController?.destroy();
       }
@@ -11870,7 +12218,7 @@ Stars: ${stars}/${total}`,
           children.push(settingsBtn, storiesBtn, charBtn, playBtn);
         }
         const verFontSize = compact ? 13 : 15;
-        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.74", {
+        const versionLabel = this.add.text(compact ? 14 : 20, vh - (compact ? 8 : 14), "ver 0.79", {
           fontFamily: "'Days One', sans-serif",
           fontStyle: "400",
           fontSize: `${verFontSize}px`,
@@ -11965,7 +12313,7 @@ Stars: ${stars}/${total}`,
         });
         children.push(backContainer);
         const cardW2 = Math.min(vw - 32, compact ? 380 : 480);
-        const cardH2 = Math.min(vh - 56, compact ? 420 : 520);
+        const cardH2 = Math.min(vh - 48, compact ? 440 : 570);
         const cardLeft = cx - cardW2 * 0.5;
         const cardTop2 = cy - cardH2 * 0.5;
         const cardGfx = this.add.graphics();
@@ -11973,7 +12321,7 @@ Stars: ${stars}/${total}`,
         cardGfx.fillRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
         cardGfx.lineStyle(2, 16777215, 0.72);
         cardGfx.strokeRoundedRect(cardLeft, cardTop2, cardW2, cardH2, 28);
-        const headerH = compact ? 44 : 52;
+        const headerH = compact ? 42 : 52;
         const headerW = Math.min(cardW2 - 44, Math.round(cardW2 * 0.78));
         cardGfx.fillStyle(16120826, 0.94);
         cardGfx.fillRoundedRect(cx - headerW * 0.5, cardTop2 + 2, headerW, headerH, {
@@ -11991,16 +12339,19 @@ Stars: ${stars}/${total}`,
           color: "#6b502a"
         }).setOrigin(0.5);
         children.push(headerTitle);
-        const btnCount = 5;
-        const bodyTop = cardTop2 + headerH + 14;
-        const bodyH = cardTop2 + cardH2 - 16 - bodyTop;
-        const btnMaxW = Math.min(cardW2 - 56, 320);
-        const gap = compact ? 8 : 10;
+        const btnCount = 6;
+        const bodyTop = cardTop2 + headerH + (compact ? 10 : 14);
+        const bodyH = cardTop2 + cardH2 - (compact ? 12 : 16) - bodyTop;
+        const btnMaxW = Math.min(cardW2 - 48, 330);
+        const gap = compact ? 6 : 10;
         const btnH = Math.min(
           Math.round(btnMaxW * (160 / 431)),
           Math.floor((bodyH - gap * (btnCount - 1)) / btnCount)
         );
-        const adjW = Math.min(btnMaxW, Math.round(btnH * (431 / 160)) + 48);
+        const adjW = Math.min(
+          btnMaxW,
+          Math.max(Math.round(btnH * (431 / 160)) + 48, compact ? 240 : 280)
+        );
         const totalStackH = btnH * btnCount + gap * (btnCount - 1);
         const firstY = bodyTop + (bodyH - totalStackH) * 0.5 + btnH * 0.5;
         const resetBtn = this.makeGlossyMenuButton("btn_menu_shop", adjW, btnH, t.settingsReset, () => {
@@ -12029,7 +12380,18 @@ Stars: ${stars}/${total}`,
           gameBus.emit("ui:toggle-language");
         });
         langBtn.setPosition(cx, firstY + 4 * (btnH + gap));
-        children.push(resetBtn, unlockBtn, completeAllBtn, unlockOrbsBtn, langBtn);
+        const fullscreenLabel = this.isFullscreenActive() ? t.settingsFullscreenOn : t.settingsFullscreenOff;
+        const fullscreenBtn = this.makeGlossyMenuButton(
+          "btn_menu_settings",
+          adjW,
+          btnH,
+          fullscreenLabel,
+          () => {
+            this.toggleFullscreen();
+          }
+        );
+        fullscreenBtn.setPosition(cx, firstY + 5 * (btnH + gap));
+        children.push(resetBtn, unlockBtn, completeAllBtn, unlockOrbsBtn, langBtn, fullscreenBtn);
         this.overlayContainer.add(children);
         return;
       }
@@ -12694,21 +13056,28 @@ Stars: ${stars}/${total}`,
         return;
       }
       if (s.screen === "paused" || s.screen === "level_settings") {
-        const dim2 = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
+        const dim2 = this.add.rectangle(cx, cy, vw, vh, 0, 0.7).setInteractive();
         const uiScale = Math.min(vw / 1920, vh / 1080);
         const sx = (refX) => cx + (refX - 960) * uiScale;
         const sy = (refY) => cy + (refY - 540) * uiScale;
-        const pauseFontPx = Math.max(24, Math.round(104 * uiScale));
-        const titleY = Math.round(sy(288));
+        const pauseFontPx = Math.max(32, Math.round(156 * uiScale));
+        const titleY = Math.round(sy(210));
         const pauseWord = this.add.text(cx, titleY, t.pauseWord, {
           fontFamily: "'Days One', sans-serif",
           fontStyle: "400",
           fontSize: `${pauseFontPx}px`,
           color: "#fff6da",
           stroke: "#352010",
-          strokeThickness: Math.max(3, Math.round(15 * uiScale)),
-          padding: { x: 10, y: 6 }
-        }).setOrigin(0.5).setShadow(0, Math.max(2, Math.round(4 * uiScale)), "rgba(0, 0, 0, 0.45)", Math.max(4, Math.round(7 * uiScale)), true, true);
+          strokeThickness: Math.max(4, Math.round(22 * uiScale)),
+          padding: { x: 14, y: 8 }
+        }).setOrigin(0.5).setShadow(
+          0,
+          Math.max(2, Math.round(5 * uiScale)),
+          "rgba(0, 0, 0, 0.5)",
+          Math.max(4, Math.round(9 * uiScale)),
+          true,
+          true
+        );
         const topSettingsBtn = this.add.container(this.settingsBtnX, this.settingsBtnY);
         const gearDrawSize = Math.round(this.topBtnSize * (112 / 71));
         const gearImg = this.add.image(0, 0, "hud_btn_settings").setOrigin(0.5, 0.5).setDisplaySize(gearDrawSize, gearDrawSize);
@@ -12770,51 +13139,39 @@ Stars: ${stars}/${total}`,
           gameBus.emit("ui:open-level-settings");
         });
         const children = [dim2, pauseWord, topSettingsBtn];
-        const labelFontPx = Math.max(14, Math.round(37 * uiScale));
-        const sliderLabelStyle = {
-          fontFamily: "'Days One', sans-serif",
-          fontStyle: "400",
-          fontSize: `${labelFontPx}px`,
-          color: "#ffffff",
-          padding: { x: 2, y: 2 }
-        };
-        const soundLabelText = this.add.text(0, 0, t.levelSettingsSfx, sliderLabelStyle).setOrigin(0, 0.5).setShadow(0, Math.max(1, Math.round(2 * uiScale)), "rgba(0, 0, 0, 0.55)", Math.max(3, Math.round(5 * uiScale)), false, true);
-        const musicLabelText = this.add.text(0, 0, t.levelSettingsMusic, sliderLabelStyle).setOrigin(0, 0.5).setShadow(0, Math.max(1, Math.round(2 * uiScale)), "rgba(0, 0, 0, 0.55)", Math.max(3, Math.round(5 * uiScale)), false, true);
-        const trackLeft = sx(815);
-        const trackW = 508 * uiScale;
-        const trackH = 34 * uiScale;
-        const knobDisplaySize = 58 * (96 / 61) * uiScale;
-        const maxLabelW = Math.max(soundLabelText.width, musicLabelText.width);
-        const minGapToTrack = 24 * uiScale;
-        const defaultLabelX = sx(673);
-        const labelShiftLeft = Math.max(0, defaultLabelX + maxLabelW + minGapToTrack - trackLeft);
-        const labelX = defaultLabelX - labelShiftLeft;
-        const iconX = sx(625) - labelShiftLeft;
-        const slider1Y = sy(468);
-        const slider2Y = sy(557);
-        const fillTexW = 528;
-        const fillTexH = 36;
-        const buildGlassySlider = (kind, iconKey, iconDisplaySize, labelObj, initialValue, rowY) => {
+        const iconX = sx(646);
+        const trackLeft = sx(713);
+        const trackW = 600 * uiScale;
+        const trackH = 62 * uiScale;
+        const knobInset = 26 * uiScale;
+        const fillLeft = trackLeft + knobInset;
+        const fillRight = trackLeft + trackW - knobInset;
+        const knobDisplaySize = 72 * (128 / 84) * uiScale;
+        const slider1Y = sy(440);
+        const slider2Y = sy(570);
+        const fillTexW = 600;
+        const fillTexH = 62;
+        const buildGlassySlider = (kind, iconKey, iconDisplaySize, initialValue, rowY) => {
           let value = import_phaser5.default.Math.Clamp(initialValue, 0, 1);
           const iconImg = this.add.image(iconX, rowY, iconKey).setOrigin(0.5, 0.5).setDisplaySize(iconDisplaySize, iconDisplaySize);
-          labelObj.setPosition(labelX, rowY);
           const trackImg = this.add.image(trackLeft, rowY, "pause_slider_track").setOrigin(0, 0.5).setDisplaySize(trackW, trackH);
           const fillImg = this.add.image(trackLeft, rowY, "pause_slider_fill").setOrigin(0, 0.5).setDisplaySize(trackW, trackH);
-          const knobImg = this.add.image(trackLeft + trackW * value, rowY, "pause_slider_knob").setOrigin(0.5, 0.5).setDisplaySize(knobDisplaySize, knobDisplaySize);
+          const knobImg = this.add.image(fillLeft + (fillRight - fillLeft) * value, rowY, "pause_slider_knob").setOrigin(0.5, 0.5).setDisplaySize(knobDisplaySize, knobDisplaySize);
           const syncSliderVisuals = () => {
-            const thumbX = trackLeft + trackW * value;
+            const thumbX = fillLeft + (fillRight - fillLeft) * value;
             knobImg.setPosition(thumbX, rowY);
             if (value <= 5e-3) {
               fillImg.setVisible(false);
             } else {
               fillImg.setVisible(true);
-              const cropW = Math.max(12, Math.min(fillTexW, Math.round(fillTexW * value)));
+              const relRatio = import_phaser5.default.Math.Clamp((thumbX - trackLeft) / Math.max(1, trackW), 0, 1);
+              const cropW = Math.max(20, Math.min(fillTexW, Math.round(fillTexW * relRatio)));
               fillImg.setCrop(0, 0, cropW, fillTexH);
             }
           };
           syncSliderVisuals();
           const updateFromWorldX = (worldX) => {
-            const next = import_phaser5.default.Math.Clamp((worldX - trackLeft) / Math.max(1, trackW), 0, 1);
+            const next = import_phaser5.default.Math.Clamp((worldX - fillLeft) / Math.max(1, fillRight - fillLeft), 0, 1);
             const snapped = Math.round(next * 100) / 100;
             if (Math.abs(snapped - value) < 5e-3) return;
             value = snapped;
@@ -12829,8 +13186,8 @@ Stars: ${stars}/${total}`,
               syncSliderVisuals();
             }
           };
-          const hitPad = Math.max(14, Math.round(24 * uiScale));
-          const hitZone = this.add.zone(trackLeft + trackW * 0.5, rowY, trackW + hitPad * 2, Math.max(44, Math.round(64 * uiScale))).setOrigin(0.5).setInteractive({ useHandCursor: true });
+          const hitPad = Math.max(14, Math.round(28 * uiScale));
+          const hitZone = this.add.zone(trackLeft + trackW * 0.5, rowY, trackW + hitPad * 2, Math.max(44, Math.round(78 * uiScale))).setOrigin(0.5).setInteractive({ useHandCursor: true });
           hitZone.on("pointerdown", (pointer) => {
             this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
             updateFromWorldX(pointer.worldX);
@@ -12840,17 +13197,17 @@ Stars: ${stars}/${total}`,
               updateFromClientX: updateFromWorldX
             };
           });
-          children.push(iconImg, labelObj, trackImg, fillImg, knobImg, hitZone);
+          children.push(iconImg, trackImg, fillImg, knobImg, hitZone);
         };
-        buildGlassySlider("sfx", "pause_icon_sound", 60 * uiScale, soundLabelText, s.sfxVolume ?? 0.15, slider1Y);
-        buildGlassySlider("music", "pause_icon_music", 58 * uiScale, musicLabelText, s.musicVolume ?? 0.15, slider2Y);
-        const btnDisplaySize = Math.round(173 * (256 / 201) * uiScale);
-        const btnCoreSize = Math.round(173 * uiScale);
-        const btnSpacing = Math.round(307 * uiScale);
-        const btnRowY = sy(820);
-        const btnLabelY = sy(924);
-        const btnLabelFontPx = Math.max(14, Math.round(39 * uiScale));
-        const maxBtnLabelW = Math.round(288 * uiScale);
+        buildGlassySlider("sfx", "pause_icon_sound", 68 * uiScale, s.sfxVolume ?? 0.15, slider1Y);
+        buildGlassySlider("music", "pause_icon_music", 64 * uiScale, s.musicVolume ?? 0.15, slider2Y);
+        const btnDisplaySize = Math.round(228 * (256 / 201) * uiScale);
+        const btnCoreSize = Math.round(228 * uiScale);
+        const btnSpacing = Math.round(404 * uiScale);
+        const btnRowY = sy(827);
+        const btnLabelY = sy(1012);
+        const btnLabelFontPx = Math.max(14, Math.round(44 * uiScale));
+        const maxBtnLabelW = Math.round(360 * uiScale);
         const buildCircularActionBtn = (x, y, texKey, labelStr, onClick) => {
           const btn = this.add.container(x, y);
           const img = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5).setDisplaySize(btnDisplaySize, btnDisplaySize);
@@ -12910,7 +13267,14 @@ Stars: ${stars}/${total}`,
             color: "#ffffff",
             align: "center",
             padding: { x: 4, y: 2 }
-          }).setOrigin(0.5, 0).setShadow(0, Math.max(1, Math.round(3 * uiScale)), "rgba(0, 0, 0, 0.65)", Math.max(4, Math.round(6 * uiScale)), false, true);
+          }).setOrigin(0.5, 0.5).setShadow(
+            0,
+            Math.max(1, Math.round(3 * uiScale)),
+            "rgba(0, 0, 0, 0.65)",
+            Math.max(4, Math.round(6 * uiScale)),
+            false,
+            true
+          );
           if (lbl.width > maxBtnLabelW && lbl.width > 0) {
             lbl.setScale(maxBtnLabelW / lbl.width);
           }
@@ -12919,25 +13283,508 @@ Stars: ${stars}/${total}`,
         buildCircularActionBtn(
           cx - btnSpacing,
           btnRowY,
+          "pause_btn_selector",
+          t.levelSettingsSelector,
+          () => gameBus.emit("ui:exit-to-selector")
+        );
+        buildCircularActionBtn(
+          cx,
+          btnRowY,
           "pause_btn_restart",
           t.levelSettingsRestart,
           () => gameBus.emit("ui:restart-game")
         );
         buildCircularActionBtn(
-          cx,
+          cx + btnSpacing,
           btnRowY,
           "pause_btn_resume",
           t.levelSettingsResume,
           () => gameBus.emit("ui:resume")
         );
-        buildCircularActionBtn(
-          cx + btnSpacing,
-          btnRowY,
+        this.overlayContainer.add(children);
+        return;
+      }
+      if (s.screen === "level_clear") {
+        this.ensureLevelCompleteEffectTextures();
+        const dim2 = this.add.rectangle(cx, cy, vw, vh, LEVEL_COMPLETE_DIM_COLOR, LEVEL_COMPLETE_DIM_ALPHA).setInteractive();
+        const runId = s.levelClearRunId ?? 0;
+        const isFreshOpen = runId !== this.lastLevelClearAnimatedRunId;
+        if (isFreshOpen) {
+          this.lastLevelClearAnimatedRunId = runId;
+          this.playUiSfx("sfx_level_complete", 0.8);
+        }
+        const uiScale = Math.min(vw / 1920, vh / 1080);
+        const sx = (refX) => cx + (refX - 960) * uiScale;
+        const sy = (refY) => cy + (refY - 540) * uiScale;
+        const confettiContainer = this.add.container(0, 0);
+        const windowContainer = this.add.container(0, 0);
+        const confettiPalette = [
+          16766784,
+          16732754,
+          4244735,
+          6942894,
+          16744619,
+          16755520,
+          11766015,
+          16774557
+        ];
+        const tinselPalette = [16769126, 16775388, 16744619, 8444159, 11010027, 16764032];
+        const confettiList = [];
+        const confettiCount = compact ? 34 : 52;
+        for (let i = 0; i < confettiCount; i++) {
+          const startX = import_phaser5.default.Math.FloatBetween(0, vw);
+          const startY = isFreshOpen ? import_phaser5.default.Math.FloatBetween(-vh * 0.65, vh * 0.25) : import_phaser5.default.Math.FloatBetween(-40, vh);
+          const sc = import_phaser5.default.Math.FloatBetween(0.55, 1.18) * Math.max(0.65, uiScale * 1.15);
+          const cImg = this.add.image(startX, startY, "lc_confetti_rect").setOrigin(0.5, 0.5).setTint(confettiPalette[i % confettiPalette.length]).setAlpha(import_phaser5.default.Math.FloatBetween(0.78, 0.96)).setAngle(import_phaser5.default.Math.FloatBetween(0, 360)).setScale(sc, sc);
+          confettiContainer.add(cImg);
+          confettiList.push({
+            img: cImg,
+            x: startX,
+            y: startY,
+            vy: import_phaser5.default.Math.FloatBetween(110, 235) * Math.max(0.75, uiScale * 1.25),
+            vx: import_phaser5.default.Math.FloatBetween(-24, 24),
+            swayAmp: import_phaser5.default.Math.FloatBetween(14, 42) * Math.max(0.7, uiScale * 1.2),
+            swaySpeed: import_phaser5.default.Math.FloatBetween(1.6, 3.4),
+            phase: import_phaser5.default.Math.FloatBetween(0, Math.PI * 2),
+            rotSpeed: import_phaser5.default.Math.FloatBetween(-160, 160),
+            flipSpeed: import_phaser5.default.Math.FloatBetween(3.2, 6.8),
+            flipPhase: import_phaser5.default.Math.FloatBetween(0, Math.PI * 2),
+            baseScaleX: sc,
+            baseScaleY: sc
+          });
+        }
+        const tinselList = [];
+        const tinselCount = compact ? 14 : 22;
+        for (let i = 0; i < tinselCount; i++) {
+          const startX = import_phaser5.default.Math.FloatBetween(0, vw);
+          const startY = isFreshOpen ? import_phaser5.default.Math.FloatBetween(-vh * 0.75, vh * 0.15) : import_phaser5.default.Math.FloatBetween(-60, vh);
+          const scX = import_phaser5.default.Math.FloatBetween(0.55, 0.95) * Math.max(0.65, uiScale * 1.15);
+          const scY = import_phaser5.default.Math.FloatBetween(0.72, 1.35) * Math.max(0.65, uiScale * 1.15);
+          const baseAlpha = import_phaser5.default.Math.FloatBetween(0.62, 0.92);
+          const tImg = this.add.image(startX, startY, "lc_tinsel_strip").setOrigin(0.5, 0.5).setTint(tinselPalette[i % tinselPalette.length]).setAlpha(baseAlpha).setScale(scX, scY).setBlendMode(import_phaser5.default.BlendModes.ADD);
+          confettiContainer.add(tImg);
+          tinselList.push({
+            img: tImg,
+            x: startX,
+            y: startY,
+            vy: import_phaser5.default.Math.FloatBetween(82, 168) * Math.max(0.75, uiScale * 1.25),
+            swayAmp: import_phaser5.default.Math.FloatBetween(18, 52) * Math.max(0.7, uiScale * 1.2),
+            swaySpeed: import_phaser5.default.Math.FloatBetween(1.2, 2.5),
+            phase: import_phaser5.default.Math.FloatBetween(0, Math.PI * 2),
+            rotAmp: import_phaser5.default.Math.FloatBetween(14, 34),
+            rotSpeed: import_phaser5.default.Math.FloatBetween(1.5, 3),
+            shimmerSpeed: import_phaser5.default.Math.FloatBetween(4, 7.5),
+            baseAlpha
+          });
+        }
+        const starAnimList = [];
+        this.levelCompleteAnimState = {
+          elapsed: 0,
+          vw,
+          vh,
+          confetti: confettiList,
+          tinsel: tinselList,
+          stars: starAnimList
+        };
+        const ribbonW = 937 * uiScale;
+        const ribbonH = 313 * uiScale;
+        const ribbonImg = this.add.image(cx, sy(206), "lc_ribbon").setOrigin(0.5, 0.5).setDisplaySize(ribbonW, ribbonH);
+        windowContainer.add(ribbonImg);
+        const titleTexKey = this.ensureLevelCompleteTitleTexture(s.language, t.modalClearTitle);
+        const titleImg = this.add.image(cx, sy(175), titleTexKey).setOrigin(0.5, 0.5).setDisplaySize(768 * uiScale, 192 * uiScale);
+        windowContainer.add(titleImg);
+        const totalStars = import_phaser5.default.Math.Clamp(
+          s.levelClearTotalStars ?? s.starsCollected ?? 0,
+          0,
+          3
+        );
+        const prevStars = import_phaser5.default.Math.Clamp(
+          s.levelClearPrevStars ?? 0,
+          0,
+          totalStars
+        );
+        const starBaseSize = 183 * uiScale;
+        const starPositions = [
+          { x: sx(786), y: sy(383), scaleMult: 1 },
+          { x: cx, y: sy(368), scaleMult: 1.03 },
+          { x: sx(1134), y: sy(383), scaleMult: 1 }
+        ];
+        starPositions.forEach((pos, idx) => {
+          const targetSize = starBaseSize * pos.scaleMult;
+          const emptySlot = this.add.image(pos.x, pos.y, "lc_star_empty").setOrigin(0.5, 0.5).setDisplaySize(targetSize, targetSize);
+          windowContainer.add(emptySlot);
+          const isEarned = idx < totalStars;
+          if (!isEarned) return;
+          const isNewlyEarned = isFreshOpen && idx >= prevStars;
+          const starImg = this.add.image(pos.x, pos.y, "lc_star_gold").setOrigin(0.5, 0.5).setDisplaySize(targetSize, targetSize);
+          windowContainer.add(starImg);
+          const sheenTexKey = `lc_star_sheen_${idx}`;
+          let sheenImg;
+          if (this.textures.exists(sheenTexKey)) {
+            sheenImg = this.add.image(pos.x, pos.y, sheenTexKey).setOrigin(0.5, 0.5).setDisplaySize(targetSize, targetSize).setBlendMode(import_phaser5.default.BlendModes.ADD).setVisible(false);
+            windowContainer.add(sheenImg);
+          }
+          const starSparkles = [];
+          if (this.textures.exists("sparkle_px")) {
+            const glintSpots = [
+              { dx: -44, dy: -46, sz: 34, rotDir: 1 },
+              { dx: 48, dy: -32, sz: 30, rotDir: -1 },
+              { dx: -38, dy: 42, sz: 26, rotDir: 1 }
+            ];
+            for (const g of glintSpots) {
+              const spImg = this.add.image(pos.x + g.dx * uiScale, pos.y + g.dy * uiScale, "sparkle_px").setOrigin(0.5, 0.5).setDisplaySize(g.sz * uiScale, g.sz * uiScale).setBlendMode(import_phaser5.default.BlendModes.ADD).setVisible(false);
+              windowContainer.add(spImg);
+              starSparkles.push({
+                img: spImg,
+                active: false,
+                elapsed: 0,
+                duration: import_phaser5.default.Math.FloatBetween(0.58, 0.85),
+                baseScale: spImg.scaleX,
+                rotDir: g.rotDir
+              });
+            }
+          }
+          const starAnimEntry = {
+            slotIdx: idx,
+            ready: !isNewlyEarned,
+            sheenTexKey,
+            sheenImg,
+            sheenActive: false,
+            sheenElapsed: 0,
+            sheenDuration: 0.72,
+            sheenCooldown: !isNewlyEarned ? 0.65 + idx * 0.85 : 2.6,
+            sparkles: starSparkles,
+            sparkleCooldown: !isNewlyEarned ? 0.5 + idx * 0.6 : 1.6,
+            lastSparkleIdx: -1
+          };
+          starAnimList.push(starAnimEntry);
+          if (isNewlyEarned) {
+            const newOrder = idx - prevStars;
+            const startDelay = 200 + newOrder * 250;
+            const finalScaleX = starImg.scaleX;
+            const finalScaleY = starImg.scaleY;
+            starImg.setPosition(pos.x, pos.y - 54 * uiScale).setScale(finalScaleX * 2.1, finalScaleY * 2.1).setAngle(-26).setAlpha(0);
+            this.tweens.add({
+              targets: starImg,
+              y: pos.y,
+              scaleX: finalScaleX,
+              scaleY: finalScaleY,
+              angle: 0,
+              alpha: 1,
+              duration: 360,
+              delay: startDelay,
+              ease: "Back.easeOut",
+              onStart: () => {
+                this.time.delayedCall(120, () => {
+                  if (this.hudState.screen !== "level_clear") return;
+                  const effVol = this.getScaledSfxVolume(0.72);
+                  if (!this.hudState.muted && effVol > 1e-3 && this.cache.audio.exists("sfx_star_place")) {
+                    try {
+                      this.sound.play("sfx_star_place", {
+                        volume: effVol,
+                        rate: 1 + newOrder * 0.12
+                      });
+                    } catch {
+                    }
+                  }
+                });
+              },
+              onComplete: () => {
+                if (!starImg.active || !windowContainer.active) return;
+                const ring = this.add.graphics().setPosition(pos.x, pos.y);
+                ring.lineStyle(Math.max(2, 5 * uiScale), 16774584, 0.95);
+                ring.strokeCircle(0, 0, targetSize * 0.28);
+                ring.setBlendMode(import_phaser5.default.BlendModes.ADD);
+                windowContainer.add(ring);
+                this.tweens.add({
+                  targets: ring,
+                  scaleX: 2.35,
+                  scaleY: 2.35,
+                  alpha: 0,
+                  duration: 420,
+                  ease: "Cubic.easeOut",
+                  onComplete: () => {
+                    if (ring.active) ring.destroy();
+                  }
+                });
+                if (this.textures.exists("sparkle_px")) {
+                  const burstCount = 10;
+                  for (let b = 0; b < burstCount; b++) {
+                    const ang = b / burstCount * Math.PI * 2 + import_phaser5.default.Math.FloatBetween(-0.2, 0.2);
+                    const dist = import_phaser5.default.Math.FloatBetween(54, 108) * uiScale;
+                    const bSz = import_phaser5.default.Math.FloatBetween(14, 26) * uiScale;
+                    const bImg = this.add.image(pos.x, pos.y, "sparkle_px").setOrigin(0.5, 0.5).setDisplaySize(bSz, bSz).setTint(b % 2 === 0 ? 16776160 : 16766784).setBlendMode(import_phaser5.default.BlendModes.ADD);
+                    windowContainer.add(bImg);
+                    this.tweens.add({
+                      targets: bImg,
+                      x: pos.x + Math.cos(ang) * dist,
+                      y: pos.y + Math.sin(ang) * dist,
+                      angle: import_phaser5.default.Math.Between(-120, 120),
+                      scaleX: bImg.scaleX * 0.15,
+                      scaleY: bImg.scaleY * 0.15,
+                      alpha: 0,
+                      duration: import_phaser5.default.Math.Between(360, 560),
+                      ease: "Cubic.easeOut",
+                      onComplete: () => {
+                        if (bImg.active) bImg.destroy();
+                      }
+                    });
+                  }
+                }
+                starAnimEntry.ready = true;
+                starAnimEntry.sheenActive = true;
+                starAnimEntry.sheenElapsed = 0;
+                if (starAnimEntry.sparkles.length >= 2) {
+                  starAnimEntry.sparkles[0].active = true;
+                  starAnimEntry.sparkles[0].elapsed = 0;
+                  this.time.delayedCall(190, () => {
+                    if (starAnimEntry.sparkles[1]?.img?.active) {
+                      starAnimEntry.sparkles[1].active = true;
+                      starAnimEntry.sparkles[1].elapsed = 0;
+                    }
+                  });
+                }
+              }
+            });
+          }
+        });
+        const poseNum = import_phaser5.default.Math.Clamp(
+          Math.floor(s.levelClearPose ?? 1),
+          1,
+          LEVEL_COMPLETE_POSES.length
+        );
+        const pose = LEVEL_COMPLETE_POSES[poseNum - 1];
+        if (this.textures.exists(pose.key)) {
+          const poseX = sx(pose.cx);
+          const poseY = sy(pose.cy);
+          const targetW = pose.w * uiScale;
+          const targetH = pose.h * uiScale;
+          let poseShadow = null;
+          if (isFreshOpen) {
+            poseShadow = this.add.image(poseX + 34 * uiScale, poseY + 38 * uiScale, pose.key).setOrigin(0.5, 0.5).setDisplaySize(targetW, targetH).setTint(0).setTintMode(import_phaser5.default.TintModes.FILL).setAlpha(0);
+            windowContainer.add(poseShadow);
+          }
+          const poseImg = this.add.image(poseX, poseY, pose.key).setOrigin(0.5, 0.5).setDisplaySize(targetW, targetH);
+          windowContainer.add(poseImg);
+          if (isFreshOpen) {
+            const targetScaleX = poseImg.scaleX;
+            const targetScaleY = poseImg.scaleY;
+            const slapDelay = 120;
+            const slapDur = 210;
+            poseImg.setPosition(poseX + 28 * uiScale, poseY - 76 * uiScale).setScale(targetScaleX * 1.48, targetScaleY * 1.24).setAngle(-16).setAlpha(0);
+            if (poseShadow) {
+              poseShadow.setScale(targetScaleX * 1.18, targetScaleY * 1.06).setAngle(-14);
+              this.tweens.add({
+                targets: poseShadow,
+                alpha: 0.34,
+                duration: 80,
+                delay: slapDelay,
+                ease: "Quad.easeOut"
+              });
+              this.tweens.add({
+                targets: poseShadow,
+                x: poseX,
+                y: poseY + 4 * uiScale,
+                scaleX: targetScaleX * 1.02,
+                scaleY: targetScaleY * 0.96,
+                angle: 3.5,
+                duration: slapDur,
+                delay: slapDelay,
+                ease: "Cubic.easeIn",
+                onComplete: () => {
+                  if (!poseShadow || !poseShadow.active) return;
+                  this.tweens.add({
+                    targets: poseShadow,
+                    alpha: 0,
+                    duration: 90,
+                    ease: "Quad.easeOut",
+                    onComplete: () => {
+                      if (poseShadow?.active) poseShadow.destroy();
+                    }
+                  });
+                }
+              });
+            }
+            this.tweens.add({
+              targets: poseImg,
+              alpha: 1,
+              duration: 75,
+              delay: slapDelay,
+              ease: "Quad.easeOut"
+            });
+            this.tweens.add({
+              targets: poseImg,
+              x: poseX,
+              y: poseY,
+              scaleX: targetScaleX * 1.09,
+              scaleY: targetScaleY * 0.9,
+              angle: 3.5,
+              duration: slapDur,
+              delay: slapDelay,
+              ease: "Cubic.easeIn",
+              onComplete: () => {
+                if (!poseImg.active || !windowContainer.active) return;
+                if (this.textures.exists("sparkle_px")) {
+                  const puffCount = 6;
+                  for (let p = 0; p < puffCount; p++) {
+                    const ang = p / puffCount * Math.PI * 2 + 0.35;
+                    const rx = targetW * 0.38;
+                    const ry = targetH * 0.36;
+                    const sx0 = poseX + Math.cos(ang) * rx;
+                    const sy0 = poseY + Math.sin(ang) * ry;
+                    const dist = import_phaser5.default.Math.FloatBetween(26, 56) * uiScale;
+                    const pSz = import_phaser5.default.Math.FloatBetween(14, 24) * uiScale;
+                    const pImg = this.add.image(sx0, sy0, "sparkle_px").setOrigin(0.5, 0.5).setDisplaySize(pSz, pSz).setTint(p % 2 === 0 ? 16777215 : 16774064).setBlendMode(import_phaser5.default.BlendModes.ADD);
+                    windowContainer.add(pImg);
+                    this.tweens.add({
+                      targets: pImg,
+                      x: sx0 + Math.cos(ang) * dist,
+                      y: sy0 + Math.sin(ang) * dist,
+                      angle: import_phaser5.default.Math.Between(-90, 90),
+                      scaleX: pImg.scaleX * 0.15,
+                      scaleY: pImg.scaleY * 0.15,
+                      alpha: 0,
+                      duration: import_phaser5.default.Math.Between(280, 420),
+                      ease: "Cubic.easeOut",
+                      onComplete: () => {
+                        if (pImg.active) pImg.destroy();
+                      }
+                    });
+                  }
+                }
+                this.tweens.add({
+                  targets: poseImg,
+                  scaleX: targetScaleX * 0.96,
+                  scaleY: targetScaleY * 1.04,
+                  angle: -1.5,
+                  duration: 105,
+                  ease: "Quad.easeOut",
+                  onComplete: () => {
+                    if (!poseImg.active) return;
+                    this.tweens.add({
+                      targets: poseImg,
+                      scaleX: targetScaleX,
+                      scaleY: targetScaleY,
+                      angle: 0,
+                      duration: 135,
+                      ease: "Back.easeOut"
+                    });
+                  }
+                });
+              }
+            });
+          }
+        }
+        const btnDisplaySize = 335 * uiScale;
+        const btnHitSize = Math.max(56, Math.round(268 * uiScale));
+        const btnLabelFontPx = Math.max(15, Math.round(46 * uiScale));
+        const maxBtnLabelW = 360 * uiScale;
+        const buildCircularLevelCompleteButton = (xRef, yRef, labelYRef, texKey, labelStr, onClick) => {
+          const bx = sx(xRef);
+          const by = sy(yRef);
+          const btn = this.add.container(bx, by);
+          const bgImg = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5).setDisplaySize(btnDisplaySize, btnDisplaySize);
+          btn.add(bgImg);
+          btn.setSize(btnHitSize, btnHitSize);
+          btn.setInteractive({ useHandCursor: true });
+          let pressed = false;
+          let hovered = false;
+          btn.on("pointerover", () => {
+            hovered = true;
+            bgImg.setTint(16121851);
+            if (!pressed) {
+              this.tweens.killTweensOf(btn);
+              this.tweens.add({
+                targets: btn,
+                scaleX: 1.06,
+                scaleY: 1.06,
+                duration: 100,
+                ease: "Quad.easeOut"
+              });
+            }
+          });
+          btn.on("pointerout", () => {
+            hovered = false;
+            pressed = false;
+            bgImg.clearTint();
+            this.tweens.killTweensOf(btn);
+            this.tweens.add({
+              targets: btn,
+              scaleX: 1,
+              scaleY: 1,
+              duration: 110,
+              ease: "Quad.easeOut"
+            });
+          });
+          btn.on("pointerdown", () => {
+            pressed = true;
+            this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+            bgImg.setTint(14479078);
+            this.tweens.killTweensOf(btn);
+            btn.setScale(0.9);
+          });
+          btn.on("pointerup", () => {
+            if (!pressed) return;
+            pressed = false;
+            if (hovered) bgImg.setTint(16121851);
+            else bgImg.clearTint();
+            this.tweens.killTweensOf(btn);
+            this.tweens.add({
+              targets: btn,
+              scaleX: hovered ? 1.06 : 1,
+              scaleY: hovered ? 1.06 : 1,
+              duration: 120,
+              ease: "Back.easeOut"
+            });
+            this.playUiSfx("sfx_click", 0.45);
+            onClick();
+          });
+          const lbl = this.add.text(bx, sy(labelYRef), labelStr, {
+            fontFamily: "'Days One', sans-serif",
+            fontStyle: "400",
+            fontSize: `${btnLabelFontPx}px`,
+            color: "#ffffff",
+            align: "center",
+            padding: { x: 6, y: 4 }
+          }).setOrigin(0.5, 0.5).setShadow(
+            0,
+            Math.max(2, Math.round(4 * uiScale)),
+            "rgba(0, 0, 0, 0.72)",
+            Math.max(4, Math.round(8 * uiScale)),
+            false,
+            true
+          );
+          if (lbl.width > maxBtnLabelW && lbl.width > 0) {
+            lbl.setScale(maxBtnLabelW / lbl.width);
+          }
+          windowContainer.add([btn, lbl]);
+        };
+        buildCircularLevelCompleteButton(
+          444,
+          790,
+          982,
           "pause_btn_selector",
-          t.levelSettingsSelector,
+          t.modalClearSelectorBtn,
           () => gameBus.emit("ui:exit-to-selector")
         );
-        this.overlayContainer.add(children);
+        buildCircularLevelCompleteButton(
+          1476,
+          790,
+          982,
+          "pause_btn_resume",
+          t.modalClearNextBtn,
+          () => gameBus.emit("ui:next-level")
+        );
+        if (isFreshOpen) {
+          windowContainer.setAlpha(0);
+          this.tweens.add({
+            targets: windowContainer,
+            alpha: 1,
+            duration: 180,
+            ease: "Quad.easeOut"
+          });
+        }
+        this.overlayContainer.add([dim2, confettiContainer, windowContainer]);
         return;
       }
       const dim = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
@@ -12954,13 +13801,7 @@ Stars: ${stars}/${total}`,
       let bodyText = t.modalPausedBody;
       let btnLabel = t.modalPausedBtn;
       let btnAction = () => gameBus.emit("ui:resume");
-      if (s.screen === "level_clear") {
-        headingText = t.modalClearTitle;
-        headingColor = "#a8ffbe";
-        bodyText = t.modalClearBody(s.starsCollected, s.starsTotal);
-        btnLabel = t.modalClearBtn;
-        btnAction = () => gameBus.emit("ui:next-level");
-      } else if (s.screen === "gameover") {
+      if (s.screen === "gameover") {
         headingText = t.modalGameOverTitle;
         headingColor = "#ff9e9e";
         bodyText = t.modalGameOverBody(`${s.episodeIndex + 1}-${s.levelIndex + 1}`);
@@ -13015,6 +13856,80 @@ Stars: ${stars}/${total}`,
       );
       toSelectorBtn.setPosition(cx, cardTop + cardH - (compact ? 44 : 50));
       this.overlayContainer.add([dim, card, heading, body, actionBtn, toSelectorBtn]);
+    }
+    ensureLevelCompleteTitleTexture(lang, titleText) {
+      const texKey = `lc_title_${lang}`;
+      if (this.textures.exists(texKey)) {
+        return texKey;
+      }
+      const cw = 1024;
+      const ch = 256;
+      const canvasTex = this.textures.createCanvas(texKey, cw, ch);
+      if (!canvasTex) return texKey;
+      const ctx = canvasTex.getContext();
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      let fontSize = 104;
+      const maxTextWidth = 760;
+      const letterSpacing = 1.5;
+      const measureChars = (px) => {
+        ctx.font = `400 ${px}px 'Days One', sans-serif`;
+        const chars = Array.from(titleText);
+        const widths = chars.map((c) => ctx.measureText(c).width);
+        const total = widths.reduce((acc, w) => acc + w, 0) + Math.max(0, chars.length - 1) * letterSpacing;
+        return { chars, widths, total };
+      };
+      let measured = measureChars(fontSize);
+      if (measured.total > maxTextWidth && measured.total > 0) {
+        fontSize = Math.max(64, Math.floor(fontSize * (maxTextWidth / measured.total)));
+        measured = measureChars(fontSize);
+      }
+      const arcRadius = 1800;
+      const apexX = cw * 0.5;
+      const apexY = 108;
+      const arcCenterY = apexY + arcRadius;
+      ctx.font = `400 ${fontSize}px 'Days One', sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.miterLimit = 2;
+      const strokeW = Math.max(8, Math.round(fontSize * 0.14));
+      const fillGrad = ctx.createLinearGradient(0, -fontSize * 0.48, 0, fontSize * 0.48);
+      fillGrad.addColorStop(0, "#fff7a8");
+      fillGrad.addColorStop(0.45, "#ffd740");
+      fillGrad.addColorStop(1, "#f3a114");
+      let cursorX = -measured.total * 0.5;
+      for (let i = 0; i < measured.chars.length; i++) {
+        const chStr = measured.chars[i];
+        const w = measured.widths[i];
+        const charCenterOffset = cursorX + w * 0.5;
+        const angle = charCenterOffset / arcRadius;
+        ctx.save();
+        ctx.translate(apexX, arcCenterY);
+        ctx.rotate(angle);
+        ctx.translate(0, -arcRadius);
+        ctx.save();
+        ctx.shadowColor = "rgba(42, 8, 4, 0.62)";
+        ctx.shadowBlur = 7;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 6;
+        ctx.lineWidth = strokeW;
+        ctx.strokeStyle = "#4a140c";
+        ctx.strokeText(chStr, 0, 0);
+        ctx.restore();
+        ctx.lineWidth = strokeW;
+        ctx.strokeStyle = "#4a140c";
+        ctx.strokeText(chStr, 0, 0);
+        ctx.fillStyle = fillGrad;
+        ctx.fillText(chStr, 0, 0);
+        ctx.restore();
+        cursorX += w + letterSpacing;
+      }
+      canvasTex.refresh();
+      canvasTex.setFilter(import_phaser5.default.Textures.FilterMode.LINEAR);
+      return texKey;
     }
     playChestOpenAnimation(chestImg, chestCx, chestBottomY, chestDisplayW, chestTargetH, openTexKey, chestLabel, openedLabelStr) {
       const chestMidY = chestBottomY - chestTargetH * 0.48;
@@ -13300,7 +14215,7 @@ Stars: ${stars}/${total}`,
   var gameContainer = document.getElementById("game-container");
   var buildInfo = document.getElementById("build-info");
   if (buildInfo) {
-    buildInfo.textContent = `Build ${"7"}`;
+    buildInfo.textContent = `Build ${"8"}`;
   }
   function isLandscape() {
     return window.innerWidth >= window.innerHeight;
@@ -13351,6 +14266,10 @@ Stars: ${stars}/${total}`,
             game2.canvas.style.width = `${initial.cssW}px`;
             game2.canvas.style.height = `${initial.cssH}px`;
           }
+          game2.textures.on(import_phaser6.default.Textures.Events.ADD, (key) => {
+            if (key === "__DEFAULT" || key === "__MISSING" || key === "__WHITE") return;
+            game2.textures.get(key)?.setFilter(import_phaser6.default.Textures.FilterMode.LINEAR);
+          });
           game2.scale.updateBounds();
         }
       },
@@ -13368,11 +14287,11 @@ Stars: ${stars}/${total}`,
     };
     const game = new import_phaser6.default.Game(config);
     window.__phaserGame = game;
-    console.info(`[Blazzy Tales] Build ${"7"}`);
+    console.info(`[Blazzy Tales] Build ${"8"}`);
     return game;
   }
   function syncCanvasResolution() {
-    if (!phaserGame) return;
+    if (!phaserGame?.isBooted || !phaserGame.scale) return;
     const m = measureViewport();
     if (m.backingW === lastBackingW && m.backingH === lastBackingH && m.cssW === lastCssW && m.cssH === lastCssH && m.dpr === lastDpr) {
       return;
@@ -13415,6 +14334,8 @@ Stars: ${stars}/${total}`,
   }
   window.addEventListener("resize", handleViewportChange);
   window.addEventListener("orientationchange", handleViewportChange);
+  document.addEventListener("fullscreenchange", handleViewportChange);
+  document.addEventListener("webkitfullscreenchange", handleViewportChange);
   if (typeof ResizeObserver !== "undefined") {
     const container = document.getElementById("game-container");
     if (container) {

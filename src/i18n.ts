@@ -116,6 +116,8 @@ export interface Translations {
   settingsCompleteAll: string;
   settingsUnlockAllOrbs: string;
   settingsLanguageBtn: string;
+  settingsFullscreenOn: string;
+  settingsFullscreenOff: string;
   storiesTitle: string;
   characterUpgradeTitle: string;
   storiesLockedToast: (required: number) => string;
@@ -149,6 +151,8 @@ export interface Translations {
   modalClearTitle: string;
   modalClearBody: (stars: number, total: number) => string;
   modalClearBtn: string;
+  modalClearSelectorBtn: string;
+  modalClearNextBtn: string;
   modalGameOverTitle: string;
   modalGameOverBody: (levelLabel: string | number) => string;
   modalGameOverBtn: string;
@@ -189,6 +193,8 @@ const EN: Translations = {
   settingsCompleteAll: 'Complete ALL',
   settingsUnlockAllOrbs: 'Unlock All Orbs',
   settingsLanguageBtn: 'Language: EN',
+  settingsFullscreenOn: 'Fullscreen: ON',
+  settingsFullscreenOff: 'Fullscreen: OFF',
   storiesTitle: 'Stories',
   characterUpgradeTitle: 'Character Upgrade',
   storiesLockedToast: (required) => `Collect ${required} stars to unlock!`,
@@ -214,14 +220,16 @@ const EN: Translations = {
   levelSettingsTitle: 'Settings',
   levelSettingsMusic: 'Music',
   levelSettingsSfx: 'Sound',
-  levelSettingsRestart: 'Restart Level',
+  levelSettingsRestart: 'Restart',
   levelSettingsResume: 'Resume',
-  levelSettingsSelector: 'Level Selector',
+  levelSettingsSelector: 'Selector',
   levelSettingsExit: 'Exit',
   levelSettingsClose: 'Close',
-  modalClearTitle: 'LEVEL CLEAR!',
+  modalClearTitle: 'Level Complete',
   modalClearBody: (stars, total) => `Stars: ${stars}/${total}`,
   modalClearBtn: 'NEXT',
+  modalClearSelectorBtn: 'Selector',
+  modalClearNextBtn: 'Next Level',
   modalGameOverTitle: 'GAME OVER',
   modalGameOverBody: (levelLabel) => `All hearts lost!\nRestarting Level ${levelLabel}.`,
   modalGameOverBtn: 'RETRY',
@@ -263,6 +271,8 @@ const RU: Translations = {
   settingsCompleteAll: 'Завершить все',
   settingsUnlockAllOrbs: 'Открыть все шары',
   settingsLanguageBtn: 'Язык: RU',
+  settingsFullscreenOn: 'Полный экран: ВКЛ',
+  settingsFullscreenOff: 'Полный экран: ВЫКЛ',
   storiesTitle: 'Истории',
   characterUpgradeTitle: 'Прокачка персонажа',
   storiesLockedToast: (required) => `Собери ${required} звёзд, чтобы открыть!`,
@@ -293,9 +303,11 @@ const RU: Translations = {
   levelSettingsSelector: 'Выбор уровней',
   levelSettingsExit: 'Выйти',
   levelSettingsClose: 'Закрыть',
-  modalClearTitle: 'УРОВЕНЬ ПРОЙДЕН!',
+  modalClearTitle: 'Уровень пройден',
   modalClearBody: (stars, total) => `Звёзды: ${stars}/${total}`,
   modalClearBtn: 'ДАЛЕЕ',
+  modalClearSelectorBtn: 'Селектор',
+  modalClearNextBtn: 'Дальше',
   modalGameOverTitle: 'ПОРАЖЕНИЕ',
   modalGameOverBody: (levelLabel) =>
     `Герой потерял все сердца!\nНачинаем уровень ${levelLabel} заново.`,

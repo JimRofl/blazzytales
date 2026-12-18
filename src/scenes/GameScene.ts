@@ -16,6 +16,7 @@ import {
   createDefaultEpisodeProgress,
   createDefaultEpisodes,
   DEFAULT_SAVE,
+  drawNextLevelCompletePose,
   EPISODE_STARS_TOTAL,
   getEpisodeCollectedStars,
   getInitialLanguage,
@@ -267,6 +268,11 @@ export class GameScene extends Phaser.Scene {
   private starsCollected = 0;
   private starsTotal = 0;
   private runStarMask = 0;
+  private levelStartStarMask = 0;
+  private lastLevelClearPrevStars = 0;
+  private lastLevelClearTotalStars = 0;
+  private lastLevelClearPose = 1;
+  private levelClearRunId = 0;
   private enemiesDefeated = 0;
   private celebrating = false;
   private invulnTimer = 0;
@@ -1346,10 +1352,15 @@ export class GameScene extends Phaser.Scene {
       epProg.completedLevels = [...epProg.completedLevels, levelNum].sort((a, b) => a - b);
     }
     const key = String(levelNum);
-    const prevMask = epProg.levelStarMasks[key] ?? 0;
-    const mergedMask = (prevMask | this.runStarMask) & 0b111;
+    const prevMask = this.levelStartStarMask & 0b111;
+    const savedMask = (epProg.levelStarMasks[key] ?? 0) & 0b111;
+    const mergedMask = (savedMask | this.runStarMask) & 0b111;
     this.runStarMask = mergedMask;
     this.starsCollected = countStarMaskBits(mergedMask);
+    this.lastLevelClearPrevStars = Math.min(this.starsCollected, countStarMaskBits(prevMask));
+    this.lastLevelClearTotalStars = this.starsCollected;
+    this.lastLevelClearPose = drawNextLevelCompletePose(this.saveData);
+    this.levelClearRunId += 1;
     epProg.levelStarMasks = {
       ...epProg.levelStarMasks,
       [key]: mergedMask,
@@ -1447,6 +1458,7 @@ export class GameScene extends Phaser.Scene {
     this.hasKey = false;
     const epProg = this.getEpisodeProgress();
     const savedStarMask = (epProg.levelStarMasks[String(level.id)] ?? 0) & 0b111;
+    this.levelStartStarMask = savedStarMask;
     this.runStarMask = savedStarMask;
     this.starsCollected = countStarMaskBits(savedStarMask);
     this.starsTotal = level.stars.length;
@@ -5097,6 +5109,10 @@ export class GameScene extends Phaser.Scene {
       bossMaxHp: level.boss?.maxHp ?? 0,
       checkpointsActivated: this.checkpoints.filter((c) => c.activated).length,
       checkpointsTotal: this.checkpoints.length,
+      levelClearPrevStars: this.lastLevelClearPrevStars,
+      levelClearTotalStars: this.lastLevelClearTotalStars,
+      levelClearPose: this.lastLevelClearPose,
+      levelClearRunId: this.levelClearRunId,
     };
     gameBus.emit('hud:update', payload);
   }
@@ -5131,6 +5147,10 @@ export class GameScene extends Phaser.Scene {
           sfxVolume: scene.audio?.getSfxVolume() ?? scene.saveData.sfxVolume ?? 0.15,
           levelStars: { ...epProg.levelStars },
           levelStarMasks: { ...epProg.levelStarMasks },
+          levelClearPose: scene.lastLevelClearPose,
+          levelCompletePoseBag: [...(scene.saveData.levelCompletePoseBag ?? [])],
+          levelClearPrevStars: scene.lastLevelClearPrevStars,
+          levelClearTotalStars: scene.lastLevelClearTotalStars,
           flameStats: { ...scene.flameStats },
           flameCooldown: Number(scene.flameCooldown.toFixed(2)),
           activeFlamesCount: scene.activeFlames.length,
@@ -5248,6 +5268,19 @@ export class GameScene extends Phaser.Scene {
         }
         scene.emitHudState();
         return { ...scene.flameStats };
+      },
+      triggerLevelComplete(prevStars?: number, totalStars?: number) {
+        if (typeof prevStars === 'number') {
+          const p = Phaser.Math.Clamp(Math.floor(prevStars), 0, 3);
+          scene.levelStartStarMask = (1 << p) - 1;
+        }
+        if (typeof totalStars === 'number') {
+          const t = Phaser.Math.Clamp(Math.floor(totalStars), 0, 3);
+          scene.runStarMask = (1 << t) - 1;
+          scene.starsCollected = t;
+        }
+        scene.completeCurrentLevel();
+        scene.setScreen('level_clear');
       },
     };
   }

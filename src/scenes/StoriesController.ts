@@ -484,6 +484,7 @@ export class StoriesController {
       starObj = this.scene.add
         .text(startX + starSize * 0.5, 0, '★', {
           fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: `${fontPx}px`,
           color: '#ffd95e',
         })
@@ -788,6 +789,7 @@ export class StoriesController {
       starObj = this.scene.add
         .text(startX + starSize * 0.5, 0, '★', {
           fontFamily: "'Days One', sans-serif",
+          fontStyle: '400',
           fontSize: `${fontPx}px`,
           color: '#ffd95e',
         })

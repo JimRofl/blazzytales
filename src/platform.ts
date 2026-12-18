@@ -188,6 +188,16 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ? Math.max(0, Math.min(1, src.sfxVolume))
       : 0.15;
 
+  const poseBagSet = new Set<number>();
+  if (Array.isArray(src.levelCompletePoseBag)) {
+    for (const id of src.levelCompletePoseBag) {
+      if (typeof id === 'number' && Number.isInteger(id) && id >= 1 && id <= 10) {
+        poseBagSet.add(id);
+      }
+    }
+  }
+  const levelCompletePoseBag = Array.from(poseBagSet);
+
   return {
     schemaVersion: DEFAULT_SAVE.schemaVersion,
     coins,
@@ -204,7 +214,37 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     sfxVolume,
     language,
     languageManual,
+    levelCompletePoseBag,
   };
+}
+
+export const LEVEL_COMPLETE_POSE_COUNT = 10;
+
+export function drawNextLevelCompletePose(save: SaveData): number {
+  const validBag: number[] = [];
+  const seen = new Set<number>();
+  if (Array.isArray(save.levelCompletePoseBag)) {
+    for (const id of save.levelCompletePoseBag) {
+      if (
+        typeof id === 'number' &&
+        Number.isInteger(id) &&
+        id >= 1 &&
+        id <= LEVEL_COMPLETE_POSE_COUNT &&
+        !seen.has(id)
+      ) {
+        seen.add(id);
+        validBag.push(id);
+      }
+    }
+  }
+  const bag =
+    validBag.length > 0
+      ? validBag
+      : Array.from({ length: LEVEL_COMPLETE_POSE_COUNT }, (_, idx) => idx + 1);
+  const pickIdx = Math.floor(Math.random() * bag.length);
+  const picked = bag.splice(pickIdx, 1)[0];
+  save.levelCompletePoseBag = bag;
+  return picked;
 }
 
 function safeLocalGet<T>(key: string, fallback: T): T {
