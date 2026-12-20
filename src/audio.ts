@@ -17,6 +17,8 @@ export type SfxKey =
   | 'sfx_step'
   | 'sfx_land'
   | 'sfx_level_complete'
+  | 'sfx_boss_victory'
+  | 'sfx_level_fail'
   | 'sfx_star_place';
 
 export type BgmKey = 'bgm_menu' | 'bgm_forest' | 'bgm_boss';
@@ -30,6 +32,8 @@ export class AudioManager {
   private sfxVolume = 0.15;
   private muted = false;
   private unlocked = false;
+  private bgmFadeTween?: Phaser.Tweens.Tween;
+  private bgmFadedOut = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -54,6 +58,31 @@ export class AudioManager {
     return Phaser.Math.Clamp(baseVolume * (this.sfxVolume / 0.5), 0, 1);
   }
 
+  private cancelBgmFade(): void {
+    if (this.bgmFadeTween) {
+      this.bgmFadeTween.stop();
+      this.bgmFadeTween = undefined;
+    }
+  }
+
+  private setRawBgmVolume(vol: number): void {
+    if (
+      this.bgm &&
+      'setVolume' in this.bgm &&
+      typeof (this.bgm as Phaser.Sound.WebAudioSound).setVolume === 'function'
+    ) {
+      (this.bgm as Phaser.Sound.WebAudioSound).setVolume(Phaser.Math.Clamp(vol, 0, 1));
+    }
+  }
+
+  private getRawBgmVolume(): number {
+    if (this.bgm && 'volume' in this.bgm) {
+      const v = (this.bgm as Phaser.Sound.WebAudioSound).volume;
+      if (typeof v === 'number' && Number.isFinite(v)) return v;
+    }
+    return this.getEffectiveBgmVolume();
+  }
+
   public getMusicVolume(): number {
     return this.musicVolume;
   }
@@ -67,10 +96,10 @@ export class AudioManager {
     if (this.muted && this.musicVolume > 0.001) {
       this.setMuted(false);
     }
+    if (this.bgmFadedOut) return;
+    this.cancelBgmFade();
     const eff = this.getEffectiveBgmVolume();
-    if (this.bgm && 'setVolume' in this.bgm && typeof (this.bgm as Phaser.Sound.WebAudioSound).setVolume === 'function') {
-      (this.bgm as Phaser.Sound.WebAudioSound).setVolume(eff);
-    }
+    this.setRawBgmVolume(eff);
     if (this.unlocked && !this.muted && eff > 0 && this.bgm && !this.bgm.isPlaying) {
       this.bgm.play();
     }
@@ -85,10 +114,13 @@ export class AudioManager {
 
   public unlockAndStartBgm(): void {
     if (this.unlocked) {
-      if (this.bgm && !this.bgm.isPlaying && !this.muted) {
-        this.bgm.play();
-      } else if (!this.bgm) {
-        this.startCurrentBgm();
+      if (!this.bgmFadedOut) {
+        if (this.bgm && !this.bgm.isPlaying && !this.muted) {
+          this.setRawBgmVolume(this.getEffectiveBgmVolume());
+          this.bgm.play();
+        } else if (!this.bgm) {
+          this.startCurrentBgm();
+        }
       }
       return;
     }
@@ -97,34 +129,85 @@ export class AudioManager {
     if (ctx && ctx.state === 'suspended') {
       void ctx.resume().catch(() => {});
     }
-    this.startCurrentBgm();
+    if (!this.bgmFadedOut) {
+      this.startCurrentBgm();
+    }
   }
 
-  private startCurrentBgm(): void {
+  private startCurrentBgm(fadeInMs = 0): void {
     if (!this.scene.cache.audio.exists(this.currentBgmKey)) return;
+    this.cancelBgmFade();
     if (this.bgm) {
       this.bgm.stop();
       this.bgm.destroy();
       this.bgm = undefined;
     }
+    const targetVol = this.getEffectiveBgmVolume();
+    const startVol = fadeInMs > 0 ? 0.0001 : targetVol;
     this.bgm = this.scene.sound.add(this.currentBgmKey, {
       loop: true,
-      volume: this.getEffectiveBgmVolume(),
+      volume: startVol,
     });
     if (!this.muted) {
       this.bgm.play();
+      if (fadeInMs > 0 && targetVol > 0.001 && this.scene.tweens) {
+        const bgmRef = this.bgm;
+        this.bgmFadeTween = this.scene.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: fadeInMs,
+          ease: 'Sine.easeOut',
+          onUpdate: (tw) => {
+            if (this.bgm !== bgmRef || this.bgmFadedOut) return;
+            const p = tw.getValue() ?? 1;
+            this.setRawBgmVolume(this.getEffectiveBgmVolume() * p);
+          },
+          onComplete: () => {
+            this.bgmFadeTween = undefined;
+            if (this.bgm === bgmRef && !this.bgmFadedOut) {
+              this.setRawBgmVolume(this.getEffectiveBgmVolume());
+            }
+          },
+        });
+      }
     }
   }
 
-  public setBgmTrack(key: BgmKey, volume = 0.34): void {
+  public setBgmTrack(key: BgmKey, volume = 0.34, fadeInMs = 320): void {
+    const wasFadedOut = this.bgmFadedOut;
+    this.bgmFadedOut = false;
+    this.cancelBgmFade();
     this.bgmBaseVolume = volume;
     const eff = this.getEffectiveBgmVolume();
     if (this.currentBgmKey === key && this.bgm) {
-      if ('setVolume' in this.bgm && typeof (this.bgm as Phaser.Sound.WebAudioSound).setVolume === 'function') {
-        (this.bgm as Phaser.Sound.WebAudioSound).setVolume(eff);
-      }
       if (this.unlocked && !this.muted && !this.bgm.isPlaying) {
-        this.bgm.play();
+        if (wasFadedOut && fadeInMs > 0 && eff > 0.001 && this.scene.tweens) {
+          const bgmRef = this.bgm;
+          this.setRawBgmVolume(0.0001);
+          this.bgm.play();
+          this.bgmFadeTween = this.scene.tweens.addCounter({
+            from: 0,
+            to: 1,
+            duration: fadeInMs,
+            ease: 'Sine.easeOut',
+            onUpdate: (tw) => {
+              if (this.bgm !== bgmRef || this.bgmFadedOut) return;
+              const p = tw.getValue() ?? 1;
+              this.setRawBgmVolume(this.getEffectiveBgmVolume() * p);
+            },
+            onComplete: () => {
+              this.bgmFadeTween = undefined;
+              if (this.bgm === bgmRef && !this.bgmFadedOut) {
+                this.setRawBgmVolume(this.getEffectiveBgmVolume());
+              }
+            },
+          });
+        } else {
+          this.setRawBgmVolume(eff);
+          this.bgm.play();
+        }
+      } else {
+        this.setRawBgmVolume(eff);
       }
       return;
     }
@@ -136,8 +219,45 @@ export class AudioManager {
       this.bgm = undefined;
     }
     if (this.unlocked) {
-      this.startCurrentBgm();
+      this.startCurrentBgm(fadeInMs);
     }
+  }
+
+  public fadeOutBgm(durationMs = 1000): void {
+    this.bgmFadedOut = true;
+    this.cancelBgmFade();
+    if (!this.bgm || !this.bgm.isPlaying) {
+      if (this.bgm) {
+        this.setRawBgmVolume(0);
+        this.bgm.stop();
+      }
+      return;
+    }
+    const bgmRef = this.bgm;
+    const startVol = this.getRawBgmVolume();
+    if (startVol <= 0.001 || durationMs <= 0 || !this.scene.tweens) {
+      this.setRawBgmVolume(0);
+      bgmRef.stop();
+      return;
+    }
+    this.bgmFadeTween = this.scene.tweens.addCounter({
+      from: startVol,
+      to: 0,
+      duration: durationMs,
+      ease: 'Sine.easeOut',
+      onUpdate: (tw) => {
+        if (this.bgm !== bgmRef) return;
+        const val = tw.getValue() ?? 0;
+        this.setRawBgmVolume(val);
+      },
+      onComplete: () => {
+        this.bgmFadeTween = undefined;
+        if (this.bgm === bgmRef) {
+          this.setRawBgmVolume(0);
+          bgmRef.stop();
+        }
+      },
+    });
   }
 
   public getCurrentBgmKey(): BgmKey {
@@ -254,10 +374,19 @@ export class AudioManager {
     return this.muted;
   }
 
+  public isBgmPlaying(): boolean {
+    return Boolean(this.bgm?.isPlaying);
+  }
+
+  public isBgmFadedOut(): boolean {
+    return this.bgmFadedOut;
+  }
+
   public setMuted(mute: boolean): void {
     this.muted = mute;
     this.scene.sound.mute = mute;
-    if (!mute && this.unlocked && this.bgm && !this.bgm.isPlaying) {
+    if (!mute && !this.bgmFadedOut && this.unlocked && this.bgm && !this.bgm.isPlaying) {
+      this.setRawBgmVolume(this.getEffectiveBgmVolume());
       this.bgm.play();
     }
   }
@@ -268,6 +397,7 @@ export class AudioManager {
   }
 
   public destroy(): void {
+    this.cancelBgmFade();
     if (this.bgm) {
       this.bgm.stop();
       this.bgm.destroy();

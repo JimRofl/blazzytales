@@ -42,6 +42,19 @@ const LEVEL_COMPLETE_POSES: LevelCompletePoseMetric[] = [
   { key: 'lc_blazzy_pose_10', path: 'assets/ui/lc_blazzy_pose_10.png', cx: 961.0, cy: 760.0, w: 598, h: 640 },
 ];
 
+const BOSS_DEFEAT_POSES: LevelCompletePoseMetric[] = [
+  { key: 'lc_boss_defeat_pose_01', path: 'assets/ui/lc_boss_defeat_pose_01.png', cx: 960.0, cy: 739.0, w: 580, h: 345 },
+  { key: 'lc_boss_defeat_pose_02', path: 'assets/ui/lc_boss_defeat_pose_02.png', cx: 954.0, cy: 724.0, w: 616, h: 425 },
+  { key: 'lc_boss_defeat_pose_03', path: 'assets/ui/lc_boss_defeat_pose_03.png', cx: 958.0, cy: 742.0, w: 630, h: 432 },
+];
+
+const LEVEL_FAIL_POSES: LevelCompletePoseMetric[] = [
+  { key: 'lf_blazzy_pose_01', path: 'assets/ui/lf_blazzy_pose_01.png', cx: 957.0, cy: 782.5, w: 484, h: 450 },
+  { key: 'lf_blazzy_pose_02', path: 'assets/ui/lf_blazzy_pose_02.png', cx: 1000.5, cy: 783.0, w: 494, h: 479 },
+  { key: 'lf_blazzy_pose_03', path: 'assets/ui/lf_blazzy_pose_03.png', cx: 962.0, cy: 784.5, w: 468, h: 463 },
+  { key: 'lf_blazzy_pose_04', path: 'assets/ui/lf_blazzy_pose_04.png', cx: 954.5, cy: 797.5, w: 482, h: 473 },
+];
+
 interface LevelCompleteStarSparkle {
   img: Phaser.GameObjects.Image;
   active: boolean;
@@ -247,6 +260,109 @@ const BOSS_SPRITE_METRICS: Record<string, BossSpriteMetrics> = {
     maxWidthMult: 1.14,
   },
 };
+
+interface DefeatedBossDizzyConfig {
+  clearRect: { x: number; y: number; w: number; h: number };
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  tiltRad: number;
+  starSize: number;
+}
+
+const DEFEATED_BOSS_DIZZY_CONFIG: Record<string, DefeatedBossDizzyConfig> = {
+  selector_guardian_defeated: {
+    clearRect: { x: 126, y: 0, w: 155, h: 68 },
+    cx: 204,
+    cy: 33,
+    rx: 66,
+    ry: 20,
+    tiltRad: -0.105,
+    starSize: 42,
+  },
+  selector_boss_ep2_defeated: {
+    clearRect: { x: 122, y: 0, w: 178, h: 72 },
+    cx: 211,
+    cy: 40,
+    rx: 74,
+    ry: 21,
+    tiltRad: -0.08,
+    starSize: 34,
+  },
+  selector_boss_ep3_defeated: {
+    clearRect: { x: 58, y: 0, w: 202, h: 95 },
+    cx: 159,
+    cy: 50,
+    rx: 78,
+    ry: 23,
+    tiltRad: -0.09,
+    starSize: 34,
+  },
+  selector_boss_ep4_defeated: {
+    clearRect: { x: 24, y: 0, w: 214, h: 98 },
+    cx: 131,
+    cy: 52,
+    rx: 80,
+    ry: 23,
+    tiltRad: -0.08,
+    starSize: 34,
+  },
+  selector_boss_ep5_defeated: {
+    clearRect: { x: 110, y: 0, w: 118, h: 72 },
+    cx: 169,
+    cy: 39,
+    rx: 52,
+    ry: 17,
+    tiltRad: -0.07,
+    starSize: 30,
+  },
+  selector_boss_ep6_defeated: {
+    clearRect: { x: 184, y: 0, w: 145, h: 80 },
+    cx: 256,
+    cy: 43,
+    rx: 62,
+    ry: 19,
+    tiltRad: -0.08,
+    starSize: 32,
+  },
+  selector_boss_ep7_defeated: {
+    clearRect: { x: 108, y: 0, w: 138, h: 90 },
+    cx: 177,
+    cy: 48,
+    rx: 60,
+    ry: 19,
+    tiltRad: -0.08,
+    starSize: 32,
+  },
+};
+
+interface SelectorDizzyStarItem {
+  kind: 'star' | 'dot';
+  sprite: Phaser.GameObjects.Image;
+  glow?: Phaser.GameObjects.Image;
+  baseAngle: number;
+  baseDisplaySize: number;
+  spinSpeed: number;
+  spinOffset: number;
+  radiusMult: number;
+  yOffset: number;
+}
+
+interface SelectorDizzyAnimState {
+  container: Phaser.GameObjects.Container;
+  swirlBackGfx: Phaser.GameObjects.Graphics;
+  swirlFrontGfx: Phaser.GameObjects.Graphics;
+  items: SelectorDizzyStarItem[];
+  baseX: number;
+  baseY: number;
+  rx: number;
+  ry: number;
+  tiltRad: number;
+  bobAmp: number;
+  lineWidth: number;
+  elapsed: number;
+}
 
 export class HudScene extends Phaser.Scene {
   private hudState: HudState = {
@@ -461,7 +577,9 @@ export class HudScene extends Phaser.Scene {
   } | null = null;
 
   private lastLevelClearAnimatedRunId = -1;
+  private lastLevelFailAnimatedRunId = -1;
   private levelCompleteAnimState: LevelCompleteAnimState | null = null;
+  private selectorDizzyAnim: SelectorDizzyAnimState | null = null;
 
   constructor() {
     super({ key: 'HudScene' });
@@ -481,7 +599,9 @@ export class HudScene extends Phaser.Scene {
     this.activeSliderDrag = null;
     this.titleAnimState = null;
     this.levelCompleteAnimState = null;
+    this.selectorDizzyAnim = null;
     this.lastLevelClearAnimatedRunId = -1;
+    this.lastLevelFailAnimatedRunId = -1;
     this.movePointerId = null;
     this.actionPointers.clear();
     resetTouchInput();
@@ -515,7 +635,7 @@ export class HudScene extends Phaser.Scene {
 
     this.toastText = this.add
       .text(0, 0, '', {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '18px',
         color: '#fff6d1',
@@ -583,7 +703,9 @@ export class HudScene extends Phaser.Scene {
       this.storiesController = undefined;
       this.titleAnimState = null;
       this.levelCompleteAnimState = null;
+      this.selectorDizzyAnim = null;
       this.lastLevelClearAnimatedRunId = -1;
+      this.lastLevelFailAnimatedRunId = -1;
       this.overlayContainer?.removeAll(true);
       this.touchContainer?.removeAll(true);
       this.hudContainer?.removeAll(true);
@@ -599,6 +721,11 @@ export class HudScene extends Phaser.Scene {
     const dt = Math.min(Math.max(delta, 0), 50) * 0.001;
     if (this.hudState.screen === 'stories') {
       this.storiesController?.update(dt);
+      return;
+    }
+
+    if (this.hudState.screen === 'selector' && this.selectorDizzyAnim) {
+      this.updateSelectorDizzyStars(dt);
       return;
     }
 
@@ -1255,6 +1382,25 @@ export class HudScene extends Phaser.Scene {
       }
     }
 
+    if (!this.textures.exists('lc_boss_victory_en')) {
+      this.load.image('lc_boss_victory_en', 'assets/ui/lc_boss_victory_en.png');
+      queued++;
+    }
+
+    for (const pose of BOSS_DEFEAT_POSES) {
+      if (!this.textures.exists(pose.key)) {
+        this.load.image(pose.key, pose.path);
+        queued++;
+      }
+    }
+
+    for (const pose of LEVEL_FAIL_POSES) {
+      if (!this.textures.exists(pose.key)) {
+        this.load.image(pose.key, pose.path);
+        queued++;
+      }
+    }
+
     for (let i = 2; i <= 8; i++) {
       const bgKey = `bg_level_${i}`;
       if (!this.textures.exists(bgKey)) {
@@ -1281,9 +1427,19 @@ export class HudScene extends Phaser.Scene {
       if (this.textures.exists(key)) {
         this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
       }
-      if (key.startsWith('selector_boss_ep') && this.hudState.screen === 'selector') {
+      if (
+        key.startsWith('selector_boss_ep') &&
+        (this.hudState.screen === 'selector' || this.hudState.screen === 'level_clear')
+      ) {
         this.renderOverlay();
-      } else if (key.startsWith('lc_blazzy_pose_') && this.hudState.screen === 'level_clear') {
+      } else if (
+        (key.startsWith('lc_blazzy_pose_') ||
+          key.startsWith('lc_boss_defeat_pose_') ||
+          key === 'lc_boss_victory_en') &&
+        this.hudState.screen === 'level_clear'
+      ) {
+        this.renderOverlay();
+      } else if (key.startsWith('lf_blazzy_pose_') && this.hudState.screen === 'gameover') {
         this.renderOverlay();
       } else if (
         storiesKeys.has(key) &&
@@ -1296,7 +1452,11 @@ export class HudScene extends Phaser.Scene {
     this.load.on('filecomplete-image', onFileComplete);
     this.load.once('complete', () => {
       this.load.off('filecomplete-image', onFileComplete);
-      if (this.hudState.screen === 'selector' || this.hudState.screen === 'level_clear') {
+      if (
+        this.hudState.screen === 'selector' ||
+        this.hudState.screen === 'level_clear' ||
+        this.hudState.screen === 'gameover'
+      ) {
         this.renderOverlay();
       } else if (
         this.hudState.screen === 'stories' &&
@@ -1324,7 +1484,7 @@ export class HudScene extends Phaser.Scene {
 
     this.levelIntroLine1 = this.add
       .text(0, -24, '', {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '30px',
         color: '#ffe885',
@@ -1338,7 +1498,7 @@ export class HudScene extends Phaser.Scene {
 
     this.levelIntroLine2 = this.add
       .text(0, 26, '', {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '44px',
         color: '#fffdf2',
@@ -1392,7 +1552,7 @@ export class HudScene extends Phaser.Scene {
       .setVisible(false);
 
     const hudNumStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: "'Days One', sans-serif",
+      fontFamily: "'Baloo Cyrillic', sans-serif",
       fontStyle: '400',
       fontSize: '18px',
       color: '#ffffff',
@@ -1431,7 +1591,7 @@ export class HudScene extends Phaser.Scene {
     this.bossBarFill = this.add.graphics();
     this.bossNameText = this.add
       .text(0, 0, 'Thunderhorn', {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '16px',
         color: '#2d3b44',
@@ -1657,7 +1817,7 @@ export class HudScene extends Phaser.Scene {
     this.desktopFireGfx = this.add.graphics();
     this.desktopFireLabel = this.add
       .text(0, 0, '', {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '18px',
         color: '#ffffff',
@@ -1708,7 +1868,7 @@ export class HudScene extends Phaser.Scene {
 
     const lbl = this.add
       .text(0, 1, labelStr, {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: w > 130 ? '19px' : '15px',
         color: '#fff9e6',
@@ -1749,7 +1909,7 @@ export class HudScene extends Phaser.Scene {
 
     this.fireBtnLabel = this.add
       .text(0, 0, '', {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '20px',
         color: '#ffffff',
@@ -2272,7 +2432,8 @@ export class HudScene extends Phaser.Scene {
       this.hudState.screen !== 'character' &&
       this.hudState.screen !== 'paused' &&
       this.hudState.screen !== 'level_settings' &&
-      this.hudState.screen !== 'level_clear';
+      this.hudState.screen !== 'level_clear' &&
+      this.hudState.screen !== 'gameover';
     this.hudContainer.setVisible(showHud);
 
     const bossMax = this.hudState.bossMaxHp ?? 0;
@@ -2867,7 +3028,7 @@ export class HudScene extends Phaser.Scene {
     }
     const lbl = this.add
       .text(0, -1, labelStr, {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: `${fontSize}px`,
         color: '#ffffff',
@@ -3039,7 +3200,7 @@ export class HudScene extends Phaser.Scene {
     if (!ctx) return upper;
 
     const maxWidthAt = (px: number): number => {
-      ctx.font = `400 ${px}px 'Days One', sans-serif`;
+      ctx.font = `400 ${px}px 'Baloo Cyrillic', sans-serif`;
       let widest = 0;
       for (const str of texts) {
         const w = ctx.measureText(str).width;
@@ -3066,9 +3227,344 @@ export class HudScene extends Phaser.Scene {
     return Math.max(minFontPx, Math.floor(lo * 2) / 2);
   }
 
+  private ensureSelectorDizzyTextures(): void {
+    if (!this.textures.exists('selector_dizzy_star')) {
+      const size = 128;
+      const tex = this.textures.createCanvas('selector_dizzy_star', size, size);
+      if (tex) {
+        const ctx = tex.getContext();
+        const cx = size * 0.5;
+        const cy = size * 0.5;
+        const outerR = 49;
+        const innerR = 23;
+        const pts: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = -Math.PI * 0.5 + (i * Math.PI) / 5;
+          pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+        }
+
+        const traceRoundedStar = (): void => {
+          ctx.beginPath();
+          for (let i = 0; i < pts.length; i++) {
+            const prev = pts[(i - 1 + pts.length) % pts.length];
+            const curr = pts[i];
+            const next = pts[(i + 1) % pts.length];
+            const blend = i % 2 === 0 ? 0.16 : 0.22;
+            const p1x = curr.x + (prev.x - curr.x) * blend;
+            const p1y = curr.y + (prev.y - curr.y) * blend;
+            const p2x = curr.x + (next.x - curr.x) * blend;
+            const p2y = curr.y + (next.y - curr.y) * blend;
+            if (i === 0) ctx.moveTo(p1x, p1y);
+            else ctx.lineTo(p1x, p1y);
+            ctx.quadraticCurveTo(curr.x, curr.y, p2x, p2y);
+          }
+          ctx.closePath();
+        };
+
+        // Warm sunny golden-yellow gradient matching the bull's hand-inked style
+        const grad = ctx.createLinearGradient(cx - 20, cy - outerR, cx + 22, cy + outerR);
+        grad.addColorStop(0, '#fff9a8');
+        grad.addColorStop(0.45, '#ffdf44');
+        grad.addColorStop(1, '#f4a322');
+
+        traceRoundedStar();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Crisp dark warm-brown cartoon outline
+        ctx.lineWidth = 7.5;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#3b1f14';
+        ctx.stroke();
+
+        // Soft top-left specular gleam
+        ctx.save();
+        traceRoundedStar();
+        ctx.clip();
+        const spec = ctx.createRadialGradient(cx - 12, cy - 16, 2, cx - 10, cy - 12, 34);
+        spec.addColorStop(0, 'rgba(255, 255, 245, 0.85)');
+        spec.addColorStop(0.55, 'rgba(255, 250, 200, 0.28)');
+        spec.addColorStop(1, 'rgba(255, 245, 180, 0)');
+        ctx.fillStyle = spec;
+        ctx.fillRect(0, 0, size, size);
+        ctx.restore();
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    if (!this.textures.exists('selector_dizzy_dot')) {
+      const size = 40;
+      const tex = this.textures.createCanvas('selector_dizzy_dot', size, size);
+      if (tex) {
+        const ctx = tex.getContext();
+        const cx = size * 0.5;
+        const cy = size * 0.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        const grad = ctx.createRadialGradient(cx - 3, cy - 3, 1, cx, cy, 11);
+        grad.addColorStop(0, '#fffce0');
+        grad.addColorStop(0.65, '#ffe055');
+        grad.addColorStop(1, '#f0a224');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.lineWidth = 4.2;
+        ctx.strokeStyle = '#3b1f14';
+        ctx.stroke();
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    if (!this.textures.exists('selector_dizzy_glow')) {
+      const size = 64;
+      const tex = this.textures.createCanvas('selector_dizzy_glow', size, size);
+      if (tex) {
+        const ctx = tex.getContext();
+        const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+        grad.addColorStop(0, 'rgba(255, 248, 175, 0.92)');
+        grad.addColorStop(0.45, 'rgba(255, 214, 72, 0.44)');
+        grad.addColorStop(1, 'rgba(255, 188, 40, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+  }
+
+  private getDefeatedBossCleanTextureKey(baseKey: string): string {
+    const cfg = DEFEATED_BOSS_DIZZY_CONFIG[baseKey];
+    if (!cfg || !this.textures.exists(baseKey)) return baseKey;
+    const cleanKey = `${baseKey}__nostars`;
+    if (this.textures.exists(cleanKey)) return cleanKey;
+
+    const srcTex = this.textures.get(baseKey);
+    const srcImg = srcTex.getSourceImage() as HTMLImageElement | HTMLCanvasElement | undefined;
+    if (!srcImg) return baseKey;
+    const w = srcImg.width || 0;
+    const h = srcImg.height || 0;
+    if (w <= 0 || h <= 0) return baseKey;
+
+    const canvasTex = this.textures.createCanvas(cleanKey, w, h);
+    if (!canvasTex) return baseKey;
+    const ctx = canvasTex.getContext();
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(srcImg, 0, 0, w, h);
+    ctx.clearRect(cfg.clearRect.x, cfg.clearRect.y, cfg.clearRect.w, cfg.clearRect.h);
+    canvasTex.refresh();
+    canvasTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    return cleanKey;
+  }
+
+  private attachDefeatedBossDizzyStars(
+    bossTexKey: string,
+    bossW: number,
+    bossH: number,
+    bossX: number,
+    bossY: number,
+    bossScale: number,
+    children: Phaser.GameObjects.GameObject[]
+  ): void {
+    const cfg = DEFEATED_BOSS_DIZZY_CONFIG[bossTexKey];
+    if (!cfg) return;
+
+    this.ensureSelectorDizzyTextures();
+
+    const leftX = bossX - bossW * 0.5 * bossScale;
+    const topY = bossY - bossH * bossScale;
+    const orbitCx = leftX + cfg.cx * bossScale;
+    const orbitCy = topY + cfg.cy * bossScale;
+    const rx = cfg.rx * bossScale;
+    const ry = cfg.ry * bossScale;
+    const starDisplaySize = cfg.starSize * bossScale;
+    const dotDisplaySize = Math.max(5, starDisplaySize * 0.25);
+
+    const container = this.add.container(orbitCx, orbitCy);
+    const swirlBackGfx = this.add.graphics();
+    const swirlFrontGfx = this.add.graphics();
+    container.add([swirlBackGfx, swirlFrontGfx]);
+
+    const items: SelectorDizzyStarItem[] = [];
+    const starCount = 3;
+    for (let i = 0; i < starCount; i++) {
+      const baseAngle = (i * Math.PI * 2) / starCount - 0.35;
+      const glow = this.add
+        .image(0, 0, 'selector_dizzy_glow')
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.5);
+      const sprite = this.add.image(0, 0, 'selector_dizzy_star');
+      container.add([glow, sprite]);
+      items.push({
+        kind: 'star',
+        sprite,
+        glow,
+        baseAngle,
+        baseDisplaySize: starDisplaySize * (i === 0 ? 1.06 : i === 1 ? 0.96 : 1.0),
+        spinSpeed: i % 2 === 0 ? 2.4 : -2.15,
+        spinOffset: i * 1.15,
+        radiusMult: 1.0,
+        yOffset: 0,
+      });
+    }
+
+    // 3 tiny orbiting cartoon dizzy dots interleaved between the stars
+    for (let i = 0; i < 3; i++) {
+      const baseAngle = ((i + 0.5) * Math.PI * 2) / 3 - 0.35;
+      const sprite = this.add.image(0, 0, 'selector_dizzy_dot');
+      container.add(sprite);
+      items.push({
+        kind: 'dot',
+        sprite,
+        baseAngle,
+        baseDisplaySize: dotDisplaySize * (i === 1 ? 0.85 : 1.05),
+        spinSpeed: 0,
+        spinOffset: 0,
+        radiusMult: i % 2 === 0 ? 1.12 : 0.86,
+        yOffset: (i - 1) * 1.5 * bossScale,
+      });
+    }
+
+    children.push(container);
+    this.selectorDizzyAnim = {
+      container,
+      swirlBackGfx,
+      swirlFrontGfx,
+      items,
+      baseX: orbitCx,
+      baseY: orbitCy,
+      rx,
+      ry,
+      tiltRad: cfg.tiltRad,
+      bobAmp: bossH * bossScale * 0.0085,
+      lineWidth: Math.max(1.2, 2.2 * bossScale),
+      elapsed: 0,
+    };
+    this.updateSelectorDizzyStars(0);
+  }
+
+  private updateSelectorDizzyStars(dt: number): void {
+    const anim = this.selectorDizzyAnim;
+    if (!anim || !anim.container.active) return;
+
+    anim.elapsed += dt;
+    const t = anim.elapsed;
+    const orbitSpeed = 2.45; // smooth cartoon revolution (~2.56s/turn)
+    const cosT = Math.cos(anim.tiltRad);
+    const sinT = Math.sin(anim.tiltRad);
+
+    // Sync gentle vertical float with defeated boss's 1900ms breathing tween
+    const breathPhase = (t * Math.PI) / 1.9;
+    anim.container.setPosition(anim.baseX, anim.baseY - Math.sin(breathPhase) * anim.bobAmp);
+
+    // Draw animated cartoon elliptical dizzy swirl arcs (split into back & front halves)
+    const drawSwirlArc = (
+      gfx: Phaser.GameObjects.Graphics,
+      startA: number,
+      spanA: number,
+      rScale: number,
+      alpha: number,
+      widthMult: number
+    ): void => {
+      const steps = 14;
+      gfx.lineStyle(anim.lineWidth * widthMult, 0x3b1f14, alpha);
+      gfx.beginPath();
+      for (let s = 0; s <= steps; s++) {
+        const a = startA + (spanA * s) / steps;
+        const lx = Math.cos(a) * anim.rx * rScale;
+        const ly = Math.sin(a) * anim.ry * rScale;
+        const px = lx * cosT - ly * sinT;
+        const py = lx * sinT + ly * cosT;
+        if (s === 0) gfx.moveTo(px, py);
+        else gfx.lineTo(px, py);
+      }
+      gfx.strokePath();
+    };
+
+    anim.swirlBackGfx.clear();
+    anim.swirlFrontGfx.clear();
+    const trailAngle = t * orbitSpeed;
+    // Two concentric thin cartoon swirl arcs rotating gently behind/around the stars
+    const arcs = [
+      { a0: trailAngle + 0.35, span: 1.55, rScale: 0.94, w: 0.85 },
+      { a0: trailAngle + 2.55, span: 1.35, rScale: 1.07, w: 0.72 },
+      { a0: trailAngle + 4.45, span: 1.2, rScale: 0.84, w: 0.65 },
+    ];
+    for (const arc of arcs) {
+      const midA = arc.a0 + arc.span * 0.5;
+      const inFront = Math.sin(midA) >= 0;
+      const targetGfx = inFront ? anim.swirlFrontGfx : anim.swirlBackGfx;
+      const alpha = inFront ? 0.54 : 0.32;
+      drawSwirlArc(targetGfx, arc.a0, arc.span, arc.rScale, alpha, arc.w);
+    }
+
+    // Update each orbiting star & dot with 3D-like elliptical perspective
+    const depthEntries: Array<{ z: number; objs: Phaser.GameObjects.GameObject[] }> = [
+      { z: -0.05, objs: [anim.swirlBackGfx] },
+      { z: 0.05, objs: [anim.swirlFrontGfx] },
+    ];
+
+    for (const item of anim.items) {
+      const a = item.baseAngle + t * orbitSpeed;
+      const cosA = Math.cos(a);
+      const sinA = Math.sin(a); // -1 = back, +1 = front
+
+      const lx = cosA * anim.rx * item.radiusMult;
+      const ly = sinA * anim.ry * item.radiusMult + item.yOffset;
+      const px = lx * cosT - ly * sinT;
+      const py = lx * sinT + ly * cosT;
+
+      // 3D depth factor: 0.0 at back of orbit -> 1.0 at front of orbit
+      const depth01 = 0.5 + 0.5 * sinA;
+      const perspScale = Phaser.Math.Linear(0.78, 1.18, depth01);
+      const twinkle = item.kind === 'star' ? 1 + 0.06 * Math.sin(t * 6.5 + item.spinOffset * 2.1) : 1;
+      const dispSize = item.baseDisplaySize * perspScale * twinkle;
+      const alpha = Phaser.Math.Linear(0.82, 1.0, depth01);
+
+      item.sprite.setPosition(px, py);
+      item.sprite.setDisplaySize(dispSize, dispSize);
+      item.sprite.setAlpha(alpha);
+
+      if (item.kind === 'star') {
+        // Smooth self-rotation + gentle tilt wobble
+        const wobble = Math.sin(t * 3.8 + item.spinOffset) * 0.14;
+        item.sprite.setRotation(t * item.spinSpeed + item.spinOffset + wobble);
+        // Subtle warm shading in the back, crisp bright gold in front
+        if (depth01 < 0.45) {
+          item.sprite.setTint(0xf2d99b);
+        } else {
+          item.sprite.clearTint();
+        }
+      }
+
+      const objs: Phaser.GameObjects.GameObject[] = [];
+      if (item.glow) {
+        const glowSize = dispSize * (1.55 + 0.25 * depth01);
+        item.glow.setPosition(px, py);
+        item.glow.setDisplaySize(glowSize, glowSize);
+        item.glow.setAlpha(Phaser.Math.Linear(0.18, 0.52, depth01) * twinkle);
+        objs.push(item.glow);
+      }
+      objs.push(item.sprite);
+      depthEntries.push({ z: sinA, objs });
+    }
+
+    // Depth-sort back-to-front inside dizzyContainer
+    depthEntries.sort((a, b) => a.z - b.z);
+    for (const entry of depthEntries) {
+      for (const obj of entry.objs) {
+        anim.container.bringToTop(obj);
+      }
+    }
+  }
+
   private renderOverlay(): void {
     this.titleAnimState = null;
     this.levelCompleteAnimState = null;
+    this.selectorDizzyAnim = null;
     if (this.hudState.screen !== 'stories') {
       this.storiesController?.destroy();
     }
@@ -3279,8 +3775,8 @@ export class HudScene extends Phaser.Scene {
         if (swordFlashKey) {
           const isStarTex = swordFlashKey === 'title_star_flash';
           swordFlashBaseScale = (isStarTex ? 0.88 : 1.35) * bgScale;
-          const tipNx = 1392 / 2600;
-          const tipNy = 790 / 1440;
+          const tipNx = 1427 / 2658;
+          const tipNy = 806 / 1472;
           swordFlashImg = this.add
             .image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey)
             .setTint(0xf2ffff)
@@ -3591,8 +4087,8 @@ export class HudScene extends Phaser.Scene {
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.79', {
-          fontFamily: "'Days One', sans-serif",
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.84', {
+          fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: `${verFontSize}px`,
           color: '#eef9f4',
@@ -3725,7 +4221,7 @@ export class HudScene extends Phaser.Scene {
       const headerFontPx = compact ? 20 : 26;
       const headerTitle = this.add
         .text(cx, cardTop + 2 + headerH * 0.5, t.settingsTitle, {
-          fontFamily: "'Days One', sans-serif",
+          fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: `${headerFontPx}px`,
           color: '#6b502a',
@@ -3844,7 +4340,7 @@ export class HudScene extends Phaser.Scene {
       const coinFontPx = Math.max(16, Math.round(coinPillH * 0.58));
       const coinCountText = this.add
         .text(0, 0, `${s.coins}`, {
-          fontFamily: "'Days One', sans-serif",
+          fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: `${coinFontPx}px`,
           color: '#ffffff',
@@ -3991,7 +4487,7 @@ export class HudScene extends Phaser.Scene {
           const numFontPx = Math.max(14, Math.round(64 * uScale));
           const numText = this.add
             .text(0, -25 * uScale, `${levelNum}`, {
-              fontFamily: "'Days One', sans-serif",
+              fontFamily: "'Baloo Cyrillic', sans-serif",
               fontStyle: '400',
               fontSize: `${numFontPx}px`,
               color: '#4a1c15',
@@ -4297,13 +4793,18 @@ export class HudScene extends Phaser.Scene {
         if (this.textures.exists(bossTexKey)) {
           const isExactEp1Normal = bossTexKey === 'selector_guardian';
           const isExactEp1Defeated = bossTexKey === 'selector_guardian_defeated';
+          const renderBossTexKey = isBossDefeated
+            ? this.getDefeatedBossCleanTextureKey(bossTexKey)
+            : bossTexKey;
 
           if (isExactEp1Normal || isExactEp1Defeated) {
             // Exact 1920x1080 anchor from boss_01.png (1223,394..1693,925) & boss_02.png (1273,379..1708,940)
             const bossCx1920 = isExactEp1Defeated ? 1490.5 : 1458;
             const bossBot1920 = isExactEp1Defeated ? 940 : 925;
+            const bossX = sx(bossCx1920);
+            const bossY = sy(bossBot1920);
             const bossImg = this.add
-              .image(sx(bossCx1920), sy(bossBot1920), bossTexKey)
+              .image(bossX, bossY, renderBossTexKey)
               .setOrigin(0.5, 1)
               .setScale(safeScale);
             this.tweens.add({
@@ -4316,10 +4817,21 @@ export class HudScene extends Phaser.Scene {
               ease: 'Sine.easeInOut',
             });
             children.push(bossImg);
+            if (isBossDefeated) {
+              this.attachDefeatedBossDizzyStars(
+                bossTexKey,
+                bossImg.width || 435,
+                bossImg.height || 561,
+                bossX,
+                bossY,
+                safeScale,
+                children
+              );
+            }
           } else {
             // Episodes 2-7 bosses: stand on pedestal top surface (cx=1480, feetY=912) matching boss_01 scale
             const metrics = BOSS_SPRITE_METRICS[bossTexKey] ?? DEFAULT_BOSS_METRICS;
-            const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+            const bossImg = this.add.image(0, 0, renderBossTexKey).setOrigin(0.5, 1);
             const bW = bossImg.width || 440;
             const bH = bossImg.height || 584;
             const contentW = Math.max(1, bW * metrics.contentWidthRatio);
@@ -4355,6 +4867,9 @@ export class HudScene extends Phaser.Scene {
               ease: 'Sine.easeInOut',
             });
             children.push(bossImg);
+            if (isBossDefeated) {
+              this.attachDefeatedBossDizzyStars(bossTexKey, bW, bH, bossX, bossY, bScale, children);
+            }
           }
         }
 
@@ -4364,7 +4879,7 @@ export class HudScene extends Phaser.Scene {
         const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, sz(40), 10, 4);
         const bossPlaqueLabel = this.add
           .text(sx(1480), sy(985), epDef.bossName[s.language], {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${plaqueFontPx}px`,
             color: '#3b2a18',
@@ -4397,7 +4912,7 @@ export class HudScene extends Phaser.Scene {
         const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, sz(60), 12, 4);
         const headerTitle = this.add
           .text(sx(682), sy(149), epDef.title[s.language], {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${headerFontPx}px`,
             color: '#6e1b1b',
@@ -4434,7 +4949,7 @@ export class HudScene extends Phaser.Scene {
         const starCountFontPx = Math.max(14, Math.round(sz(48)));
         const starCountText = this.add
           .text(sx(654), sy(902), `${epStars}/${epStarsTotal}`, {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${starCountFontPx}px`,
             color: '#ffffff',
@@ -4496,7 +5011,10 @@ export class HudScene extends Phaser.Scene {
         if (this.textures.exists(bossTexKey)) {
           const isExactEp1Normal = bossTexKey === 'selector_guardian';
           const isExactEp1Defeated = bossTexKey === 'selector_guardian_defeated';
-          const bossImg = this.add.image(0, 0, bossTexKey).setOrigin(0.5, 1);
+          const renderBossTexKey = isBossDefeated
+            ? this.getDefeatedBossCleanTextureKey(bossTexKey)
+            : bossTexKey;
+          const bossImg = this.add.image(0, 0, renderBossTexKey).setOrigin(0.5, 1);
           const pedFeetY = pedBottomY - 162 * pedScale;
           let bScale: number;
           let bossX = pedCx;
@@ -4528,13 +5046,24 @@ export class HudScene extends Phaser.Scene {
             ease: 'Sine.easeInOut',
           });
           children.push(bossImg);
+          if (isBossDefeated) {
+            this.attachDefeatedBossDizzyStars(
+              bossTexKey,
+              bossImg.width || 435,
+              bossImg.height || 561,
+              bossX,
+              bossY,
+              bScale,
+              children
+            );
+          }
         }
 
         const maxPlaqueW = 225 * pedScale;
         const plaqueFontPx = this.computeUniformFontSize(allBossNames, maxPlaqueW, 40 * pedScale, 9, 4);
         const bossPlaqueLabel = this.add
           .text(pedCx - 13 * pedScale, pedBottomY - 89 * pedScale, epDef.bossName[s.language], {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${plaqueFontPx}px`,
             color: '#3b2a18',
@@ -4554,7 +5083,7 @@ export class HudScene extends Phaser.Scene {
         const headerFontPx = this.computeUniformFontSize(allEpisodeTitles, maxHeaderW, 60 * uScale, 10, 4);
         const headerTitle = this.add
           .text(px(682), py(149), epDef.title[s.language], {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${headerFontPx}px`,
             color: '#6e1b1b',
@@ -4584,7 +5113,7 @@ export class HudScene extends Phaser.Scene {
 
         const starCountText = this.add
           .text(px(654), py(902), `${epStars}/${epStarsTotal}`, {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${Math.max(13, Math.round(48 * uScale))}px`,
             color: '#ffffff',
@@ -4649,7 +5178,7 @@ export class HudScene extends Phaser.Scene {
       const titleY = Math.round(sy(210));
       const pauseWord = this.add
         .text(cx, titleY, t.pauseWord, {
-          fontFamily: "'Days One', sans-serif",
+          fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: `${pauseFontPx}px`,
           color: '#fff6da',
@@ -4912,7 +5441,7 @@ export class HudScene extends Phaser.Scene {
 
         const lbl = this.add
           .text(x, btnLabelY, labelStr, {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${btnLabelFontPx}px`,
             color: '#ffffff',
@@ -4968,6 +5497,8 @@ export class HudScene extends Phaser.Scene {
     if (s.screen === 'level_clear') {
       this.ensureLevelCompleteEffectTextures();
 
+      const isBossLevel = Boolean(LEVELS[s.levelIndex]?.boss) || s.levelIndex + 1 === 15;
+
       const dim = this.add
         .rectangle(cx, cy, vw, vh, LEVEL_COMPLETE_DIM_COLOR, LEVEL_COMPLETE_DIM_ALPHA)
         .setInteractive();
@@ -4976,7 +5507,11 @@ export class HudScene extends Phaser.Scene {
       const isFreshOpen = runId !== this.lastLevelClearAnimatedRunId;
       if (isFreshOpen) {
         this.lastLevelClearAnimatedRunId = runId;
-        this.playUiSfx('sfx_level_complete', 0.8);
+        if (isBossLevel && this.cache.audio.exists('sfx_boss_victory')) {
+          this.playUiSfx('sfx_boss_victory', 0.88);
+        } else {
+          this.playUiSfx('sfx_level_complete', 0.8);
+        }
       }
 
       // Exact 1920x1080 safe-zone scaling matching lvl_complete_window_example_01..10.jpg 1:1
@@ -4988,32 +5523,48 @@ export class HudScene extends Phaser.Scene {
       const windowContainer = this.add.container(0, 0);
 
       // Initialize continuous celebration animation state (confetti, tinsel, star glints & sparkles)
-      const confettiPalette = [
-        0xffd740,
-        0xff5252,
-        0x40c4ff,
-        0x69f0ae,
-        0xff80ab,
-        0xffab40,
-        0xb388ff,
-        0xfff59d,
-      ];
-      const tinselPalette = [0xffe066, 0xfff8dc, 0xff80ab, 0x80d8ff, 0xa7ffeb, 0xffcc80];
+      const confettiPalette = isBossLevel
+        ? [
+            0xffd740,
+            0xffe57f,
+            0xff5252,
+            0xe040fb,
+            0x7c4dff,
+            0x40c4ff,
+            0x69f0ae,
+            0xff80ab,
+            0xffab40,
+            0xffffff,
+          ]
+        : [
+            0xffd740,
+            0xff5252,
+            0x40c4ff,
+            0x69f0ae,
+            0xff80ab,
+            0xffab40,
+            0xb388ff,
+            0xfff59d,
+          ];
+      const tinselPalette = isBossLevel
+        ? [0xffe066, 0xfff8dc, 0xffd740, 0xea80fc, 0xff80ab, 0x80d8ff, 0xa7ffeb, 0xffcc80]
+        : [0xffe066, 0xfff8dc, 0xff80ab, 0x80d8ff, 0xa7ffeb, 0xffcc80];
 
       const confettiList: LevelCompleteAnimState['confetti'] = [];
-      const confettiCount = compact ? 34 : 52;
+      const confettiCount = isBossLevel ? (compact ? 76 : 118) : compact ? 34 : 52;
       for (let i = 0; i < confettiCount; i++) {
         const startX = Phaser.Math.FloatBetween(0, vw);
         // On fresh open, start confetti cascading from top & upper band; on resize, spread across screen
         const startY = isFreshOpen
-          ? Phaser.Math.FloatBetween(-vh * 0.65, vh * 0.25)
+          ? Phaser.Math.FloatBetween(-vh * (isBossLevel ? 0.72 : 0.65), vh * (isBossLevel ? 0.35 : 0.25))
           : Phaser.Math.FloatBetween(-40, vh);
-        const sc = Phaser.Math.FloatBetween(0.55, 1.18) * Math.max(0.65, uiScale * 1.15);
+        const sc =
+          Phaser.Math.FloatBetween(0.55, isBossLevel ? 1.32 : 1.18) * Math.max(0.65, uiScale * 1.15);
         const cImg = this.add
           .image(startX, startY, 'lc_confetti_rect')
           .setOrigin(0.5, 0.5)
           .setTint(confettiPalette[i % confettiPalette.length])
-          .setAlpha(Phaser.Math.FloatBetween(0.78, 0.96))
+          .setAlpha(Phaser.Math.FloatBetween(0.8, 0.98))
           .setAngle(Phaser.Math.FloatBetween(0, 360))
           .setScale(sc, sc);
         confettiContainer.add(cImg);
@@ -5021,13 +5572,13 @@ export class HudScene extends Phaser.Scene {
           img: cImg,
           x: startX,
           y: startY,
-          vy: Phaser.Math.FloatBetween(110, 235) * Math.max(0.75, uiScale * 1.25),
-          vx: Phaser.Math.FloatBetween(-24, 24),
-          swayAmp: Phaser.Math.FloatBetween(14, 42) * Math.max(0.7, uiScale * 1.2),
-          swaySpeed: Phaser.Math.FloatBetween(1.6, 3.4),
+          vy: Phaser.Math.FloatBetween(110, isBossLevel ? 265 : 235) * Math.max(0.75, uiScale * 1.25),
+          vx: Phaser.Math.FloatBetween(-28, 28),
+          swayAmp: Phaser.Math.FloatBetween(14, isBossLevel ? 48 : 42) * Math.max(0.7, uiScale * 1.2),
+          swaySpeed: Phaser.Math.FloatBetween(1.6, 3.6),
           phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
-          rotSpeed: Phaser.Math.FloatBetween(-160, 160),
-          flipSpeed: Phaser.Math.FloatBetween(3.2, 6.8),
+          rotSpeed: Phaser.Math.FloatBetween(-180, 180),
+          flipSpeed: Phaser.Math.FloatBetween(3.2, 7.2),
           flipPhase: Phaser.Math.FloatBetween(0, Math.PI * 2),
           baseScaleX: sc,
           baseScaleY: sc,
@@ -5035,15 +5586,15 @@ export class HudScene extends Phaser.Scene {
       }
 
       const tinselList: LevelCompleteAnimState['tinsel'] = [];
-      const tinselCount = compact ? 14 : 22;
+      const tinselCount = isBossLevel ? (compact ? 30 : 48) : compact ? 14 : 22;
       for (let i = 0; i < tinselCount; i++) {
         const startX = Phaser.Math.FloatBetween(0, vw);
         const startY = isFreshOpen
-          ? Phaser.Math.FloatBetween(-vh * 0.75, vh * 0.15)
+          ? Phaser.Math.FloatBetween(-vh * 0.78, vh * (isBossLevel ? 0.25 : 0.15))
           : Phaser.Math.FloatBetween(-60, vh);
-        const scX = Phaser.Math.FloatBetween(0.55, 0.95) * Math.max(0.65, uiScale * 1.15);
-        const scY = Phaser.Math.FloatBetween(0.72, 1.35) * Math.max(0.65, uiScale * 1.15);
-        const baseAlpha = Phaser.Math.FloatBetween(0.62, 0.92);
+        const scX = Phaser.Math.FloatBetween(0.55, isBossLevel ? 1.05 : 0.95) * Math.max(0.65, uiScale * 1.15);
+        const scY = Phaser.Math.FloatBetween(0.72, isBossLevel ? 1.48 : 1.35) * Math.max(0.65, uiScale * 1.15);
+        const baseAlpha = Phaser.Math.FloatBetween(0.65, 0.95);
         const tImg = this.add
           .image(startX, startY, 'lc_tinsel_strip')
           .setOrigin(0.5, 0.5)
@@ -5056,13 +5607,13 @@ export class HudScene extends Phaser.Scene {
           img: tImg,
           x: startX,
           y: startY,
-          vy: Phaser.Math.FloatBetween(82, 168) * Math.max(0.75, uiScale * 1.25),
-          swayAmp: Phaser.Math.FloatBetween(18, 52) * Math.max(0.7, uiScale * 1.2),
-          swaySpeed: Phaser.Math.FloatBetween(1.2, 2.5),
+          vy: Phaser.Math.FloatBetween(82, isBossLevel ? 190 : 168) * Math.max(0.75, uiScale * 1.25),
+          swayAmp: Phaser.Math.FloatBetween(18, 56) * Math.max(0.7, uiScale * 1.2),
+          swaySpeed: Phaser.Math.FloatBetween(1.2, 2.6),
           phase: Phaser.Math.FloatBetween(0, Math.PI * 2),
-          rotAmp: Phaser.Math.FloatBetween(14, 34),
-          rotSpeed: Phaser.Math.FloatBetween(1.5, 3.0),
-          shimmerSpeed: Phaser.Math.FloatBetween(4.0, 7.5),
+          rotAmp: Phaser.Math.FloatBetween(14, 36),
+          rotSpeed: Phaser.Math.FloatBetween(1.5, 3.2),
+          shimmerSpeed: Phaser.Math.FloatBetween(4.0, 8.0),
           baseAlpha,
         });
       }
@@ -5077,22 +5628,36 @@ export class HudScene extends Phaser.Scene {
         stars: starAnimList,
       };
 
-      // 1. Red ribbon banner with gold trim & sparkles (937x313 in 1920x1080, centered at y=206)
-      const ribbonW = 937 * uiScale;
-      const ribbonH = 313 * uiScale;
+      // 1. Ribbon banner: ornate red & gold victory banner on boss levels, red ribbon on regular levels
+      const useBossRibbon = isBossLevel && this.textures.exists('lc_boss_ribbon');
+      const ribbonW = (useBossRibbon ? 1190 : 1206) * uiScale;
+      const ribbonH = (useBossRibbon ? 370 : 403) * uiScale;
+      const ribbonY = sy(useBossRibbon ? 185 : 193);
       const ribbonImg = this.add
-        .image(cx, sy(206), 'lc_ribbon')
+        .image(cx, ribbonY, useBossRibbon ? 'lc_boss_ribbon' : 'lc_ribbon')
         .setOrigin(0.5, 0.5)
         .setDisplaySize(ribbonW, ribbonH);
       windowContainer.add(ribbonImg);
 
-      // 2. Curved arched title ("Level Complete" / "Уровень пройден") along the red ribbon
-      const titleTexKey = this.ensureLevelCompleteTitleTexture(s.language, t.modalClearTitle);
-      const titleImg = this.add
-        .image(cx, sy(175), titleTexKey)
-        .setOrigin(0.5, 0.5)
-        .setDisplaySize(768 * uiScale, 192 * uiScale);
-      windowContainer.add(titleImg);
+      // 2. Curved arched title along the ribbon:
+      //    - Boss levels: dedicated gold "Victory" graphic for EN, matching curved gold text "Победа" for RU
+      //    - Regular levels: curved arched "Level Complete" / "Уровень пройден"
+      if (isBossLevel && s.language === 'en' && this.textures.exists('lc_boss_victory_en')) {
+        const titleImg = this.add
+          .image(cx, sy(144), 'lc_boss_victory_en')
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(456 * uiScale, 138 * uiScale);
+        windowContainer.add(titleImg);
+      } else {
+        const titleTexKey = isBossLevel
+          ? this.ensureRibbonTitleTexture(`lc_boss_title_${s.language}`, t.modalBossClearTitle)
+          : this.ensureRibbonTitleTexture(`lc_title_${s.language}`, t.modalClearTitle);
+        const titleImg = this.add
+          .image(cx, sy(useBossRibbon ? 152 : 164), titleTexKey)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize((isBossLevel ? 760 : 820) * uiScale, (isBossLevel ? 190 : 205) * uiScale);
+        windowContainer.add(titleImg);
+      }
 
       // 3. Three stars in gentle arch below the ribbon (matching lvl_complete_window_example 1:1)
       const totalStars = Phaser.Math.Clamp(
@@ -5297,23 +5862,71 @@ export class HudScene extends Phaser.Scene {
         }
       });
 
-      // 4. Boy character pose between the two bottom buttons (1 of 10 from persistent shuffle bag)
-      const poseNum = Phaser.Math.Clamp(
-        Math.floor(s.levelClearPose ?? 1),
-        1,
-        LEVEL_COMPLETE_POSES.length
-      );
-      const pose = LEVEL_COMPLETE_POSES[poseNum - 1];
-      if (this.textures.exists(pose.key)) {
-        const poseX = sx(pose.cx);
-        const poseY = sy(pose.cy);
-        const targetW = pose.w * uiScale;
-        const targetH = pose.h * uiScale;
+      // 4. Center artwork between the two bottom buttons:
+      //    - Regular levels: 1 of 10 Blazzy dragon poses from persistent shuffle bag
+      //    - Boss levels (Level 15): defeated boss image for the current episode (using the exact same pose-switch & sticker-slap logic) + "Boss Defeat" phrase underneath
+      let centerTexKey = '';
+      let poseX = cx;
+      let poseY = sy(760);
+      let targetW = 480 * uiScale;
+      let targetH = 540 * uiScale;
 
+      if (isBossLevel) {
+        const poseNum = Phaser.Math.Clamp(
+          Math.floor(s.bossDefeatPose ?? 1),
+          1,
+          BOSS_DEFEAT_POSES.length
+        );
+        const bossPose = BOSS_DEFEAT_POSES[poseNum - 1];
+        if (this.textures.exists(bossPose.key)) {
+          centerTexKey = bossPose.key;
+          poseX = sx(bossPose.cx);
+          poseY = sy(bossPose.cy);
+          targetW = bossPose.w * uiScale;
+          targetH = bossPose.h * uiScale;
+        } else {
+          const epDef = getEpisodeDef(s.episodeIndex);
+          centerTexKey = this.textures.exists(epDef.bossDefeatedKey)
+            ? epDef.bossDefeatedKey
+            : this.textures.exists('selector_guardian_defeated')
+              ? 'selector_guardian_defeated'
+              : '';
+          if (centerTexKey) {
+            const srcImg = this.textures.get(centerTexKey).getSourceImage() as
+              | { width?: number; height?: number }
+              | undefined;
+            const natW = Math.max(1, srcImg?.width ?? 435);
+            const natH = Math.max(1, srcImg?.height ?? 561);
+            const maxBossW = 580 * uiScale;
+            const maxBossH = 430 * uiScale;
+            const fitScale = Math.min(maxBossW / natW, maxBossH / natH);
+            targetW = natW * fitScale;
+            targetH = natH * fitScale;
+            poseX = cx;
+            poseY = sy(735);
+          }
+        }
+      } else {
+        const poseNum = Phaser.Math.Clamp(
+          Math.floor(s.levelClearPose ?? 1),
+          1,
+          LEVEL_COMPLETE_POSES.length
+        );
+        const pose = LEVEL_COMPLETE_POSES[poseNum - 1];
+        if (this.textures.exists(pose.key)) {
+          centerTexKey = pose.key;
+          poseX = sx(pose.cx);
+          poseY = sy(pose.cy);
+          targetW = pose.w * uiScale;
+          targetH = pose.h * uiScale;
+        }
+      }
+
+      if (centerTexKey && this.textures.exists(centerTexKey)) {
         let poseShadow: Phaser.GameObjects.Image | null = null;
         if (isFreshOpen) {
           poseShadow = this.add
-            .image(poseX + 34 * uiScale, poseY + 38 * uiScale, pose.key)
+            .image(poseX + 34 * uiScale, poseY + 38 * uiScale, centerTexKey)
             .setOrigin(0.5, 0.5)
             .setDisplaySize(targetW, targetH)
             .setTint(0x000000)
@@ -5323,7 +5936,7 @@ export class HudScene extends Phaser.Scene {
         }
 
         const poseImg = this.add
-          .image(poseX, poseY, pose.key)
+          .image(poseX, poseY, centerTexKey)
           .setOrigin(0.5, 0.5)
           .setDisplaySize(targetW, targetH);
         windowContainer.add(poseImg);
@@ -5402,20 +6015,20 @@ export class HudScene extends Phaser.Scene {
 
               // Subtle sticker-stick air-puff sparkles around the perimeter on contact
               if (this.textures.exists('sparkle_px')) {
-                const puffCount = 6;
+                const puffCount = isBossLevel ? 10 : 6;
                 for (let p = 0; p < puffCount; p++) {
                   const ang = (p / puffCount) * Math.PI * 2 + 0.35;
                   const rx = targetW * 0.38;
                   const ry = targetH * 0.36;
                   const sx0 = poseX + Math.cos(ang) * rx;
                   const sy0 = poseY + Math.sin(ang) * ry;
-                  const dist = Phaser.Math.FloatBetween(26, 56) * uiScale;
-                  const pSz = Phaser.Math.FloatBetween(14, 24) * uiScale;
+                  const dist = Phaser.Math.FloatBetween(26, isBossLevel ? 72 : 56) * uiScale;
+                  const pSz = Phaser.Math.FloatBetween(14, isBossLevel ? 28 : 24) * uiScale;
                   const pImg = this.add
                     .image(sx0, sy0, 'sparkle_px')
                     .setOrigin(0.5, 0.5)
                     .setDisplaySize(pSz, pSz)
-                    .setTint(p % 2 === 0 ? 0xffffff : 0xfff3b0)
+                    .setTint(p % 2 === 0 ? 0xffffff : 0xffd740)
                     .setBlendMode(Phaser.BlendModes.ADD);
                   windowContainer.add(pImg);
                   this.tweens.add({
@@ -5426,7 +6039,7 @@ export class HudScene extends Phaser.Scene {
                     scaleX: pImg.scaleX * 0.15,
                     scaleY: pImg.scaleY * 0.15,
                     alpha: 0,
-                    duration: Phaser.Math.Between(280, 420),
+                    duration: Phaser.Math.Between(280, 460),
                     ease: 'Cubic.easeOut',
                     onComplete: () => {
                       if (pImg.active) pImg.destroy();
@@ -5457,6 +6070,52 @@ export class HudScene extends Phaser.Scene {
                 },
               });
             },
+          });
+        }
+      }
+
+      if (isBossLevel) {
+        const bossDefeatFontPx = Math.max(18, Math.round(62 * uiScale));
+        const bossDefeatStrokePx = Math.max(3, Math.round(9 * uiScale));
+        const bossDefeatLabel = this.add
+          .text(cx, sy(1002), t.modalBossDefeatSubtitle, {
+            fontFamily: "'Baloo Cyrillic', sans-serif",
+            fontStyle: '400',
+            fontSize: `${bossDefeatFontPx}px`,
+            color: '#e8c16d',
+            stroke: '#26140a',
+            strokeThickness: bossDefeatStrokePx,
+            align: 'center',
+            padding: { x: 10, y: 6 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setShadow(
+            0,
+            Math.max(2, Math.round(5 * uiScale)),
+            'rgba(0, 0, 0, 0.82)',
+            Math.max(5, Math.round(10 * uiScale)),
+            false,
+            true
+          );
+
+        const maxSubW = 540 * uiScale;
+        const baseSubScale =
+          bossDefeatLabel.width > maxSubW && bossDefeatLabel.width > 0
+            ? maxSubW / bossDefeatLabel.width
+            : 1;
+        bossDefeatLabel.setScale(baseSubScale);
+        windowContainer.add(bossDefeatLabel);
+
+        if (isFreshOpen) {
+          bossDefeatLabel.setScale(baseSubScale * 0.55).setAlpha(0);
+          this.tweens.add({
+            targets: bossDefeatLabel,
+            scaleX: baseSubScale,
+            scaleY: baseSubScale,
+            alpha: 1,
+            duration: 280,
+            delay: 320,
+            ease: 'Back.easeOut',
           });
         }
       }
@@ -5541,7 +6200,7 @@ export class HudScene extends Phaser.Scene {
 
         const lbl = this.add
           .text(bx, sy(labelYRef), labelStr, {
-            fontFamily: "'Days One', sans-serif",
+            fontFamily: "'Baloo Cyrillic', sans-serif",
             fontStyle: '400',
             fontSize: `${btnLabelFontPx}px`,
             color: '#ffffff',
@@ -5597,7 +6256,340 @@ export class HudScene extends Phaser.Scene {
       return;
     }
 
-    // Modals: gameover, victory
+    // Level Failed window (1-to-1 with Level_fail_window_example_01..04.jpg):
+    // All level HUD elements are hidden; 70% black dim covers the level background,
+    // with cracked red ribbon, "Out of Lives" subtitle, 3 empty heart slots,
+    // 1-of-4 Blazzy defeat pose with sticker slap animation, and Selector / Restart buttons.
+    if (s.screen === 'gameover') {
+      const dim = this.add
+        .rectangle(cx, cy, vw, vh, LEVEL_COMPLETE_DIM_COLOR, LEVEL_COMPLETE_DIM_ALPHA)
+        .setInteractive();
+
+      const runId = s.levelFailRunId ?? 0;
+      const isFreshOpen = runId !== this.lastLevelFailAnimatedRunId;
+      if (isFreshOpen) {
+        this.lastLevelFailAnimatedRunId = runId;
+        this.playUiSfx('sfx_level_fail', 0.85);
+      }
+
+      const uiScale = Math.min(vw / 1920, vh / 1080);
+      const sx = (refX: number) => cx + (refX - 960) * uiScale;
+      const sy = (refY: number) => cy + (refY - 540) * uiScale;
+
+      const windowContainer = this.add.container(0, 0);
+
+      // 1. Cracked red ribbon banner (exact same red-body size 1110x312 as Level Complete)
+      const ribbonW = 1110 * uiScale;
+      const ribbonH = 312 * uiScale;
+      const ribbonImg = this.add
+        .image(cx, sy(205), 'lf_ribbon')
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(ribbonW, ribbonH);
+      windowContainer.add(ribbonImg);
+
+      // 2. Curved arched title ("Level Failed" / "Уровень провален") along the cracked red ribbon
+      const titleTexKey = this.ensureRibbonTitleTexture(`lf_title_${s.language}`, t.modalFailTitle);
+      const titleImg = this.add
+        .image(cx, sy(154), titleTexKey)
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(820 * uiScale, 205 * uiScale);
+      windowContainer.add(titleImg);
+
+      // 3. Subtitle ("Out of Lives" / "Закончились жизни") below the ribbon
+      const subFontPx = Math.max(16, Math.round(62 * uiScale));
+      const subtitleText = this.add
+        .text(cx, sy(362), t.modalFailSubtitle, {
+          fontFamily: "'Baloo Cyrillic', sans-serif",
+          fontStyle: '400',
+          fontSize: `${subFontPx}px`,
+          color: '#f4d48c',
+          stroke: '#361c10',
+          strokeThickness: Math.max(4, Math.round(10 * uiScale)),
+          align: 'center',
+          padding: { x: 8, y: 6 },
+        })
+        .setOrigin(0.5, 0.5)
+        .setShadow(
+          0,
+          Math.max(2, Math.round(5 * uiScale)),
+          'rgba(0, 0, 0, 0.68)',
+          Math.max(4, Math.round(8 * uiScale)),
+          true,
+          true
+        );
+      const maxSubW = 760 * uiScale;
+      if (subtitleText.width > maxSubW && subtitleText.width > 0) {
+        subtitleText.setScale(maxSubW / subtitleText.width);
+      }
+      windowContainer.add(subtitleText);
+
+      // 4. Three empty heart slots centered below the subtitle
+      const heartsImg = this.add
+        .image(cx, sy(476), 'lf_hearts_empty')
+        .setOrigin(0.5, 0.5)
+        .setDisplaySize(364 * uiScale, 102 * uiScale);
+      windowContainer.add(heartsImg);
+
+      // 5. Boy character defeat pose (1 of 4 from persistent shuffle bag) with sticker slap animation
+      const poseNum = Phaser.Math.Clamp(
+        Math.floor(s.levelFailPose ?? 1),
+        1,
+        LEVEL_FAIL_POSES.length
+      );
+      const pose = LEVEL_FAIL_POSES[poseNum - 1];
+      if (this.textures.exists(pose.key)) {
+        const poseX = sx(pose.cx);
+        const poseY = sy(pose.cy);
+        const targetW = pose.w * uiScale;
+        const targetH = pose.h * uiScale;
+
+        let poseShadow: Phaser.GameObjects.Image | null = null;
+        if (isFreshOpen) {
+          poseShadow = this.add
+            .image(poseX + 34 * uiScale, poseY + 38 * uiScale, pose.key)
+            .setOrigin(0.5, 0.5)
+            .setDisplaySize(targetW, targetH)
+            .setTint(0x000000)
+            .setTintMode(Phaser.TintModes.FILL)
+            .setAlpha(0);
+          windowContainer.add(poseShadow);
+        }
+
+        const poseImg = this.add
+          .image(poseX, poseY, pose.key)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(targetW, targetH);
+        windowContainer.add(poseImg);
+
+        if (isFreshOpen) {
+          const targetScaleX = poseImg.scaleX;
+          const targetScaleY = poseImg.scaleY;
+          const slapDelay = 120;
+          const slapDur = 210;
+
+          poseImg
+            .setPosition(poseX + 28 * uiScale, poseY - 76 * uiScale)
+            .setScale(targetScaleX * 1.48, targetScaleY * 1.24)
+            .setAngle(-16)
+            .setAlpha(0);
+
+          if (poseShadow) {
+            poseShadow
+              .setScale(targetScaleX * 1.18, targetScaleY * 1.06)
+              .setAngle(-14);
+            this.tweens.add({
+              targets: poseShadow,
+              alpha: 0.34,
+              duration: 80,
+              delay: slapDelay,
+              ease: 'Quad.easeOut',
+            });
+            this.tweens.add({
+              targets: poseShadow,
+              x: poseX,
+              y: poseY + 4 * uiScale,
+              scaleX: targetScaleX * 1.02,
+              scaleY: targetScaleY * 0.96,
+              angle: 3.5,
+              duration: slapDur,
+              delay: slapDelay,
+              ease: 'Cubic.easeIn',
+              onComplete: () => {
+                if (!poseShadow || !poseShadow.active) return;
+                this.tweens.add({
+                  targets: poseShadow,
+                  alpha: 0,
+                  duration: 90,
+                  ease: 'Quad.easeOut',
+                  onComplete: () => {
+                    if (poseShadow?.active) poseShadow.destroy();
+                  },
+                });
+              },
+            });
+          }
+
+          this.tweens.add({
+            targets: poseImg,
+            alpha: 1,
+            duration: 75,
+            delay: slapDelay,
+            ease: 'Quad.easeOut',
+          });
+
+          this.tweens.add({
+            targets: poseImg,
+            x: poseX,
+            y: poseY,
+            scaleX: targetScaleX * 1.09,
+            scaleY: targetScaleY * 0.9,
+            angle: 3.5,
+            duration: slapDur,
+            delay: slapDelay,
+            ease: 'Cubic.easeIn',
+            onComplete: () => {
+              if (!poseImg.active || !windowContainer.active) return;
+
+              this.tweens.add({
+                targets: poseImg,
+                scaleX: targetScaleX * 0.96,
+                scaleY: targetScaleY * 1.04,
+                angle: -1.5,
+                duration: 105,
+                ease: 'Quad.easeOut',
+                onComplete: () => {
+                  if (!poseImg.active) return;
+                  this.tweens.add({
+                    targets: poseImg,
+                    scaleX: targetScaleX,
+                    scaleY: targetScaleY,
+                    angle: 0,
+                    duration: 135,
+                    ease: 'Back.easeOut',
+                  });
+                },
+              });
+            },
+          });
+        }
+      }
+
+      // 6. Bottom-left Selector button (identical to Level Complete) & Bottom-right Restart button
+      const btnDisplaySize = 335 * uiScale;
+      const btnHitSize = Math.max(56, Math.round(268 * uiScale));
+      const btnLabelFontPx = Math.max(15, Math.round(46 * uiScale));
+      const maxBtnLabelW = 360 * uiScale;
+
+      const buildCircularFailButton = (
+        xRef: number,
+        yRef: number,
+        labelYRef: number,
+        texKey: string,
+        labelStr: string,
+        onClick: () => void
+      ): void => {
+        const bx = sx(xRef);
+        const by = sy(yRef);
+        const btn = this.add.container(bx, by);
+        const bgImg = this.add
+          .image(0, 0, texKey)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(btnDisplaySize, btnDisplaySize);
+        btn.add(bgImg);
+        btn.setSize(btnHitSize, btnHitSize);
+        btn.setInteractive({ useHandCursor: true });
+
+        let pressed = false;
+        let hovered = false;
+        btn.on('pointerover', () => {
+          hovered = true;
+          bgImg.setTint(0xf5fffb);
+          if (!pressed) {
+            this.tweens.killTweensOf(btn);
+            this.tweens.add({
+              targets: btn,
+              scaleX: 1.06,
+              scaleY: 1.06,
+              duration: 100,
+              ease: 'Quad.easeOut',
+            });
+          }
+        });
+        btn.on('pointerout', () => {
+          hovered = false;
+          pressed = false;
+          bgImg.clearTint();
+          this.tweens.killTweensOf(btn);
+          this.tweens.add({
+            targets: btn,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 110,
+            ease: 'Quad.easeOut',
+          });
+        });
+        btn.on('pointerdown', () => {
+          pressed = true;
+          this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+          bgImg.setTint(0xdceee6);
+          this.tweens.killTweensOf(btn);
+          btn.setScale(0.9);
+        });
+        btn.on('pointerup', () => {
+          if (!pressed) return;
+          pressed = false;
+          if (hovered) bgImg.setTint(0xf5fffb);
+          else bgImg.clearTint();
+          this.tweens.killTweensOf(btn);
+          this.tweens.add({
+            targets: btn,
+            scaleX: hovered ? 1.06 : 1,
+            scaleY: hovered ? 1.06 : 1,
+            duration: 120,
+            ease: 'Back.easeOut',
+          });
+          this.playUiSfx('sfx_click', 0.45);
+          onClick();
+        });
+
+        const lbl = this.add
+          .text(bx, sy(labelYRef), labelStr, {
+            fontFamily: "'Baloo Cyrillic', sans-serif",
+            fontStyle: '400',
+            fontSize: `${btnLabelFontPx}px`,
+            color: '#ffffff',
+            align: 'center',
+            padding: { x: 6, y: 4 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setShadow(
+            0,
+            Math.max(2, Math.round(4 * uiScale)),
+            'rgba(0, 0, 0, 0.72)',
+            Math.max(4, Math.round(8 * uiScale)),
+            false,
+            true
+          );
+
+        if (lbl.width > maxBtnLabelW && lbl.width > 0) {
+          lbl.setScale(maxBtnLabelW / lbl.width);
+        }
+
+        windowContainer.add([btn, lbl]);
+      };
+
+      buildCircularFailButton(
+        444,
+        790,
+        982,
+        'pause_btn_selector',
+        t.modalFailSelectorBtn,
+        () => gameBus.emit('ui:exit-to-selector')
+      );
+      buildCircularFailButton(
+        1476,
+        790,
+        982,
+        'lf_btn_restart',
+        t.modalFailRestartBtn,
+        () => gameBus.emit('ui:restart-game')
+      );
+
+      if (isFreshOpen) {
+        windowContainer.setAlpha(0);
+        this.tweens.add({
+          targets: windowContainer,
+          alpha: 1,
+          duration: 180,
+          ease: 'Quad.easeOut',
+        });
+      }
+
+      this.overlayContainer.add([dim, windowContainer]);
+      return;
+    }
+
+    // Modal: victory
     const dim = this.add.rectangle(cx, cy, vw, vh, SCREEN_DIM_COLOR, SCREEN_DIM_ALPHA).setInteractive();
     const cardW = Math.min(vw - 28, 490);
     const cardH = Math.min(vh - 20, compact ? 290 : 330);
@@ -5615,13 +6607,7 @@ export class HudScene extends Phaser.Scene {
     let btnLabel = t.modalPausedBtn;
     let btnAction = () => gameBus.emit('ui:resume');
 
-    if (s.screen === 'gameover') {
-      headingText = t.modalGameOverTitle;
-      headingColor = '#ff9e9e';
-      bodyText = t.modalGameOverBody(`${s.episodeIndex + 1}-${s.levelIndex + 1}`);
-      btnLabel = t.modalGameOverBtn;
-      btnAction = () => gameBus.emit('ui:restart-game');
-    } else if (s.screen === 'victory') {
+    if (s.screen === 'victory') {
       const hasNextEpisode = s.episodeIndex + 1 < (s.episodeCount || EPISODE_COUNT);
       headingText = t.modalVictoryTitle;
       headingColor = '#ffe885';
@@ -5637,7 +6623,7 @@ export class HudScene extends Phaser.Scene {
 
     const heading = this.add
       .text(cx, cardTop + (compact ? 36 : 44), headingText, {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: compact ? '22px' : '28px',
         color: headingColor,
@@ -5648,7 +6634,7 @@ export class HudScene extends Phaser.Scene {
 
     const body = this.add
       .text(cx, cardTop + (compact ? 104 : 120), bodyText, {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: compact ? '16px' : '19px',
         color: '#ebfff0',
@@ -5681,8 +6667,7 @@ export class HudScene extends Phaser.Scene {
     this.overlayContainer.add([dim, card, heading, body, actionBtn, toSelectorBtn]);
   }
 
-  private ensureLevelCompleteTitleTexture(lang: string, titleText: string): string {
-    const texKey = `lc_title_${lang}`;
+  private ensureRibbonTitleTexture(texKey: string, titleText: string): string {
     if (this.textures.exists(texKey)) {
       return texKey;
     }
@@ -5703,7 +6688,7 @@ export class HudScene extends Phaser.Scene {
     const letterSpacing = 1.5;
 
     const measureChars = (px: number): { chars: string[]; widths: number[]; total: number } => {
-      ctx.font = `400 ${px}px 'Days One', sans-serif`;
+      ctx.font = `400 ${px}px 'Baloo Cyrillic', sans-serif`;
       const chars = Array.from(titleText);
       const widths = chars.map((c) => ctx.measureText(c).width);
       const total =
@@ -5723,7 +6708,7 @@ export class HudScene extends Phaser.Scene {
     const apexY = 108;
     const arcCenterY = apexY + arcRadius;
 
-    ctx.font = `400 ${fontSize}px 'Days One', sans-serif`;
+    ctx.font = `400 ${fontSize}px 'Baloo Cyrillic', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';

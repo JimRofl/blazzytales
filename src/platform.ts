@@ -198,6 +198,26 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
   }
   const levelCompletePoseBag = Array.from(poseBagSet);
 
+  const bossPoseBagSet = new Set<number>();
+  if (Array.isArray(src.bossDefeatPoseBag)) {
+    for (const id of src.bossDefeatPoseBag) {
+      if (typeof id === 'number' && Number.isInteger(id) && id >= 1 && id <= BOSS_DEFEAT_POSE_COUNT) {
+        bossPoseBagSet.add(id);
+      }
+    }
+  }
+  const bossDefeatPoseBag = Array.from(bossPoseBagSet);
+
+  const failPoseBagSet = new Set<number>();
+  if (Array.isArray(src.levelFailPoseBag)) {
+    for (const id of src.levelFailPoseBag) {
+      if (typeof id === 'number' && Number.isInteger(id) && id >= 1 && id <= LEVEL_FAIL_POSE_COUNT) {
+        failPoseBagSet.add(id);
+      }
+    }
+  }
+  const levelFailPoseBag = Array.from(failPoseBagSet);
+
   return {
     schemaVersion: DEFAULT_SAVE.schemaVersion,
     coins,
@@ -215,10 +235,14 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     language,
     languageManual,
     levelCompletePoseBag,
+    bossDefeatPoseBag,
+    levelFailPoseBag,
   };
 }
 
 export const LEVEL_COMPLETE_POSE_COUNT = 10;
+export const BOSS_DEFEAT_POSE_COUNT = 3;
+export const LEVEL_FAIL_POSE_COUNT = 4;
 
 export function drawNextLevelCompletePose(save: SaveData): number {
   const validBag: number[] = [];
@@ -244,6 +268,60 @@ export function drawNextLevelCompletePose(save: SaveData): number {
   const pickIdx = Math.floor(Math.random() * bag.length);
   const picked = bag.splice(pickIdx, 1)[0];
   save.levelCompletePoseBag = bag;
+  return picked;
+}
+
+export function drawNextBossDefeatPose(save: SaveData): number {
+  const validBag: number[] = [];
+  const seen = new Set<number>();
+  if (Array.isArray(save.bossDefeatPoseBag)) {
+    for (const id of save.bossDefeatPoseBag) {
+      if (
+        typeof id === 'number' &&
+        Number.isInteger(id) &&
+        id >= 1 &&
+        id <= BOSS_DEFEAT_POSE_COUNT &&
+        !seen.has(id)
+      ) {
+        seen.add(id);
+        validBag.push(id);
+      }
+    }
+  }
+  const bag =
+    validBag.length > 0
+      ? validBag
+      : Array.from({ length: BOSS_DEFEAT_POSE_COUNT }, (_, idx) => idx + 1);
+  const pickIdx = Math.floor(Math.random() * bag.length);
+  const picked = bag.splice(pickIdx, 1)[0];
+  save.bossDefeatPoseBag = bag;
+  return picked;
+}
+
+export function drawNextLevelFailPose(save: SaveData): number {
+  const validBag: number[] = [];
+  const seen = new Set<number>();
+  if (Array.isArray(save.levelFailPoseBag)) {
+    for (const id of save.levelFailPoseBag) {
+      if (
+        typeof id === 'number' &&
+        Number.isInteger(id) &&
+        id >= 1 &&
+        id <= LEVEL_FAIL_POSE_COUNT &&
+        !seen.has(id)
+      ) {
+        seen.add(id);
+        validBag.push(id);
+      }
+    }
+  }
+  const bag =
+    validBag.length > 0
+      ? validBag
+      : Array.from({ length: LEVEL_FAIL_POSE_COUNT }, (_, idx) => idx + 1);
+  const pickIdx = Math.floor(Math.random() * bag.length);
+  const picked = bag.splice(pickIdx, 1)[0];
+  save.levelFailPoseBag = bag;
   return picked;
 }
 

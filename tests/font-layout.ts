@@ -3,7 +3,7 @@ import { getTranslations } from '../src/i18n';
 
 async function run(): Promise<void> {
   await Promise.all([
-    document.fonts.load("400 24px 'Days One'", 'Play Играть'),
+    document.fonts.load("400 24px 'Baloo Cyrillic'", 'Play Играть'),
     document.fonts.load("700 24px 'Balsamiq Layout Reference'", 'Play Играть'),
   ]);
   const context = document.createElement('canvas').getContext('2d')!;
@@ -17,7 +17,7 @@ async function run(): Promise<void> {
   let count = 0;
   for (const phrase of phrases) {
     for (const size of [16, 24, 40]) {
-      const text = { text: phrase, style: { fontFamily: 'Days One', fontStyle: '400', fontSize: size } };
+      const text = { text: phrase, style: { fontFamily: 'Baloo Cyrillic', fontStyle: '400', fontSize: size } };
       const measure = (family: string, weight: number, px: number) => {
         context.font = `${weight} ${px}px '${family}'`;
         const metrics = phrase.split('\n').map(line => context.measureText(line));
@@ -28,7 +28,7 @@ async function run(): Promise<void> {
       };
       const before = measure('Balsamiq Layout Reference', 700, size);
       fitReplacementFont(text);
-      const after = measure('Days One', 400, text.style.fontSize);
+      const after = measure('Baloo Cyrillic', 400, text.style.fontSize);
       if (after.width > before.width + 1 || after.height > before.height + 2) failures.push(phrase);
       const fitted = text.style.fontSize;
       fitReplacementFont(text);

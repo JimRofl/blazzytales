@@ -3,9 +3,9 @@ const sizes = new WeakMap<object, { requested: number; applied: number }>();
 let measureContext: CanvasRenderingContext2D | null = null;
 
 export function fitReplacementFont(text: { text: string; style: { fontFamily: string; fontSize: string | number; fontStyle: string } }): void {
-  if (!text.style.fontFamily.includes('Days One')) return;
+  if (!text.style.fontFamily.includes('Baloo Cyrillic')) return;
   if (!document.fonts.check("700 24px 'Balsamiq Layout Reference'") ||
-      !document.fonts.check("400 24px 'Days One'")) return;
+      !document.fonts.check("400 24px 'Baloo Cyrillic'")) return;
   if (!measureContext) measureContext = document.createElement('canvas').getContext('2d');
   if (!measureContext) return;
   const previous = sizes.get(text);
@@ -24,7 +24,7 @@ export function fitReplacementFont(text: { text: string; style: { fontFamily: st
     return { width, height };
   };
   const old = measure('Balsamiq Layout Reference');
-  const replacement = measure('Days One');
+  const replacement = measure('Baloo Cyrillic');
   const ratio = Math.min(
     replacement.width ? old.width / replacement.width : 1,
     replacement.height ? old.height / replacement.height : 1,

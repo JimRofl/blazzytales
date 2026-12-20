@@ -76,7 +76,10 @@ export interface HudState {
   levelClearPrevStars?: number;
   levelClearTotalStars?: number;
   levelClearPose?: number;
+  bossDefeatPose?: number;
   levelClearRunId?: number;
+  levelFailPose?: number;
+  levelFailRunId?: number;
 }
 
 export interface GameHandle {
@@ -126,6 +129,7 @@ export interface GameHandle {
   unlockAllOrbs(): void;
   setFlameStats?(stats: Partial<FlameStats>): FlameStats;
   triggerLevelComplete?(prevStars?: number, totalStars?: number): void;
+  triggerLevelFail?(): void;
 }
 
 export interface SaveData {
@@ -145,6 +149,8 @@ export interface SaveData {
   language: Language;
   languageManual?: boolean;
   levelCompletePoseBag?: number[];
+  bossDefeatPoseBag?: number[];
+  levelFailPoseBag?: number[];
 }
 
 declare global {

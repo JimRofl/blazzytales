@@ -149,10 +149,16 @@ export interface Translations {
   levelSettingsExit: string;
   levelSettingsClose: string;
   modalClearTitle: string;
+  modalBossClearTitle: string;
+  modalBossDefeatSubtitle: string;
   modalClearBody: (stars: number, total: number) => string;
   modalClearBtn: string;
   modalClearSelectorBtn: string;
   modalClearNextBtn: string;
+  modalFailTitle: string;
+  modalFailSubtitle: string;
+  modalFailSelectorBtn: string;
+  modalFailRestartBtn: string;
   modalGameOverTitle: string;
   modalGameOverBody: (levelLabel: string | number) => string;
   modalGameOverBtn: string;
@@ -226,10 +232,16 @@ const EN: Translations = {
   levelSettingsExit: 'Exit',
   levelSettingsClose: 'Close',
   modalClearTitle: 'Level Complete',
+  modalBossClearTitle: 'Victory',
+  modalBossDefeatSubtitle: 'Boss Defeat',
   modalClearBody: (stars, total) => `Stars: ${stars}/${total}`,
   modalClearBtn: 'NEXT',
   modalClearSelectorBtn: 'Selector',
   modalClearNextBtn: 'Next Level',
+  modalFailTitle: 'Level Failed',
+  modalFailSubtitle: 'Out of Lives',
+  modalFailSelectorBtn: 'Selector',
+  modalFailRestartBtn: 'Restart',
   modalGameOverTitle: 'GAME OVER',
   modalGameOverBody: (levelLabel) => `All hearts lost!\nRestarting Level ${levelLabel}.`,
   modalGameOverBtn: 'RETRY',
@@ -304,10 +316,16 @@ const RU: Translations = {
   levelSettingsExit: 'Выйти',
   levelSettingsClose: 'Закрыть',
   modalClearTitle: 'Уровень пройден',
+  modalBossClearTitle: 'Победа',
+  modalBossDefeatSubtitle: 'Босс повержен',
   modalClearBody: (stars, total) => `Звёзды: ${stars}/${total}`,
   modalClearBtn: 'ДАЛЕЕ',
   modalClearSelectorBtn: 'Селектор',
   modalClearNextBtn: 'Дальше',
+  modalFailTitle: 'Уровень провален',
+  modalFailSubtitle: 'Закончились жизни',
+  modalFailSelectorBtn: 'Селектор',
+  modalFailRestartBtn: 'Заново',
   modalGameOverTitle: 'ПОРАЖЕНИЕ',
   modalGameOverBody: (levelLabel) =>
     `Герой потерял все сердца!\nНачинаем уровень ${levelLabel} заново.`,

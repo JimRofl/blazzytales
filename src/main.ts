@@ -260,7 +260,7 @@ if (typeof ResizeObserver !== 'undefined') {
 
 // Load both fonts before measuring labels or building game UI.
 void Promise.all([
-  document.fonts.load("400 24px 'Days One'", 'Play Играть'),
+  document.fonts.load("400 24px 'Baloo Cyrillic'", 'Play Играть'),
   document.fonts.load("700 24px 'Balsamiq Layout Reference'", 'Play Играть'),
 ]).then(() => {
   fontsReady = true;

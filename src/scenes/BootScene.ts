@@ -24,7 +24,7 @@ export class BootScene extends Phaser.Scene {
     const initialLang = getInitialLanguage();
     const label = this.add
       .text(0, 0, getTranslations(initialLang).loadingForest, {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '20px',
         color: '#f4f1e6',
@@ -133,8 +133,8 @@ export class BootScene extends Phaser.Scene {
 
     if (document.fonts) {
       void Promise.all([
-        document.fonts.load("400 20px 'Days One'"),
-        document.fonts.load("400 24px 'Days One'", 'Приключения'),
+        document.fonts.load("400 20px 'Baloo Cyrillic'"),
+        document.fonts.load("400 24px 'Baloo Cyrillic'", 'Приключения'),
         document.fonts.ready,
       ]).then(() => {
         if (label.active) {
@@ -215,6 +215,8 @@ export class BootScene extends Phaser.Scene {
     // Level Complete window UI assets
     this.load.image('lc_card', 'assets/ui/lc_card.png');
     this.load.image('lc_ribbon', 'assets/ui/lc_ribbon.png');
+    this.load.image('lc_boss_ribbon', 'assets/ui/lc_boss_ribbon.png');
+    this.load.image('lc_boss_victory_en', 'assets/ui/lc_boss_victory_en.png');
     this.load.image('lc_star_gold', 'assets/ui/lc_star_gold.png');
     this.load.image('lc_star_empty', 'assets/ui/lc_star_empty.png');
     this.load.image('lc_btn_selector', 'assets/ui/lc_btn_selector.png');
@@ -222,6 +224,19 @@ export class BootScene extends Phaser.Scene {
     for (let i = 1; i <= 10; i++) {
       const num = String(i).padStart(2, '0');
       this.load.image(`lc_blazzy_pose_${num}`, `assets/ui/lc_blazzy_pose_${num}.png`);
+    }
+    for (let i = 1; i <= 3; i++) {
+      const num = String(i).padStart(2, '0');
+      this.load.image(`lc_boss_defeat_pose_${num}`, `assets/ui/lc_boss_defeat_pose_${num}.png`);
+    }
+
+    // Level Failed window UI assets
+    this.load.image('lf_ribbon', 'assets/ui/lf_ribbon.png');
+    this.load.image('lf_hearts_empty', 'assets/ui/lf_hearts_empty.png');
+    this.load.image('lf_btn_restart', 'assets/ui/lf_btn_restart.png');
+    for (let i = 1; i <= 4; i++) {
+      const num = String(i).padStart(2, '0');
+      this.load.image(`lf_blazzy_pose_${num}`, `assets/ui/lf_blazzy_pose_${num}.png`);
     }
 
     // Static sprites
@@ -309,6 +324,8 @@ export class BootScene extends Phaser.Scene {
     this.load.audio('sfx_boss_charge', 'assets/audio/sfx_boss_charge.wav');
     this.load.audio('sfx_boss_hit', 'assets/audio/sfx_boss_hit.wav');
     this.load.audio('sfx_level_complete', 'assets/audio/sfx_level_complete.wav');
+    this.load.audio('sfx_boss_victory', 'assets/audio/sfx_boss_victory.wav');
+    this.load.audio('sfx_level_fail', 'assets/audio/sfx_level_fail.wav');
     this.load.audio('sfx_star_place', 'assets/audio/sfx_star_place.wav');
   }
 
@@ -322,14 +339,17 @@ export class BootScene extends Phaser.Scene {
     this.createParticleTextures();
     this.createAnimations();
 
-    // Explicitly trigger and await Days One (700) before creating HudScene text
+    // Explicitly trigger and await Baloo Cyrillic (700) before creating HudScene text
     try {
       if (document.fonts) {
         await Promise.race([
           Promise.all([
-            document.fonts.load("400 16px 'Days One'"),
-            document.fonts.load("400 24px 'Days One'"),
-            document.fonts.load("400 32px 'Days One'", 'Приключения Играть Уровень пройден Селектор Дальше'),
+            document.fonts.load("400 16px 'Baloo Cyrillic'"),
+            document.fonts.load("400 24px 'Baloo Cyrillic'"),
+            document.fonts.load(
+              "400 32px 'Baloo Cyrillic'",
+              'Приключения Играть Уровень пройден Победа Босс повержен Уровень провален Закончились жизни Селектор Дальше Заново'
+            ),
             document.fonts.ready,
           ]),
           new Promise((resolve) => setTimeout(resolve, 200)),

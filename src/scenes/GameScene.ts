@@ -16,7 +16,9 @@ import {
   createDefaultEpisodeProgress,
   createDefaultEpisodes,
   DEFAULT_SAVE,
+  drawNextBossDefeatPose,
   drawNextLevelCompletePose,
+  drawNextLevelFailPose,
   EPISODE_STARS_TOTAL,
   getEpisodeCollectedStars,
   getInitialLanguage,
@@ -242,6 +244,38 @@ interface MushroomRuntime {
   cooldown: number;
 }
 
+interface BossRainDrop {
+  u: number; // normalized X [0..1]
+  v: number; // normalized Y [0..1]
+  len: number;
+  speed: number;
+  alpha: number;
+}
+
+interface BossLightningBolt {
+  segments: Array<{ x1: number; y1: number; x2: number; y2: number; width: number }>;
+  elapsed: number;
+  duration: number;
+  peakAlpha: number;
+  doubleFlash: boolean;
+}
+
+interface BossArenaFxState {
+  stormGlow: Phaser.GameObjects.Image;
+  flashOverlay: Phaser.GameObjects.Rectangle;
+  rainGfx: Phaser.GameObjects.Graphics;
+  lightningGfx: Phaser.GameObjects.Graphics;
+  emberEmitter: Phaser.GameObjects.Particles.ParticleEmitter;
+  rainDrops: BossRainDrop[];
+  activeBolt: BossLightningBolt | null;
+  nextStrikeTimer: number;
+  elapsed: number;
+  visLeft: number;
+  visTop: number;
+  visW: number;
+  visH: number;
+}
+
 export class GameScene extends Phaser.Scene {
   private saveData: SaveData = {
     ...DEFAULT_SAVE,
@@ -272,7 +306,10 @@ export class GameScene extends Phaser.Scene {
   private lastLevelClearPrevStars = 0;
   private lastLevelClearTotalStars = 0;
   private lastLevelClearPose = 1;
+  private lastBossDefeatPose = 1;
   private levelClearRunId = 0;
+  private lastLevelFailPose = 1;
+  private levelFailRunId = 0;
   private enemiesDefeated = 0;
   private celebrating = false;
   private invulnTimer = 0;
@@ -371,6 +408,7 @@ export class GameScene extends Phaser.Scene {
   private doorExitHalo?: Phaser.GameObjects.Image;
   private startHintText?: Phaser.GameObjects.Text;
   private ambientEmitter?: Phaser.GameObjects.Particles.ParticleEmitter;
+  private bossArenaFx?: BossArenaFxState;
 
   // Resize & event handlers
   private resizeHandler?: () => void;
@@ -529,6 +567,7 @@ export class GameScene extends Phaser.Scene {
     this.doorExitHalo = undefined;
     this.startHintText = undefined;
     this.ambientEmitter = undefined;
+    this.bossArenaFx = undefined;
     this.boss = undefined;
     this.movingPlatforms = [];
     this.mushrooms = [];
@@ -600,6 +639,7 @@ export class GameScene extends Phaser.Scene {
       this.unsubscribeAutoSave = undefined;
     }
     this.audio?.destroy();
+    this.clearBossArenaEffects();
     this.doorExitProp?.destroy();
     this.doorExitProp = undefined;
     this.doorExitHalo?.destroy();
@@ -745,6 +785,321 @@ export class GameScene extends Phaser.Scene {
       this.bgMid.setPosition(cam.width * 0.5 - visW * 0.5, cam.height * 0.5 - visH * 0.5 + (visH - 1024 * midScale));
       this.bgMid.setSize(visW / midScale + 40, 1024);
       this.bgMid.setScale(midScale);
+    }
+
+    this.layoutBossArenaEffects();
+  }
+
+  private ensureBossFxTextures(): void {
+    if (!this.textures.exists('boss_storm_glow')) {
+      const tex = this.textures.createCanvas('boss_storm_glow', 256, 256);
+      if (tex) {
+        const ctx = tex.getContext();
+        const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 124);
+        grad.addColorStop(0, 'rgba(255, 220, 210, 0.95)');
+        grad.addColorStop(0.28, 'rgba(255, 110, 95, 0.58)');
+        grad.addColorStop(0.62, 'rgba(130, 62, 168, 0.22)');
+        grad.addColorStop(1, 'rgba(30, 12, 54, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 256);
+        tex.refresh();
+      }
+    }
+    if (!this.textures.exists('boss_ember_px')) {
+      const tex = this.textures.createCanvas('boss_ember_px', 32, 32);
+      if (tex) {
+        const ctx = tex.getContext();
+        const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+        grad.addColorStop(0, 'rgba(255, 252, 224, 1)');
+        grad.addColorStop(0.35, 'rgba(255, 184, 68, 0.92)');
+        grad.addColorStop(0.7, 'rgba(255, 92, 26, 0.45)');
+        grad.addColorStop(1, 'rgba(255, 56, 16, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 32, 32);
+        tex.refresh();
+      }
+    }
+  }
+
+  private clearBossArenaEffects(): void {
+    const fx = this.bossArenaFx;
+    if (!fx) return;
+    fx.stormGlow.destroy();
+    fx.flashOverlay.destroy();
+    fx.rainGfx.destroy();
+    fx.lightningGfx.destroy();
+    fx.emberEmitter.destroy();
+    this.bossArenaFx = undefined;
+  }
+
+  private setupBossArenaEffects(level: LevelDef): void {
+    this.clearBossArenaEffects();
+    if (!level.boss) return;
+
+    this.ensureBossFxTextures();
+
+    const stormGlow = this.add
+      .image(0, 0, 'boss_storm_glow')
+      .setOrigin(0.5, 0.5)
+      .setScrollFactor(0)
+      .setDepth(-16)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0.34);
+
+    const rainGfx = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(-14);
+
+    const lightningGfx = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(-13)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    const flashOverlay = this.add
+      .rectangle(0, 0, 100, 100, 0xd4ecff, 0)
+      .setScrollFactor(0)
+      .setDepth(-12)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    const emberEmitter = this.add.particles(0, 0, 'boss_ember_px', {
+      x: { min: 140, max: Math.max(400, level.worldWidth - 120) },
+      y: { min: Math.max(260, level.worldHeight - 260), max: level.worldHeight + 10 },
+      lifespan: { min: 2600, max: 4600 },
+      speedY: { min: -78, max: -28 },
+      speedX: { min: -28, max: 32 },
+      scale: { start: 0.48, end: 0.06 },
+      alpha: { start: 0.88, end: 0 },
+      tint: [0xff7722, 0xffaa33, 0xffe066, 0xff5a2a],
+      blendMode: Phaser.BlendModes.ADD,
+      frequency: 65,
+      quantity: 1,
+    });
+    emberEmitter.setDepth(-6);
+
+    const rainDrops: BossRainDrop[] = [];
+    for (let i = 0; i < 42; i++) {
+      rainDrops.push({
+        u: Math.random(),
+        v: Math.random(),
+        len: 14 + Math.random() * 20,
+        speed: 0.55 + Math.random() * 0.45,
+        alpha: 0.1 + Math.random() * 0.16,
+      });
+    }
+
+    this.bossArenaFx = {
+      stormGlow,
+      flashOverlay,
+      rainGfx,
+      lightningGfx,
+      emberEmitter,
+      rainDrops,
+      activeBolt: null,
+      nextStrikeTimer: 1.35 + Math.random() * 1.1,
+      elapsed: 0,
+      visLeft: 0,
+      visTop: 0,
+      visW: 800,
+      visH: 500,
+    };
+
+    this.layoutBossArenaEffects();
+  }
+
+  private layoutBossArenaEffects(): void {
+    const fx = this.bossArenaFx;
+    if (!fx) return;
+    const cam = this.cameras.main;
+    const { width: vw, height: vh } = getLogicalSize(this);
+    const zoom = Math.max(0.5, this.baseZoom);
+    const visW = vw / zoom;
+    const visH = vh / zoom;
+    const visLeft = cam.width * 0.5 - visW * 0.5;
+    const visTop = cam.height * 0.5 - visH * 0.5;
+
+    fx.visLeft = visLeft;
+    fx.visTop = visTop;
+    fx.visW = visW;
+    fx.visH = visH;
+
+    fx.stormGlow.setPosition(visLeft + visW * 0.52, visTop + visH * 0.28);
+    fx.stormGlow.setDisplaySize(visW * 0.72, visH * 0.62);
+
+    fx.flashOverlay.setPosition(cam.width * 0.5, cam.height * 0.5);
+    fx.flashOverlay.setSize(visW + 60, visH + 60);
+  }
+
+  private spawnBossLightningBolt(fx: BossArenaFxState): void {
+    const startX = fx.visLeft + fx.visW * Phaser.Math.FloatBetween(0.32, 0.68);
+    const startY = fx.visTop + fx.visH * Phaser.Math.FloatBetween(0.04, 0.16);
+    const endY = fx.visTop + fx.visH * Phaser.Math.FloatBetween(0.48, 0.66);
+    const totalH = Math.max(60, endY - startY);
+    const steps = Phaser.Math.Between(7, 10);
+    const segments: BossLightningBolt['segments'] = [];
+
+    let curX = startX;
+    let curY = startY;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const jitter = (1 - t * 0.35) * fx.visW * 0.042;
+      const nextX = curX + Phaser.Math.FloatBetween(-jitter, jitter);
+      const nextY = startY + totalH * t + Phaser.Math.FloatBetween(-4, 4);
+      segments.push({
+        x1: curX,
+        y1: curY,
+        x2: nextX,
+        y2: nextY,
+        width: Math.max(1.2, 3.2 * (1 - t * 0.45)),
+      });
+
+      // Spawn 1-2 jagged forks from upper/mid segments
+      if (i >= 2 && i <= steps - 2 && Math.random() < 0.44) {
+        const branchDir = Math.random() < 0.5 ? -1 : 1;
+        let bx = nextX;
+        let by = nextY;
+        const bSteps = Phaser.Math.Between(2, 4);
+        for (let b = 1; b <= bSteps; b++) {
+          const bnx = bx + branchDir * Phaser.Math.FloatBetween(12, 26) + Phaser.Math.FloatBetween(-8, 8);
+          const bny = by + Phaser.Math.FloatBetween(14, 28);
+          segments.push({
+            x1: bx,
+            y1: by,
+            x2: bnx,
+            y2: bny,
+            width: Math.max(0.9, 1.8 * (1 - b / (bSteps + 1))),
+          });
+          bx = bnx;
+          by = bny;
+        }
+      }
+
+      curX = nextX;
+      curY = nextY;
+    }
+
+    const engaged = Boolean(this.boss?.engaged);
+    fx.activeBolt = {
+      segments,
+      elapsed: 0,
+      duration: Phaser.Math.FloatBetween(0.36, 0.52),
+      peakAlpha: engaged ? Phaser.Math.FloatBetween(0.82, 1.0) : Phaser.Math.FloatBetween(0.65, 0.85),
+      doubleFlash: Math.random() < 0.65,
+    };
+  }
+
+  private updateBossArenaEffects(dt: number): void {
+    const fx = this.bossArenaFx;
+    if (!fx) return;
+
+    fx.elapsed += dt;
+    const t = fx.elapsed;
+    const bossAlive = Boolean(this.boss && this.boss.hp > 0);
+    const bossEngaged = Boolean(this.boss?.engaged && this.boss.hp > 0);
+
+    // 1. Lightning strike timing & double-flicker rendering
+    let flashIntensity = 0;
+    fx.lightningGfx.clear();
+
+    if (fx.activeBolt) {
+      const bolt = fx.activeBolt;
+      bolt.elapsed += dt;
+      const p = Phaser.Math.Clamp(bolt.elapsed / bolt.duration, 0, 1);
+
+      let env = 0;
+      if (bolt.doubleFlash) {
+        if (p < 0.14) {
+          env = p / 0.14;
+        } else if (p < 0.28) {
+          env = Phaser.Math.Linear(1, 0.22, (p - 0.14) / 0.14);
+        } else if (p < 0.42) {
+          env = Phaser.Math.Linear(0.22, 0.92, (p - 0.28) / 0.14);
+        } else {
+          env = 0.92 * Math.pow(1 - (p - 0.42) / 0.58, 1.65);
+        }
+      } else {
+        env = p < 0.15 ? p / 0.15 : Math.pow(1 - (p - 0.15) / 0.85, 1.6);
+      }
+
+      const boltAlpha = Phaser.Math.Clamp(env * bolt.peakAlpha, 0, 1);
+      flashIntensity = boltAlpha;
+
+      if (boltAlpha > 0.02) {
+        for (const seg of bolt.segments) {
+          // Outer electric cyan glow
+          fx.lightningGfx.lineStyle(seg.width * 3.4, 0x62c4ff, boltAlpha * 0.28);
+          fx.lightningGfx.beginPath();
+          fx.lightningGfx.moveTo(seg.x1, seg.y1);
+          fx.lightningGfx.lineTo(seg.x2, seg.y2);
+          fx.lightningGfx.strokePath();
+
+          // Mid bright sky-blue arc
+          fx.lightningGfx.lineStyle(seg.width * 1.7, 0xa8e2ff, boltAlpha * 0.62);
+          fx.lightningGfx.beginPath();
+          fx.lightningGfx.moveTo(seg.x1, seg.y1);
+          fx.lightningGfx.lineTo(seg.x2, seg.y2);
+          fx.lightningGfx.strokePath();
+
+          // Crisp white-hot core
+          fx.lightningGfx.lineStyle(seg.width * 0.8, 0xffffff, boltAlpha);
+          fx.lightningGfx.beginPath();
+          fx.lightningGfx.moveTo(seg.x1, seg.y1);
+          fx.lightningGfx.lineTo(seg.x2, seg.y2);
+          fx.lightningGfx.strokePath();
+        }
+      }
+
+      if (bolt.elapsed >= bolt.duration) {
+        fx.activeBolt = null;
+        fx.nextStrikeTimer = bossEngaged
+          ? Phaser.Math.FloatBetween(2.1, 4.5)
+          : bossAlive
+            ? Phaser.Math.FloatBetween(2.8, 5.6)
+            : Phaser.Math.FloatBetween(4.6, 8.2);
+      }
+    } else {
+      fx.nextStrikeTimer -= dt;
+      if (fx.nextStrikeTimer <= 0) {
+        this.spawnBossLightningBolt(fx);
+      }
+    }
+
+    // 2. Sky flash overlay & pulsing storm cloud glow
+    const overlayAlpha = flashIntensity * (bossEngaged ? 0.24 : 0.18);
+    fx.flashOverlay.setAlpha(overlayAlpha);
+
+    const pulse = 0.5 + 0.32 * Math.sin(t * 1.65) + 0.18 * Math.sin(t * 3.1 + 1.4);
+    const baseGlowAlpha = bossEngaged ? 0.34 : bossAlive ? 0.26 : 0.18;
+    fx.stormGlow.setAlpha(Phaser.Math.Clamp(baseGlowAlpha + pulse * 0.14 + flashIntensity * 0.34, 0, 0.85));
+    const glowScaleBoost = 1 + pulse * 0.06 + flashIntensity * 0.12;
+    fx.stormGlow.setDisplaySize(fx.visW * 0.72 * glowScaleBoost, fx.visH * 0.62 * glowScaleBoost);
+    fx.stormGlow.setTint(flashIntensity > 0.35 ? 0xbbe4ff : bossEngaged ? 0xff5a52 : 0xd84458);
+
+    // 3. Slanted atmospheric storm rain streaks across the open sky
+    fx.rainGfx.clear();
+    const rainBoost = 1 + flashIntensity * 1.4;
+    for (const drop of fx.rainDrops) {
+      drop.v += drop.speed * dt;
+      drop.u -= drop.speed * 0.19 * dt;
+      if (drop.v > 1.05) {
+        drop.v -= 1.12;
+        drop.u = Math.random();
+      }
+      if (drop.u < -0.05) {
+        drop.u += 1.1;
+      }
+      // Keep rain softest near edges, brightest in the center sky valley
+      const centerMask = 1 - Math.min(1, Math.abs(drop.u - 0.5) * 2.1);
+      const a = Phaser.Math.Clamp(drop.alpha * (0.4 + 0.6 * centerMask) * rainBoost, 0, 0.45);
+      if (a <= 0.015) continue;
+      const rx = fx.visLeft + drop.u * fx.visW;
+      const ry = fx.visTop + drop.v * fx.visH;
+      fx.rainGfx.lineStyle(1.1, 0xc8e4ff, a);
+      fx.rainGfx.beginPath();
+      fx.rainGfx.moveTo(rx, ry);
+      fx.rainGfx.lineTo(rx - drop.len * 0.24, ry + drop.len);
+      fx.rainGfx.strokePath();
     }
   }
 
@@ -1133,6 +1488,14 @@ export class GameScene extends Phaser.Scene {
   private syncBgmForScreen(): void {
     if (!this.audio) return;
     if (
+      this.screen === 'level_clear' ||
+      this.screen === 'gameover' ||
+      this.screen === 'victory'
+    ) {
+      this.audio.fadeOutBgm(1050);
+      return;
+    }
+    if (
       this.screen === 'title' ||
       this.screen === 'selector' ||
       this.screen === 'settings' ||
@@ -1143,7 +1506,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const level = LEVELS[this.levelIndex] ?? LEVELS[0];
-    if (level.boss && this.boss?.engaged) {
+    if (level.boss && this.boss && this.boss.engaged && this.boss.hp > 0) {
       this.audio.setBgmTrack('bgm_boss', 0.42);
     } else {
       this.audio.setBgmTrack('bgm_forest', 0.34);
@@ -1359,7 +1722,12 @@ export class GameScene extends Phaser.Scene {
     this.starsCollected = countStarMaskBits(mergedMask);
     this.lastLevelClearPrevStars = Math.min(this.starsCollected, countStarMaskBits(prevMask));
     this.lastLevelClearTotalStars = this.starsCollected;
-    this.lastLevelClearPose = drawNextLevelCompletePose(this.saveData);
+    const isBossLevel = Boolean(LEVELS[this.levelIndex]?.boss) || levelNum === 15;
+    if (isBossLevel) {
+      this.lastBossDefeatPose = drawNextBossDefeatPose(this.saveData);
+    } else {
+      this.lastLevelClearPose = drawNextLevelCompletePose(this.saveData);
+    }
     this.levelClearRunId += 1;
     epProg.levelStarMasks = {
       ...epProg.levelStarMasks,
@@ -1437,6 +1805,7 @@ export class GameScene extends Phaser.Scene {
     this.doorExitHalo = undefined;
     this.startHintText = undefined;
     this.activeMovingPlatform = null;
+    this.clearBossArenaEffects();
 
     if (this.platformGroup?.children) this.platformGroup.clear(true, true);
     if (this.rockGroup?.children) this.rockGroup.clear(true, true);
@@ -1489,7 +1858,7 @@ export class GameScene extends Phaser.Scene {
     this.playerPlatformId = null;
     this.playerSamePlatformTimer = 0;
 
-    // Sync BGM track for the active screen (menu screens keep bgm_menu; Level 9 starts with bgm_forest until arena entry)
+    // Sync BGM track for the active screen (menu screens keep bgm_menu; Level 15 starts with bgm_forest until arena entry)
     this.syncBgmForScreen();
 
     this.physics.world.setBounds(0, -160, level.worldWidth, level.worldHeight + 360);
@@ -1499,9 +1868,11 @@ export class GameScene extends Phaser.Scene {
         x: { min: 0, max: level.worldWidth },
         y: { min: 100, max: level.worldHeight - 80 },
       });
+      this.ambientEmitter.setVisible(!level.boss);
     }
     this.updateCameraLayout();
     this.applyLevelBackground(level);
+    this.setupBossArenaEffects(level);
 
     const levelGroup = this.levelGroup ?? (this.levelGroup = this.add.group());
     const platformGroup = this.physics.add.staticGroup();
@@ -1943,7 +2314,7 @@ export class GameScene extends Phaser.Scene {
     if (idx === 0) {
       this.startHintText = this.add
         .text(level.spawn.x + 50, level.spawn.y + 62, this.t.hintLevel1, {
-          fontFamily: "'Days One', sans-serif",
+          fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: '15px',
           color: '#fff9e6',
@@ -1960,7 +2331,7 @@ export class GameScene extends Phaser.Scene {
     } else if (level.boss) {
       this.startHintText = this.add
         .text(level.spawn.x + 25, level.spawn.y + 62, this.t.hintBoss, {
-          fontFamily: "'Days One', sans-serif",
+          fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: '15px',
           color: '#fff9e6',
@@ -2496,6 +2867,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.animTime += dt;
+    this.updateBossArenaEffects(dt);
     if (this.flameInputSuppressTimer > 0) {
       this.flameInputSuppressTimer = Math.max(0, this.flameInputSuppressTimer - dt);
     }
@@ -3262,6 +3634,7 @@ export class GameScene extends Phaser.Scene {
 
     boss.sprite.destroy();
     this.boss = undefined;
+    this.syncBgmForScreen();
 
     this.enemiesDefeated += 1;
     this.audio.playSfx('sfx_enemy_poof', 0.85);
@@ -4847,15 +5220,11 @@ export class GameScene extends Phaser.Scene {
                                 });
                               }
 
-                              // Step 6: Transition to victory / level clear
+                              // Step 6: Transition to level clear (including Boss Level Complete on Level 15)
                               this.time.delayedCall(250, () => {
                                 if (!stillValid()) return;
                                 this.completeCurrentLevel();
-                                if (this.levelIndex + 1 >= LEVELS.length) {
-                                  this.setScreen('victory');
-                                } else {
-                                  this.setScreen('level_clear');
-                                }
+                                this.setScreen('level_clear');
                               });
                             };
 
@@ -4936,6 +5305,9 @@ export class GameScene extends Phaser.Scene {
 
     if (this.lives <= 0) {
       this.lives = 0;
+      this.lastLevelFailPose = drawNextLevelFailPose(this.saveData);
+      this.levelFailRunId += 1;
+      persistSaveData(this.saveData);
       this.setScreen('gameover');
       return;
     }
@@ -5019,7 +5391,7 @@ export class GameScene extends Phaser.Scene {
   private spawnFloatingPopup(x: number, y: number, text: string, color: string): void {
     const label = this.add
       .text(x, y, text, {
-        fontFamily: "'Days One', sans-serif",
+        fontFamily: "'Baloo Cyrillic', sans-serif",
         fontStyle: '400',
         fontSize: '16px',
         color,
@@ -5112,7 +5484,10 @@ export class GameScene extends Phaser.Scene {
       levelClearPrevStars: this.lastLevelClearPrevStars,
       levelClearTotalStars: this.lastLevelClearTotalStars,
       levelClearPose: this.lastLevelClearPose,
+      bossDefeatPose: this.lastBossDefeatPose,
       levelClearRunId: this.levelClearRunId,
+      levelFailPose: this.lastLevelFailPose,
+      levelFailRunId: this.levelFailRunId,
     };
     gameBus.emit('hud:update', payload);
   }
@@ -5149,8 +5524,12 @@ export class GameScene extends Phaser.Scene {
           levelStarMasks: { ...epProg.levelStarMasks },
           levelClearPose: scene.lastLevelClearPose,
           levelCompletePoseBag: [...(scene.saveData.levelCompletePoseBag ?? [])],
+          bossDefeatPose: scene.lastBossDefeatPose,
+          bossDefeatPoseBag: [...(scene.saveData.bossDefeatPoseBag ?? [])],
           levelClearPrevStars: scene.lastLevelClearPrevStars,
           levelClearTotalStars: scene.lastLevelClearTotalStars,
+          levelFailPose: scene.lastLevelFailPose,
+          levelFailPoseBag: [...(scene.saveData.levelFailPoseBag ?? [])],
           flameStats: { ...scene.flameStats },
           flameCooldown: Number(scene.flameCooldown.toFixed(2)),
           activeFlamesCount: scene.activeFlames.length,
@@ -5281,6 +5660,13 @@ export class GameScene extends Phaser.Scene {
         }
         scene.completeCurrentLevel();
         scene.setScreen('level_clear');
+      },
+      triggerLevelFail() {
+        scene.lives = 0;
+        scene.lastLevelFailPose = drawNextLevelFailPose(scene.saveData);
+        scene.levelFailRunId += 1;
+        persistSaveData(scene.saveData);
+        scene.setScreen('gameover');
       },
     };
   }
