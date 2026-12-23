@@ -773,6 +773,10 @@ export class HudScene extends Phaser.Scene {
     this.relayout();
     this.renderOverlay();
     performance.mark('menu-ready');
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, this.preloadExtraEpisodeBosses, this);
+    this.events.once('shutdown', () => {
+      this.game.events.off(Phaser.Core.Events.POST_RENDER, this.preloadExtraEpisodeBosses, this);
+    });
   }
 
   public update(_time: number, delta: number): void {
@@ -1424,6 +1428,7 @@ export class HudScene extends Phaser.Scene {
 
   private preloadExtraEpisodeBosses(): void {
     if (this.load.isLoading()) return;
+    this.load.maxParallelDownloads = 2;
     let queued = 0;
     for (const pose of LEVEL_COMPLETE_POSES) {
       if (!this.textures.exists(pose.key)) {

@@ -639,6 +639,7 @@ export class GameScene extends Phaser.Scene {
     this.events.once('shutdown', this.handleShutdown, this);
     this.events.once('destroy', this.handleShutdown, this);
 
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, this.preloadPacks, this);
     this.registerWindowHandle();
     setTouchControls('menu');
     this.syncBgmForScreen();
@@ -648,6 +649,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleShutdown(): void {
+    this.game.events.off(Phaser.Core.Events.POST_RENDER, this.preloadPacks, this);
+    this.load.off('filecomplete', this.onPackFile, this);
+    this.load.off('loaderror', this.onPackError, this);
+    this.load.off('complete', this.onQueueComplete, this);
+    this.pendingNavigation = undefined;
+    this.packFiles.clear();
+    document.getElementById('asset-progress')!.hidden = true;
     resetTouchInput();
     if (this.resizeHandler) {
       this.scale.off('resize', this.resizeHandler);
@@ -727,6 +735,7 @@ export class GameScene extends Phaser.Scene {
             }
           });
           this.load.image(bg.key, `assets/backgrounds/${bg.key}.webp`);
+          this.prioritize(new Set([bg.key]));
           if (!this.load.isLoading()) {
             this.load.start();
           }
@@ -1583,39 +1592,101 @@ export class GameScene extends Phaser.Scene {
     this.emitHudState();
   }
 
-  private loadedPacks = new Set<Pack>();
-  private pendingNavigation?: () => void;
+  // Track only files accepted by Phaser. Cached files are skipped on a retry.
+  private packFiles = new Map<Pack, { keys: Set<string>; total: number; failed: boolean }>();
+  private pendingNavigation?: { pack: Pack; navigate: () => void };
 
-  // A selector visit warms up the level pack. A tap during loading joins that request.
-  private ensurePack(pack: Pack, navigate?: () => void): boolean {
-    if (this.loadedPacks.has(pack)) return true;
-    const overlay = document.getElementById('asset-progress')!;
-    const progress = (value: number) => {
-      overlay.textContent = this.t.loadingForest + ' ' + Math.round(value * 100) + '%';
-    };
-    if (navigate && !this.pendingNavigation) {
-      this.pendingNavigation = navigate;
-      overlay.hidden = false;
-      progress(this.load.isLoading() ? this.load.progress : 0);
-    }
-    if (this.load.isLoading()) return false;
-
-    packs[pack].call(this);
-    this.load.on('progress', progress);
-    this.load.once('complete', (_loader: Phaser.Loader.LoaderPlugin, _ok: number, failed: number) => {
-      this.load.off('progress', progress);
-      const resume = this.pendingNavigation;
-      this.pendingNavigation = undefined;
-      overlay.hidden = true;
-      if (failed) {
-        if (resume) gameBus.emit('hud:toast', this.saveData.language === 'ru' ? 'Ошибка загрузки. Повторите попытку' : 'Loading failed. Try again', '#ffe885');
-        return;
+  private preloadPacks(): void {
+    this.load.maxParallelDownloads = 6;
+    this.load.on('filecomplete', this.onPackFile, this);
+    this.load.on('loaderror', this.onPackError, this);
+    this.load.on('complete', this.onQueueComplete, this);
+    for (const pack of Object.keys(packs) as Pack[]) this.queuePack(pack);
+    const backgrounds = new Set<string>();
+    for (const level of LEVELS) {
+      const bg = level.background;
+      if (bg.type === 'image' && bg.key.startsWith('bg_level_') && bg.key !== 'bg_level_1') {
+        backgrounds.add(bg.key);
       }
-      this.loadedPacks.add(pack);
-      if (pack === 'level') createAnimations.call(this);
-      resume?.();
-    });
+    }
+    for (const key of backgrounds) this.load.image(key, `assets/backgrounds/${key}.webp`);
     this.load.start();
+  }
+
+  private queuePack(pack: Pack): void {
+    const current = this.packFiles.get(pack);
+    if (current && !current.failed) return;
+    // A retry must still wait for sibling files that were already in flight.
+    const keys = current?.keys ?? new Set<string>();
+    const track = (key: string) => keys.add(key);
+    this.load.on('addfile', track);
+    packs[pack].call(this);
+    this.load.off('addfile', track);
+    this.packFiles.set(pack, { keys, total: keys.size, failed: false });
+    if (!keys.size && pack === 'level') createAnimations.call(this);
+  }
+
+  // Phaser consumes its pending Set in insertion order. Leave in-flight requests alone.
+  private prioritize(keys: Set<string>): void {
+    const queue = this.load.list;
+    for (const file of Array.from(queue)) {
+      if (keys.has(file.key)) continue;
+      queue.delete(file);
+      queue.add(file);
+    }
+  }
+
+  private showPackProgress(pack: Pack): void {
+    const { keys, total } = this.packFiles.get(pack)!;
+    const overlay = document.getElementById('asset-progress')!;
+    overlay.textContent = this.t.loadingForest + ' ' + Math.round(100 * (1 - keys.size / total)) + '%';
+    overlay.hidden = false;
+  }
+
+  private onPackFile(key: string): void {
+    for (const [pack, { keys }] of this.packFiles) {
+      if (!keys.delete(key)) continue;
+      if (!keys.size && pack === 'level') createAnimations.call(this);
+      if (this.pendingNavigation?.pack !== pack) return;
+      if (keys.size) return this.showPackProgress(pack);
+      const { navigate } = this.pendingNavigation;
+      this.pendingNavigation = undefined;
+      document.getElementById('asset-progress')!.hidden = true;
+      navigate();
+      return;
+    }
+  }
+
+  private onPackError(file: Phaser.Loader.File): void {
+    for (const [pack, { keys }] of this.packFiles) {
+      if (keys.has(file.key)) this.failPack(pack);
+    }
+  }
+
+  private onQueueComplete(): void {
+    // Decode errors can finish without a filecomplete event.
+    for (const [pack, { keys }] of this.packFiles) {
+      if (keys.size) this.failPack(pack);
+    }
+  }
+
+  private failPack(pack: Pack): void {
+    this.packFiles.get(pack)!.failed = true;
+    if (this.pendingNavigation?.pack !== pack) return;
+    this.pendingNavigation = undefined;
+    document.getElementById('asset-progress')!.hidden = true;
+    gameBus.emit('hud:toast', this.saveData.language === 'ru' ? 'Ошибка загрузки. Повторите попытку' : 'Loading failed. Try again', '#ffe885');
+  }
+
+  private ensurePack(pack: Pack, navigate: () => void): boolean {
+    if (this.pendingNavigation) return false;
+    this.queuePack(pack);
+    const { keys } = this.packFiles.get(pack)!;
+    if (!keys.size) return true;
+    this.pendingNavigation = { pack, navigate };
+    this.prioritize(keys);
+    this.showPackProgress(pack);
+    if (!this.load.isLoading()) this.load.start();
     return false;
   }
 
@@ -1626,7 +1697,8 @@ export class GameScene extends Phaser.Scene {
       this.pendingChestOpenEpisode = this.episodeIndex;
     }
     this.setScreen('selector');
-    this.ensurePack('level');
+    const levelFiles = this.packFiles.get('level');
+    if (levelFiles?.keys.size) this.prioritize(levelFiles.keys);
   }
 
   private openSettings(): void {
