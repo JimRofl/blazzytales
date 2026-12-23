@@ -133,8 +133,8 @@ export class BootScene extends Phaser.Scene {
 
     if (document.fonts) {
       void Promise.all([
-        document.fonts.load("40020px 'Baloo Cyrillic'"),
-        document.fonts.load("40024px 'Baloo Cyrillic'", 'Приключения'),
+        document.fonts.load("400 20px 'Baloo Cyrillic'"),
+        document.fonts.load("400 24px 'Baloo Cyrillic'", 'Приключения'),
         document.fonts.ready,
       ]).then(() => {
         if (label.active) {
@@ -221,10 +221,10 @@ export class BootScene extends Phaser.Scene {
       if (document.fonts) {
         await Promise.race([
           Promise.all([
-            document.fonts.load("40016px 'Baloo Cyrillic'"),
-            document.fonts.load("40024px 'Baloo Cyrillic'"),
+            document.fonts.load("400 16px 'Baloo Cyrillic'"),
+            document.fonts.load("400 24px 'Baloo Cyrillic'"),
             document.fonts.load(
-              "40032px 'Baloo Cyrillic'",
+              "400 32px 'Baloo Cyrillic'",
               'Приключения Играть Уровень пройден Победа Босс повержен Уровень провален Закончились жизни Селектор Дальше Заново'
             ),
             document.fonts.ready,

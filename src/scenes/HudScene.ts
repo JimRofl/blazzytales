@@ -3546,7 +3546,7 @@ export class HudScene extends Phaser.Scene {
     if (!ctx) return upper;
 
     const maxWidthAt = (px: number): number => {
-      ctx.font = `400${px}px 'Baloo Cyrillic', sans-serif`;
+      ctx.font = `400 ${px}px 'Baloo Cyrillic', sans-serif`;
       let widest = 0;
       for (const str of texts) {
         const w = ctx.measureText(str).width;
@@ -7402,7 +7402,7 @@ export class HudScene extends Phaser.Scene {
     const letterSpacing = 1.5;
 
     const measureChars = (px: number): { chars: string[]; widths: number[]; total: number } => {
-      ctx.font = `400${px}px 'Baloo Cyrillic', sans-serif`;
+      ctx.font = `400 ${px}px 'Baloo Cyrillic', sans-serif`;
       const chars = Array.from(titleText);
       const widths = chars.map((c) => ctx.measureText(c).width);
       const total =
@@ -7422,7 +7422,7 @@ export class HudScene extends Phaser.Scene {
     const apexY = 108;
     const arcCenterY = apexY + arcRadius;
 
-    ctx.font = `400${fontSize}px 'Baloo Cyrillic', sans-serif`;
+    ctx.font = `400 ${fontSize}px 'Baloo Cyrillic', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
