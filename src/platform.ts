@@ -1,5 +1,6 @@
 import { countStarMaskBits, detectDeviceLanguage, EPISODE_COUNT, type Language } from './i18n';
 import type { EpisodeProgress, SaveData } from './types';
+import { DEFAULT_FLAME_UPGRADES, sanitizeFlameUpgrades } from './upgrades';
 
 const SAVE_KEY = 'puggy_leap_save_v1';
 export const MAX_LEVELS = 15;
@@ -45,7 +46,7 @@ export function createDefaultEpisodes(): Record<string, EpisodeProgress> {
 }
 
 export const DEFAULT_SAVE: SaveData = {
-  schemaVersion: 9,
+  schemaVersion: 11,
   coins: 0,
   bestLevel: 1,
   unlockedLevel: 1,
@@ -54,6 +55,7 @@ export const DEFAULT_SAVE: SaveData = {
   levelStarMasks: {},
   currentEpisode: 0,
   episodes: createDefaultEpisodes(),
+  flameUpgrades: { ...DEFAULT_FLAME_UPGRADES },
   orbsUnlockedCheat: false,
   muted: false,
   musicVolume: 0.15,
@@ -218,6 +220,16 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
   }
   const levelFailPoseBag = Array.from(failPoseBagSet);
 
+  const rawUpgrades =
+    prevSchemaVersion < 11 && src.flameUpgrades && typeof src.flameUpgrades === 'object'
+      ? {
+          reload: typeof src.flameUpgrades.reload === 'number' ? Math.max(0, src.flameUpgrades.reload - 1) : 0,
+          range: typeof src.flameUpgrades.range === 'number' ? Math.max(0, src.flameUpgrades.range - 1) : 0,
+          speed: typeof src.flameUpgrades.speed === 'number' ? Math.max(0, src.flameUpgrades.speed - 1) : 0,
+          power: typeof src.flameUpgrades.power === 'number' ? Math.max(0, src.flameUpgrades.power - 1) : 0,
+        }
+      : src.flameUpgrades;
+
   return {
     schemaVersion: DEFAULT_SAVE.schemaVersion,
     coins,
@@ -228,6 +240,7 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     levelStarMasks: { ...ep1.levelStarMasks },
     currentEpisode,
     episodes,
+    flameUpgrades: sanitizeFlameUpgrades(rawUpgrades),
     orbsUnlockedCheat: Boolean(src.orbsUnlockedCheat),
     muted: Boolean(src.muted),
     musicVolume,
@@ -350,8 +363,16 @@ function safeLocalSet(key: string, value: unknown): void {
   }
 }
 
+// Keep the path-scoped save used by the standalone Pillowfort SDK in earlier builds.
+const storageKey = 'pillowfort:storage:v1:' + (window.location.pathname || 'default');
+
+function readLocalSave(): Partial<SaveData> {
+  const records = safeLocalGet<Record<string, Partial<SaveData>>>(storageKey, {});
+  return records?.[SAVE_KEY] ?? safeLocalGet<Partial<SaveData>>(SAVE_KEY, {});
+}
+
 export function getInitialLanguage(): Language {
-  const localSave = safeLocalGet<Partial<SaveData>>(SAVE_KEY, {});
+  const localSave = readLocalSave();
   if (localSave?.languageManual === true && (localSave.language === 'ru' || localSave.language === 'en')) {
     return localSave.language;
   }
@@ -376,7 +397,7 @@ export async function loadSaveData(): Promise<SaveData> {
     // Fall back gracefully
   }
 
-  const localSave = safeLocalGet<Partial<SaveData>>(SAVE_KEY, {});
+  const localSave = readLocalSave();
   return sanitizeSaveData(localSave);
 }
 
@@ -385,14 +406,21 @@ export function persistSaveData(data: SaveData): void {
   if (storage) {
     void storage.set(SAVE_KEY, data).catch(() => {});
   } else {
-    safeLocalSet(SAVE_KEY, data);
+    const records = safeLocalGet<Record<string, unknown>>(storageKey, {});
+    safeLocalSet(storageKey, { ...records, [SAVE_KEY]: data });
   }
 }
 
 export function registerAutoSave(getSnapshot: () => { save: SaveData }): () => void {
   const storage = window.pillowfort?.storage;
   if (!storage?.onAutoSave) {
-    return () => {};
+    const save = () => persistSaveData(getSnapshot().save);
+    const timer = window.setInterval(save, 10000);
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', save);
+    };
   }
   return storage.onAutoSave(
     () => {

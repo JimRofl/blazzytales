@@ -1,3 +1,4 @@
+import { packs, Pack, createAnimations } from './packs';
 import Phaser from 'phaser';
 import { AudioManager } from '../audio';
 import { computeSafeZoneCoverScale, getLogicalSize, getRenderDpr } from '../display';
@@ -28,7 +29,22 @@ import {
   setTouchControls,
 } from '../platform';
 import { resetTouchInput, touchInputState } from '../touchInput';
-import type { EpisodeProgress, FlameStats, HudState, SaveData, ScreenState } from '../types';
+import type {
+  EpisodeProgress,
+  FlameStats,
+  FlameUpgradeId,
+  FlameUpgrades,
+  HudState,
+  SaveData,
+  ScreenState,
+} from '../types';
+import {
+  computeFlameStatsFromUpgrades,
+  DEFAULT_FLAME_UPGRADES,
+  getFlameUpgradeNextCost,
+  MAX_FLAME_UPGRADE_LEVEL,
+  sanitizeFlameUpgrades,
+} from '../upgrades';
 
 const GRAVITY_Y = 1280;
 const MOVE_SPEED = 248;
@@ -484,9 +500,12 @@ export class GameScene extends Phaser.Scene {
         levelStarMasks: { ...episodes['1'].levelStarMasks },
         currentEpisode: Phaser.Math.Clamp(data.save.currentEpisode ?? 0, 0, EPISODE_COUNT - 1),
         episodes,
+        flameUpgrades: sanitizeFlameUpgrades(data.save.flameUpgrades),
         language: data.save.language === 'ru' ? 'ru' : 'en',
         languageManual: Boolean(data.save.languageManual),
       };
+    } else {
+      this.saveData.flameUpgrades = sanitizeFlameUpgrades(this.saveData.flameUpgrades);
     }
     this.syncDocumentLanguage();
     this.screen = 'title';
@@ -494,7 +513,9 @@ export class GameScene extends Phaser.Scene {
     this.levelIndex = 0;
     this.maxLives = DEFAULT_MAX_LIVES;
     this.lives = this.maxLives;
-    this.flameStats = { ...DEFAULT_FLAME_STATS };
+    this.flameStats = computeFlameStatsFromUpgrades(
+      sanitizeFlameUpgrades(this.saveData.flameUpgrades)
+    );
     this.hasKey = false;
     this.starsCollected = 0;
     this.starsTotal = 0;
@@ -587,12 +608,11 @@ export class GameScene extends Phaser.Scene {
     );
     this.physics.world.gravity.y = GRAVITY_Y;
 
-    this.createParallaxBackground();
+    this.physics.world.pause();
     this.levelGroup = this.add.group();
 
     this.setupInputs();
     this.bindUiEvents();
-    this.buildLevel(0);
     this.updateCameraLayout();
 
     // Ambient floating forest fireflies/pollen
@@ -685,8 +705,6 @@ export class GameScene extends Phaser.Scene {
     const w = this.scale.width;
     const h = this.scale.height;
     this.bgImage = this.add.image(w * 0.5, h * 0.5, 'bg_level_1').setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(-20);
-    this.bgSky = this.add.tileSprite(0, 0, w, h, 'forest_sky').setOrigin(0, 0).setScrollFactor(0).setDepth(-20).setVisible(false);
-    this.bgMid = this.add.tileSprite(0, 0, w, h, 'forest_mid').setOrigin(0, 0).setScrollFactor(0).setDepth(-10).setVisible(false);
     this.bgOverlay = this.add.rectangle(w * 0.5, h * 0.5, w, h, 0x000000, 0).setScrollFactor(0).setDepth(-5).setVisible(false);
     this.layoutParallax();
   }
@@ -708,7 +726,7 @@ export class GameScene extends Phaser.Scene {
               this.layoutParallax();
             }
           });
-          this.load.image(bg.key, `assets/backgrounds/${bg.key}.jpg`);
+          this.load.image(bg.key, `assets/backgrounds/${bg.key}.webp`);
           if (!this.load.isLoading()) {
             this.load.start();
           }
@@ -1341,7 +1359,9 @@ export class GameScene extends Phaser.Scene {
   };
 
   private onUiCheatDelta = (kind: 'heart' | 'star' | 'coin', delta: number): void => {
-    if (this.screen !== 'playing' || this.celebrating) return;
+    const allowedInMenuCoinHud =
+      kind === 'coin' && (this.screen === 'selector' || this.screen === 'character');
+    if (!allowedInMenuCoinHud && (this.screen !== 'playing' || this.celebrating)) return;
     this.audio?.unlockAndStartBgm();
 
     let changed = false;
@@ -1405,6 +1425,11 @@ export class GameScene extends Phaser.Scene {
     persistSaveData(this.saveData);
   };
 
+  private onUiBuyFlameUpgrade = (id: FlameUpgradeId): void => {
+    this.audio?.unlockAndStartBgm();
+    this.buyFlameUpgrade(id);
+  };
+
   private bindUiEvents(): void {
     gameBus.on('ui:start', this.onUiStart);
     gameBus.on('ui:open-selector', this.onUiOpenSelector);
@@ -1434,6 +1459,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:fire-flame', this.onUiFireFlame);
     gameBus.on('ui:cheat-delta', this.onUiCheatDelta);
     gameBus.on('ui:chest-opened', this.onUiChestOpened);
+    gameBus.on('ui:buy-flame-upgrade', this.onUiBuyFlameUpgrade);
   }
 
   private unbindUiEvents(): void {
@@ -1465,6 +1491,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:fire-flame', this.onUiFireFlame);
     gameBus.off('ui:cheat-delta', this.onUiCheatDelta);
     gameBus.off('ui:chest-opened', this.onUiChestOpened);
+    gameBus.off('ui:buy-flame-upgrade', this.onUiBuyFlameUpgrade);
   }
 
   private handleMenuConfirm(): void {
@@ -1556,24 +1583,95 @@ export class GameScene extends Phaser.Scene {
     this.emitHudState();
   }
 
+  private loadedPacks = new Set<Pack>();
+  private pendingNavigation?: () => void;
+
+  // A selector visit warms up the level pack. A tap during loading joins that request.
+  private ensurePack(pack: Pack, navigate?: () => void): boolean {
+    if (this.loadedPacks.has(pack)) return true;
+    const overlay = document.getElementById('asset-progress')!;
+    const progress = (value: number) => {
+      overlay.textContent = this.t.loadingForest + ' ' + Math.round(value * 100) + '%';
+    };
+    if (navigate && !this.pendingNavigation) {
+      this.pendingNavigation = navigate;
+      overlay.hidden = false;
+      progress(this.load.isLoading() ? this.load.progress : 0);
+    }
+    if (this.load.isLoading()) return false;
+
+    packs[pack].call(this);
+    this.load.on('progress', progress);
+    this.load.once('complete', (_loader: Phaser.Loader.LoaderPlugin, _ok: number, failed: number) => {
+      this.load.off('progress', progress);
+      const resume = this.pendingNavigation;
+      this.pendingNavigation = undefined;
+      overlay.hidden = true;
+      if (failed) {
+        if (resume) gameBus.emit('hud:toast', this.saveData.language === 'ru' ? 'Ошибка загрузки. Повторите попытку' : 'Loading failed. Try again', '#ffe885');
+        return;
+      }
+      this.loadedPacks.add(pack);
+      if (pack === 'level') createAnimations.call(this);
+      resume?.();
+    });
+    this.load.start();
+    return false;
+  }
+
   private openSelector(): void {
+    if (!this.ensurePack('selector', () => this.openSelector())) return;
     const epProg = this.getEpisodeProgress();
     if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
       this.pendingChestOpenEpisode = this.episodeIndex;
     }
     this.setScreen('selector');
+    this.ensurePack('level');
   }
 
   private openSettings(): void {
+    if (!this.ensurePack('settings', () => this.openSettings())) return;
     this.setScreen('settings');
   }
 
   private openStories(): void {
+    if (!this.ensurePack('stories', () => this.openStories())) return;
     this.setScreen('stories');
   }
 
   private openCharacter(): void {
+    if (!this.ensurePack('character', () => this.openCharacter())) return;
     this.setScreen('character');
+  }
+
+  private getFlameUpgrades(): FlameUpgrades {
+    const safe = sanitizeFlameUpgrades(this.saveData.flameUpgrades);
+    this.saveData.flameUpgrades = safe;
+    return safe;
+  }
+
+  private buyFlameUpgrade(id: FlameUpgradeId): boolean {
+    const upgrades = this.getFlameUpgrades();
+    const currentLevel = upgrades[id] ?? 0;
+    if (currentLevel >= MAX_FLAME_UPGRADE_LEVEL) {
+      return false;
+    }
+    const cost = getFlameUpgradeNextCost(id, currentLevel);
+    if (cost === null || this.saveData.coins < cost) {
+      this.audio?.playSfx('sfx_warning', 0.62);
+      return false;
+    }
+    this.saveData.coins = Math.max(0, this.saveData.coins - cost);
+    upgrades[id] = Math.min(MAX_FLAME_UPGRADE_LEVEL, currentLevel + 1);
+    this.saveData.flameUpgrades = { ...upgrades };
+    this.flameStats = computeFlameStatsFromUpgrades(this.saveData.flameUpgrades);
+    if (this.flameCooldown > this.flameStats.cooldown) {
+      this.flameCooldown = this.flameStats.cooldown;
+    }
+    persistSaveData(this.saveData);
+    this.audio?.playSfx('sfx_cash_register', 0.72);
+    this.emitHudState();
+    return true;
   }
 
   private getTotalCollectedStars(): number {
@@ -1600,11 +1698,13 @@ export class GameScene extends Phaser.Scene {
       levelStarMasks: {},
       currentEpisode: 0,
       episodes: createDefaultEpisodes(),
+      flameUpgrades: { ...DEFAULT_FLAME_UPGRADES },
       orbsUnlockedCheat: false,
       muted: this.saveData.muted,
       language: detectDeviceLanguage(),
       languageManual: false,
     };
+    this.flameStats = computeFlameStatsFromUpgrades(this.saveData.flameUpgrades!);
     const wasMuted = this.saveData.muted;
     this.audio?.setMusicVolume(this.saveData.musicVolume);
     this.audio?.setSfxVolume(this.saveData.sfxVolume);
@@ -1692,6 +1792,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private selectLevel(idx: number): void {
+    if (!this.ensurePack('level', () => this.selectLevel(idx))) return;
+    if (!this.bgImage) this.createParallaxBackground();
     const clamped = Phaser.Math.Clamp(idx, 0, LEVELS.length - 1);
     this.lives = this.maxLives;
     this.enemiesDefeated = 0;
@@ -3824,8 +3926,8 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private getFlamePowerScale(damage: number): number {
-    return Phaser.Math.Clamp(1 + (Math.max(1, damage) - 1) * 0.12, 0.92, 1.48);
+  private getFlamePowerScale(_damage: number): number {
+    return 1;
   }
 
   private findActiveFlame(sprite: Phaser.Physics.Arcade.Sprite): ActiveFlame | undefined {
@@ -3892,7 +3994,7 @@ export class GameScene extends Phaser.Scene {
     const maxRange = Math.max(36, stats.range);
     const speedFactor = Phaser.Math.Clamp(speed / DEFAULT_FLAME_STATS.speed, 0.72, 2.1);
 
-    this.audio.playSfx('sfx_flame', Math.min(0.88, 0.68 + (powerScale - 1) * 0.3));
+    this.audio.playSfx('sfx_flame', 0.74, Phaser.Math.FloatBetween(0.95, 1.05));
 
     const dir: 1 | -1 = this.facingDir >= 0 ? 1 : -1;
     const mouthX = this.player.x + dir * 27;
@@ -3903,9 +4005,9 @@ export class GameScene extends Phaser.Scene {
     // 1. Crisp multi-layered muzzle burst right at the character's mouth
     this.spawnMuzzleBurst(mouthX, mouthY, dir, powerScale, speedFactor);
 
-    // 2. Main animated fireball/flame stream physics sprite
-    const baseScaleX = 0.255 * powerScale * (0.94 + Math.min(0.32, (speedFactor - 1) * 0.22));
-    const baseScaleY = 0.26 * powerScale;
+    // 2. Main animated fireball/flame stream physics sprite (constant visual size)
+    const baseScaleX = 0.255;
+    const baseScaleY = 0.26;
     const flame = this.physics.add
       .sprite(spawnX, spawnY, 'flame_stream_sheet', 0)
       .setOrigin(0.5, 0.5)
@@ -4363,8 +4465,8 @@ export class GameScene extends Phaser.Scene {
       const sy = af.baseScaleY * spawnGrow * tailTaper * (1 + 0.095 * wave2);
       af.sprite.setScale(sx, sy);
 
-      // Update deep red-orange outer aura
-      const auraStretch = 0.64 * af.powerScale * spawnGrow * tailTaper * (0.95 + Math.min(0.28, (af.speedFactor - 1) * 0.2));
+      // Update deep red-orange outer aura (constant visual size)
+      const auraStretch = 0.64 * af.powerScale * spawnGrow * tailTaper;
       af.aura.setPosition(af.sprite.x - dir * 4 * af.powerScale, af.sprite.y);
       af.aura.setScale(
         auraStretch * (1 + 0.08 * wave1),
@@ -5476,6 +5578,7 @@ export class GameScene extends Phaser.Scene {
       levelStarMasks: { ...epProg.levelStarMasks },
       flameCooldown: this.flameCooldown,
       flameCooldownMax: this.flameStats.cooldown,
+      flameUpgrades: { ...this.getFlameUpgrades() },
       bossName: level.boss ? getEpisodeDef(this.episodeIndex).bossName[lang] : undefined,
       bossHp: this.boss ? this.boss.hp : 0,
       bossMaxHp: level.boss?.maxHp ?? 0,
@@ -5531,6 +5634,7 @@ export class GameScene extends Phaser.Scene {
           levelFailPose: scene.lastLevelFailPose,
           levelFailPoseBag: [...(scene.saveData.levelFailPoseBag ?? [])],
           flameStats: { ...scene.flameStats },
+          flameUpgrades: { ...scene.getFlameUpgrades() },
           flameCooldown: Number(scene.flameCooldown.toFixed(2)),
           activeFlamesCount: scene.activeFlames.length,
           heartDropsActive: scene.heartDrops.filter((h) => h.sprite.active).length,
@@ -5599,11 +5703,7 @@ export class GameScene extends Phaser.Scene {
       },
       loadLevel(idx: number) {
         const clamped = Phaser.Math.Clamp(idx, 0, LEVELS.length - 1);
-        scene.levelIndex = clamped;
-        scene.lives = scene.maxLives;
-        scene.buildLevel(clamped);
-        scene.setScreen('playing');
-        gameBus.emit('hud:level-intro', LEVELS[scene.levelIndex].id, scene.episodeIndex + 1);
+        scene.selectLevel(clamped);
       },
       selectEpisode(epIdx: number) {
         const next = Phaser.Math.Clamp(Math.floor(epIdx), 0, EPISODE_COUNT - 1);
@@ -5631,6 +5731,9 @@ export class GameScene extends Phaser.Scene {
       },
       unlockAllOrbs() {
         scene.unlockAllOrbs();
+      },
+      buyFlameUpgrade(id: FlameUpgradeId) {
+        return scene.buyFlameUpgrade(id);
       },
       setFlameStats(partial: Partial<FlameStats>) {
         if (typeof partial.speed === 'number' && Number.isFinite(partial.speed)) {

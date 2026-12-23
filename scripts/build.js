@@ -1,3 +1,6 @@
+const fs = require('fs');
+fs.copyFileSync('node_modules/phaser/dist/phaser.min.js', 'dist/phaser-4.2.1.min.js');
+fs.copyFileSync('node_modules/phaser/LICENSE.md', 'dist/phaser-LICENSE.md');
 const esbuild = require('esbuild');
 const packageJson = require('../package.json');
 
@@ -21,6 +24,7 @@ esbuild
     entryPoints: ['src/main.ts'],
     outfile: 'dist/bundle.js',
     bundle: true,
+    minify: true,
     format: 'iife',
     platform: 'browser',
     target: ['es2020'],

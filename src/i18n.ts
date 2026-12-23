@@ -120,6 +120,31 @@ export interface Translations {
   settingsFullscreenOff: string;
   storiesTitle: string;
   characterUpgradeTitle: string;
+  charTabFlameTitle: string;
+  charTabSwordTitle: string;
+  charTabBackpackTitle: string;
+  charTabEyeTitle: string;
+  charTabSwordEmpty: string;
+  charTabSwordEmptySub: string;
+  charTabBackpackEmpty: string;
+  charTabBackpackEmptySub: string;
+  charTabEyeEmpty: string;
+  charTabEyeEmptySub: string;
+  charNotEnoughCoins: string;
+  charComingSoon: string;
+  charComingSoonHint: string;
+  charUpgradePrefix: string;
+  charUpgradeMax: string;
+  charReloadTitle: string;
+  charRangeTitle: string;
+  charSpeedTitle: string;
+  charPowerTitle: string;
+  charUnitSec: string;
+  charUnitMeter: string;
+  charUpgradeReloadDelta: (deltaSec: string) => string;
+  charUpgradeRangeDelta: (deltaM: number) => string;
+  charUpgradeSpeedDelta: (deltaPct: number) => string;
+  charUpgradePowerDelta: (deltaPower: number) => string;
   storiesLockedToast: (required: number) => string;
   toastProgressReset: string;
   toastAllUnlocked: string;
@@ -203,6 +228,31 @@ const EN: Translations = {
   settingsFullscreenOff: 'Fullscreen: OFF',
   storiesTitle: 'Stories',
   characterUpgradeTitle: 'Character Upgrade',
+  charTabFlameTitle: "Dragon's Flame",
+  charTabSwordTitle: 'Dragon Sword',
+  charTabBackpackTitle: 'Dragon Backpack',
+  charTabEyeTitle: 'Magic Amulets',
+  charTabSwordEmpty: 'No Swords Found',
+  charTabSwordEmptySub: "You haven't found any swords yet.",
+  charTabBackpackEmpty: 'No Backpacks Found',
+  charTabBackpackEmptySub: "You haven't found any backpacks yet.",
+  charTabEyeEmpty: 'No Amulets Found',
+  charTabEyeEmptySub: "You haven't found any amulets yet.",
+  charNotEnoughCoins: 'Not enough coins',
+  charComingSoon: 'Coming Soon',
+  charComingSoonHint: 'New upgrades are on the way!',
+  charUpgradePrefix: 'Upgrade: ',
+  charUpgradeMax: 'Max',
+  charReloadTitle: 'Reload Speed',
+  charRangeTitle: 'Range',
+  charSpeedTitle: 'Flight Speed',
+  charPowerTitle: 'Attack Power',
+  charUnitSec: 's',
+  charUnitMeter: 'm',
+  charUpgradeReloadDelta: (deltaSec) => `-${deltaSec} second`,
+  charUpgradeRangeDelta: (deltaM) => `+ ${deltaM} m range`,
+  charUpgradeSpeedDelta: (deltaPct) => `+ ${deltaPct} % speed`,
+  charUpgradePowerDelta: (deltaPower) => `+ ${deltaPower} power`,
   storiesLockedToast: (required) => `Collect ${required} stars to unlock!`,
   toastProgressReset: 'Progress reset!',
   toastAllUnlocked: 'All levels unlocked!',
@@ -287,6 +337,31 @@ const RU: Translations = {
   settingsFullscreenOff: 'Полный экран: ВЫКЛ',
   storiesTitle: 'Истории',
   characterUpgradeTitle: 'Прокачка персонажа',
+  charTabFlameTitle: 'Драконье Пламя',
+  charTabSwordTitle: 'Драконий Меч',
+  charTabBackpackTitle: 'Драконий рюкзак',
+  charTabEyeTitle: 'Магические Амулеты',
+  charTabSwordEmpty: 'Мечи не найдены',
+  charTabSwordEmptySub: 'Вы ещё не нашли ни одного меча.',
+  charTabBackpackEmpty: 'Рюкзаки не найдены',
+  charTabBackpackEmptySub: 'Вы ещё не нашли ни одного рюкзака.',
+  charTabEyeEmpty: 'Амулеты не найдены',
+  charTabEyeEmptySub: 'Вы ещё не нашли ни одного амулета.',
+  charNotEnoughCoins: 'У вас недостаточно монет',
+  charComingSoon: 'Скоро',
+  charComingSoonHint: 'Новые улучшения появятся совсем скоро!',
+  charUpgradePrefix: 'Улучшение: ',
+  charUpgradeMax: 'Max',
+  charReloadTitle: 'Скорость перезарядки пламени',
+  charRangeTitle: 'Дальность полёта пламени',
+  charSpeedTitle: 'Скорость полёта пламени',
+  charPowerTitle: 'Сила атаки пламени',
+  charUnitSec: 's',
+  charUnitMeter: 'm',
+  charUpgradeReloadDelta: (deltaSec) => `-${deltaSec.replace('.', ',')} секунды`,
+  charUpgradeRangeDelta: (deltaM) => `+ ${deltaM} м дальности`,
+  charUpgradeSpeedDelta: (deltaPct) => `+ ${deltaPct} % скорости`,
+  charUpgradePowerDelta: (deltaPower) => `+ ${deltaPower} сила`,
   storiesLockedToast: (required) => `Собери ${required} звёзд, чтобы открыть!`,
   toastProgressReset: 'Прогресс сброшен!',
   toastAllUnlocked: 'Все уровни открыты!',

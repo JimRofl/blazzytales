@@ -133,8 +133,8 @@ export class BootScene extends Phaser.Scene {
 
     if (document.fonts) {
       void Promise.all([
-        document.fonts.load("400 20px 'Baloo Cyrillic'"),
-        document.fonts.load("400 24px 'Baloo Cyrillic'", 'Приключения'),
+        document.fonts.load("40020px 'Baloo Cyrillic'"),
+        document.fonts.load("40024px 'Baloo Cyrillic'", 'Приключения'),
         document.fonts.ready,
       ]).then(() => {
         if (label.active) {
@@ -149,39 +149,20 @@ export class BootScene extends Phaser.Scene {
       drawProgressFill();
     });
 
-    // Backgrounds (bg_level_2..8 lazy-load immediately after boot for instant startup)
-    this.load.image('title_bg_nologo', 'assets/backgrounds/title_bg_nologo.jpg');
-    this.load.image('selector_bg', 'assets/backgrounds/selector_bg.jpg');
-    this.load.image('character_bg', 'assets/backgrounds/character_bg.jpg');
-    this.load.image('forest_sky', 'assets/backgrounds/forest_sky.png');
-    this.load.image('forest_mid', 'assets/backgrounds/forest_mid.png');
-    this.load.image('bg_level_1', 'assets/backgrounds/bg_level_1.jpg');
+    // Title background
+    this.load.image('title_bg_nologo', 'assets/backgrounds/title_bg_nologo.webp');
 
     // Menu & Selector UI assets
-    this.load.image('title_logo', 'assets/ui/title_logo.png');
+    this.load.image('title_logo', 'assets/ui/title_logo.webp');
     this.load.image('btn_menu_settings', 'assets/ui/btn_menu_settings.png');
     this.load.image('btn_menu_shop', 'assets/ui/btn_menu_shop.png');
     this.load.image('btn_menu_map', 'assets/ui/btn_menu_map.png');
     this.load.image('btn_menu_play', 'assets/ui/btn_menu_play.png');
     this.load.image('btn_exit2', 'assets/ui/btn_exit2.png');
-    this.load.image('selector_panel', 'assets/ui/selector_panel.png');
-    this.load.image('selector_title_back', 'assets/ui/selector_title_back.png');
-    this.load.image('selector_star_counter_back', 'assets/ui/selector_star_counter_back.png');
-    this.load.image('lvl_btn_gold', 'assets/ui/lvl_btn_gold.png');
-    this.load.image('lvl_btn_open', 'assets/ui/lvl_btn_open.png');
-    this.load.image('lvl_btn_locked', 'assets/ui/lvl_btn_locked.png');
-    this.load.image('lvl_btn_padlock', 'assets/ui/lvl_btn_padlock.png');
-    this.load.image('selector_star_gold', 'assets/ui/selector_star_gold.png');
-    this.load.image('selector_star_gray', 'assets/ui/selector_star_gray.png');
-    this.load.image('selector_chest_closed', 'assets/ui/selector_chest_closed.png');
-    this.load.image('selector_chest_closed_body', 'assets/ui/selector_chest_closed_body.png');
-    this.load.image('selector_chest_lock', 'assets/ui/selector_chest_lock.png');
-    this.load.image('selector_chest_open', 'assets/ui/selector_chest_open.png');
-    this.load.image('selector_guardian', 'assets/ui/selector_guardian.png');
-    this.load.image('selector_guardian_defeated', 'assets/ui/selector_guardian_defeated.png');
-    this.load.image('selector_pedestal', 'assets/ui/selector_pedestal.png');
-    this.load.image('selector_arrow_left', 'assets/ui/selector_arrow_left.png');
-    this.load.image('selector_arrow_right', 'assets/ui/selector_arrow_right.png');
+    this.load.image('selector_btn_back', 'assets/ui/selector_btn_back.png');
+    this.load.image('selector_coin_pill', 'assets/ui/selector_coin_pill.png');
+    this.load.image('selector_coin_pill_bg', 'assets/ui/selector_coin_pill_bg.png');
+    this.load.image('selector_coin_icon', 'assets/ui/selector_coin_icon.png');
     this.load.image('selector_dot_active', 'assets/ui/selector_dot_active.png');
     this.load.image('selector_dot_inactive', 'assets/ui/selector_dot_inactive.png');
 
@@ -212,121 +193,17 @@ export class BootScene extends Phaser.Scene {
     this.load.image('touch_btn_fire', 'assets/ui/touch_btn_fire.png');
     this.load.image('touch_btn_jump', 'assets/ui/touch_btn_jump.png');
 
-    // Level Complete window UI assets
-    this.load.image('lc_card', 'assets/ui/lc_card.png');
-    this.load.image('lc_ribbon', 'assets/ui/lc_ribbon.png');
-    this.load.image('lc_boss_ribbon', 'assets/ui/lc_boss_ribbon.png');
-    this.load.image('lc_boss_victory_en', 'assets/ui/lc_boss_victory_en.png');
-    this.load.image('lc_star_gold', 'assets/ui/lc_star_gold.png');
-    this.load.image('lc_star_empty', 'assets/ui/lc_star_empty.png');
-    this.load.image('lc_btn_selector', 'assets/ui/lc_btn_selector.png');
-    this.load.image('lc_btn_next', 'assets/ui/lc_btn_next.png');
-    for (let i = 1; i <= 10; i++) {
-      const num = String(i).padStart(2, '0');
-      this.load.image(`lc_blazzy_pose_${num}`, `assets/ui/lc_blazzy_pose_${num}.png`);
-    }
-    for (let i = 1; i <= 3; i++) {
-      const num = String(i).padStart(2, '0');
-      this.load.image(`lc_boss_defeat_pose_${num}`, `assets/ui/lc_boss_defeat_pose_${num}.png`);
-    }
-
-    // Level Failed window UI assets
-    this.load.image('lf_ribbon', 'assets/ui/lf_ribbon.png');
-    this.load.image('lf_hearts_empty', 'assets/ui/lf_hearts_empty.png');
-    this.load.image('lf_btn_restart', 'assets/ui/lf_btn_restart.png');
-    for (let i = 1; i <= 4; i++) {
-      const num = String(i).padStart(2, '0');
-      this.load.image(`lf_blazzy_pose_${num}`, `assets/ui/lf_blazzy_pose_${num}.png`);
-    }
-
-    // Static sprites
-    this.load.image('dragon_boy_idle', 'assets/sprites/dragon_boy_idle.png');
-    this.load.image('dragon_boy_happy', 'assets/sprites/dragon_boy_happy.png');
-    this.load.image('dragon_boy_key_raise', 'assets/sprites/dragon_boy_key_raise.png');
-    this.load.image('hedgehog', 'assets/sprites/hedgehog.png');
-    this.load.image('bat', 'assets/sprites/bat.png');
-    this.load.image('boss_bull', 'assets/sprites/boss_bull.png');
-    this.load.image('checkpoint_pole_v3', 'assets/sprites/checkpoint_pole_v3.png');
-    this.load.image('checkpoint_flag_v3', 'assets/sprites/checkpoint_flag_v3.png');
-    this.load.image('earth_block', 'assets/sprites/earth_block.png');
-    this.load.image('moving_platform', 'assets/sprites/moving_platform.png');
-    this.load.image('mushroom_pad', 'assets/sprites/mushroom_pad.png');
-    this.load.image('golden_key', 'assets/sprites/golden_key.png');
-    this.load.image('falling_rock', 'assets/sprites/falling_rock.png');
-    this.load.image('berry_gem', 'assets/sprites/berry_gem.png');
     this.load.image('door_arch', 'assets/sprites/door_arch.png');
     this.load.image('door_glow', 'assets/sprites/door_glow.png');
     this.load.image('door_leaf', 'assets/sprites/door_leaf.png');
     this.load.image('door_leaf_open', 'assets/sprites/door_leaf_open.png');
     this.load.image('door_lock', 'assets/sprites/door_lock.png');
-
-    // Spritesheets
-    this.load.spritesheet('dragon_boy_run_sheet', 'assets/sprites/dragon_boy_run_sheet_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('dragon_boy_jump_sheet', 'assets/sprites/dragon_boy_jump_sheet_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('dragon_boy_flame_sheet', 'assets/sprites/dragon_boy_flame_sheet_2x1.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('boss_bull_charge_anim', 'assets/sprites/boss_bull_charge_anim_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('boss_bull_angry_anim', 'assets/sprites/boss_bull_angry_anim_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('boss_bull_jump_ram_anim', 'assets/sprites/boss_bull_jump_ram_anim_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('bat_fly_anim', 'assets/sprites/bat_fly_anim_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('exit_door', 'assets/sprites/exit_door_sheet_2x1.png', {
-      frameWidth: 256,
-      frameHeight: 256,
-    });
-    this.load.spritesheet('hedgehog_walk', 'assets/sprites/hedgehog_walk_8x4.png', {
-      frameWidth: 256,
-      frameHeight: 256,
-    });
-    this.load.spritesheet('golden_key_anim', 'assets/sprites/golden_key_anim_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-    this.load.spritesheet('berry_gem_anim', 'assets/sprites/berry_gem_anim_8x4.png', {
-      frameWidth: 512,
-      frameHeight: 512,
-    });
-
-    // Audio
+    this.load.image('lc_star_gold', 'assets/ui/lc_star_gold.png');
     this.load.audio('bgm_menu', 'assets/audio/bgm_menu.mp3');
-    this.load.audio('bgm_forest', 'assets/audio/bgm_forest.mp3');
-    this.load.audio('bgm_boss', 'assets/audio/bgm_boss.mp3');
-    this.load.audio('sfx_jump', 'assets/audio/sfx_jump.wav');
-    this.load.audio('sfx_bounce', 'assets/audio/sfx_bounce.wav');
-    this.load.audio('sfx_key', 'assets/audio/sfx_key.wav');
-    this.load.audio('sfx_door', 'assets/audio/sfx_door.wav');
-    this.load.audio('sfx_gem', 'assets/audio/sfx_gem.wav');
-    this.load.audio('sfx_hurt', 'assets/audio/sfx_hurt.wav');
-    this.load.audio('sfx_rock_warn', 'assets/audio/sfx_rock_warn.wav');
     this.load.audio('sfx_click', 'assets/audio/sfx_click.wav');
-    this.load.audio('sfx_flame', 'assets/audio/sfx_flame.wav');
-    this.load.audio('sfx_enemy_poof', 'assets/audio/sfx_enemy_poof.wav');
-    this.load.audio('sfx_checkpoint', 'assets/audio/sfx_checkpoint.wav');
-    this.load.audio('sfx_boss_charge', 'assets/audio/sfx_boss_charge.wav');
-    this.load.audio('sfx_boss_hit', 'assets/audio/sfx_boss_hit.wav');
-    this.load.audio('sfx_level_complete', 'assets/audio/sfx_level_complete.wav');
-    this.load.audio('sfx_boss_victory', 'assets/audio/sfx_boss_victory.wav');
-    this.load.audio('sfx_level_fail', 'assets/audio/sfx_level_fail.wav');
     this.load.audio('sfx_star_place', 'assets/audio/sfx_star_place.wav');
+    this.load.audio('sfx_cash_register', 'assets/audio/sfx_cash_register.wav');
+    this.load.audio('sfx_warning', 'assets/audio/sfx_warning.wav');
   }
 
   public async create(): Promise<void> {
@@ -337,17 +214,17 @@ export class BootScene extends Phaser.Scene {
     }
 
     this.createParticleTextures();
-    this.createAnimations();
 
-    // Explicitly trigger and await Baloo Cyrillic (700) before creating HudScene text
+
+    // Explicitly trigger and await Baloo Cyrillic (400) before creating HudScene text
     try {
       if (document.fonts) {
         await Promise.race([
           Promise.all([
-            document.fonts.load("400 16px 'Baloo Cyrillic'"),
-            document.fonts.load("400 24px 'Baloo Cyrillic'"),
+            document.fonts.load("40016px 'Baloo Cyrillic'"),
+            document.fonts.load("40024px 'Baloo Cyrillic'"),
             document.fonts.load(
-              "400 32px 'Baloo Cyrillic'",
+              "40032px 'Baloo Cyrillic'",
               'Приключения Играть Уровень пройден Победа Босс повержен Уровень провален Закончились жизни Селектор Дальше Заново'
             ),
             document.fonts.ready,
@@ -407,6 +284,144 @@ export class BootScene extends Phaser.Scene {
         ctx.quadraticCurveTo(14, 14, 16, 2);
         ctx.closePath();
         ctx.fill();
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // Crisp 4-point magical star sparkle (64x64 POT, slender concave diamond rays with rich golden glow)
+    if (!this.textures.exists('magic_star_4pt')) {
+      const tex = this.textures.createCanvas('magic_star_4pt', 64, 64);
+      if (tex) {
+        const ctx = tex.getContext();
+        this.enableHighQualitySmoothing(ctx);
+        ctx.clearRect(0, 0, 64, 64);
+
+        // Soft warm golden halo
+        const aura = ctx.createRadialGradient(32, 32, 0, 32, 32, 24);
+        aura.addColorStop(0, 'rgba(255, 220, 80, 0.72)');
+        aura.addColorStop(0.45, 'rgba(255, 175, 32, 0.28)');
+        aura.addColorStop(1, 'rgba(255, 150, 20, 0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 0, 64, 64);
+
+        // Outer rich gold 4-point star
+        ctx.fillStyle = '#ffb82e';
+        ctx.beginPath();
+        ctx.moveTo(32, 2);
+        ctx.quadraticCurveTo(36, 28, 62, 32);
+        ctx.quadraticCurveTo(36, 36, 32, 62);
+        ctx.quadraticCurveTo(28, 36, 2, 32);
+        ctx.quadraticCurveTo(28, 28, 32, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Mid bright lemon-gold layer
+        ctx.fillStyle = '#ffe875';
+        ctx.beginPath();
+        ctx.moveTo(32, 7);
+        ctx.quadraticCurveTo(34.5, 29.5, 57, 32);
+        ctx.quadraticCurveTo(34.5, 34.5, 32, 57);
+        ctx.quadraticCurveTo(29.5, 34.5, 7, 32);
+        ctx.quadraticCurveTo(29.5, 29.5, 32, 7);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp pure-white inner diamond star core
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(32, 14);
+        ctx.quadraticCurveTo(33.4, 30.6, 50, 32);
+        ctx.quadraticCurveTo(33.4, 33.4, 32, 50);
+        ctx.quadraticCurveTo(30.6, 33.4, 14, 32);
+        ctx.quadraticCurveTo(30.6, 30.6, 32, 14);
+        ctx.closePath();
+        ctx.fill();
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // Crisp 5-point magical star (64x64 POT, sharp fairy-tale golden star silhouette)
+    if (!this.textures.exists('magic_star_5pt')) {
+      const tex = this.textures.createCanvas('magic_star_5pt', 64, 64);
+      if (tex) {
+        const ctx = tex.getContext();
+        this.enableHighQualitySmoothing(ctx);
+        ctx.clearRect(0, 0, 64, 64);
+
+        const aura = ctx.createRadialGradient(32, 32, 0, 32, 32, 26);
+        aura.addColorStop(0, 'rgba(255, 215, 75, 0.65)');
+        aura.addColorStop(0.5, 'rgba(255, 165, 25, 0.24)');
+        aura.addColorStop(1, 'rgba(255, 145, 20, 0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 0, 64, 64);
+
+        const drawFiveStar = (outerR: number, innerR: number, fillStyle: string): void => {
+          ctx.fillStyle = fillStyle;
+          ctx.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const ang = -Math.PI * 0.5 + (i * Math.PI) / 5;
+            const r = i % 2 === 0 ? outerR : innerR;
+            const x = 32 + Math.cos(ang) * r;
+            const y = 32 + Math.sin(ang) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fill();
+        };
+
+        drawFiveStar(28, 11.5, '#ffae1f');
+        drawFiveStar(23, 9.0, '#ffe66d');
+        drawFiveStar(15, 5.8, '#ffffff');
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // Soft ethereal magical glow with delicate starlight rays (128x128 POT)
+    if (!this.textures.exists('magic_tab_glow')) {
+      const tex = this.textures.createCanvas('magic_tab_glow', 128, 128);
+      if (tex) {
+        const ctx = tex.getContext();
+        this.enableHighQualitySmoothing(ctx);
+        ctx.clearRect(0, 0, 128, 128);
+
+        // Wide, silky-smooth radial glow (no hard edge)
+        const baseGlow = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+        baseGlow.addColorStop(0, 'rgba(255, 250, 220, 0.62)');
+        baseGlow.addColorStop(0.32, 'rgba(255, 224, 120, 0.34)');
+        baseGlow.addColorStop(0.66, 'rgba(255, 192, 68, 0.12)');
+        baseGlow.addColorStop(1, 'rgba(255, 175, 50, 0)');
+        ctx.fillStyle = baseGlow;
+        ctx.fillRect(0, 0, 128, 128);
+
+        // Subtle 8-ray magical starlight sheen
+        ctx.save();
+        ctx.translate(64, 64);
+        for (let r = 0; r < 8; r++) {
+          ctx.save();
+          ctx.rotate((r * Math.PI) / 4);
+          const rayLen = r % 2 === 0 ? 58 : 42;
+          const rayW = r % 2 === 0 ? 5 : 3.5;
+          const rayGrad = ctx.createLinearGradient(0, 0, rayLen, 0);
+          rayGrad.addColorStop(0, 'rgba(255, 252, 230, 0.36)');
+          rayGrad.addColorStop(0.55, 'rgba(255, 230, 140, 0.14)');
+          rayGrad.addColorStop(1, 'rgba(255, 210, 90, 0)');
+          ctx.fillStyle = rayGrad;
+          ctx.beginPath();
+          ctx.moveTo(0, -rayW);
+          ctx.lineTo(rayLen, 0);
+          ctx.lineTo(0, rayW);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+
         tex.refresh();
         tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
       }
@@ -1516,213 +1531,6 @@ export class BootScene extends Phaser.Scene {
         tex.refresh();
         tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
       }
-    }
-  }
-
-  private createAnimations(): void {
-    if (!this.anims.exists('dragon_boy_run_start')) {
-      this.anims.create({
-        key: 'dragon_boy_run_start',
-        frames: this.anims.generateFrameNumbers('dragon_boy_run_sheet', {
-          frames: [0, 1, 2, 3],
-        }),
-        frameRate: 18,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('dragon_boy_run_loop')) {
-      this.anims.create({
-        key: 'dragon_boy_run_loop',
-        frames: this.anims.generateFrameNumbers('dragon_boy_run_sheet', {
-          frames: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-        }),
-        frameRate: 14,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('dragon_boy_run_stop')) {
-      this.anims.create({
-        key: 'dragon_boy_run_stop',
-        frames: this.anims.generateFrameNumbers('dragon_boy_run_sheet', {
-          frames: [23, 24, 25],
-        }),
-        frameRate: 18,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('dragon_boy_jump_rise')) {
-      this.anims.create({
-        key: 'dragon_boy_jump_rise',
-        frames: this.anims.generateFrameNumbers('dragon_boy_jump_sheet', {
-          frames: [1, 2, 3, 4, 7, 8, 9],
-        }),
-        frameRate: 16,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('dragon_boy_jump_apex')) {
-      this.anims.create({
-        key: 'dragon_boy_jump_apex',
-        frames: this.anims.generateFrameNumbers('dragon_boy_jump_sheet', {
-          frames: [9, 10, 11],
-        }),
-        frameRate: 10,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('dragon_boy_jump_fall')) {
-      this.anims.create({
-        key: 'dragon_boy_jump_fall',
-        frames: this.anims.generateFrameNumbers('dragon_boy_jump_sheet', {
-          frames: [12, 13, 14, 15, 16, 18],
-        }),
-        frameRate: 14,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('dragon_boy_jump_land')) {
-      this.anims.create({
-        key: 'dragon_boy_jump_land',
-        frames: this.anims.generateFrameNumbers('dragon_boy_jump_sheet', {
-          frames: [19, 20, 21, 22, 25, 26, 27],
-        }),
-        frameRate: 22,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('dragon_boy_breath')) {
-      this.anims.create({
-        key: 'dragon_boy_breath',
-        frames: this.anims.generateFrameNumbers('dragon_boy_flame_sheet', {
-          frames: [0, 1, 1, 1, 0],
-        }),
-        frameRate: 15,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('flame_stream_loop')) {
-      this.anims.create({
-        key: 'flame_stream_loop',
-        frames: Array.from({ length: 8 }, (_, frame) => ({
-          key: 'flame_stream_sheet',
-          frame,
-        })),
-        frameRate: 22,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('hedgehog_patrol')) {
-      this.anims.create({
-        key: 'hedgehog_patrol',
-        frames: this.anims.generateFrameNumbers('hedgehog_walk', { start: 6, end: 21 }),
-        frameRate: 12,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('key_float')) {
-      this.anims.create({
-        key: 'key_float',
-        frames: this.anims.generateFrameNumbers('golden_key_anim', { start: 0, end: 23 }),
-        frameRate: 10,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('star_float')) {
-      this.anims.create({
-        key: 'star_float',
-        frames: this.anims.generateFrameNumbers('berry_gem_anim', { start: 0, end: 23 }),
-        frameRate: 10,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('boss_bull_charge')) {
-      this.anims.create({
-        key: 'boss_bull_charge',
-        frames: this.anims.generateFrameNumbers('boss_bull_charge_anim', {
-          frames: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-        }),
-        frameRate: 14,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('boss_bull_angry')) {
-      this.anims.create({
-        key: 'boss_bull_angry',
-        frames: this.anims.generateFrameNumbers('boss_bull_angry_anim', {
-          start: 3,
-          end: 18,
-        }),
-        frameRate: 14,
-        repeat: -1,
-      });
-    }
-
-    if (!this.anims.exists('boss_bull_recover')) {
-      this.anims.create({
-        key: 'boss_bull_recover',
-        frames: this.anims.generateFrameNumbers('boss_bull_angry_anim', {
-          frames: [24, 25, 26, 27],
-        }),
-        frameRate: 10,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('boss_bull_jump_windup')) {
-      this.anims.create({
-        key: 'boss_bull_jump_windup',
-        frames: this.anims.generateFrameNumbers('boss_bull_jump_ram_anim', {
-          frames: [2, 3, 4, 5, 6],
-        }),
-        frameRate: 12,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('boss_bull_jump_leap')) {
-      this.anims.create({
-        key: 'boss_bull_jump_leap',
-        frames: this.anims.generateFrameNumbers('boss_bull_jump_ram_anim', {
-          frames: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
-        }),
-        frameRate: 14,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('boss_bull_jump_land')) {
-      this.anims.create({
-        key: 'boss_bull_jump_land',
-        frames: this.anims.generateFrameNumbers('boss_bull_jump_ram_anim', {
-          frames: [22, 23, 24, 25, 26, 27, 28],
-        }),
-        frameRate: 14,
-        repeat: 0,
-      });
-    }
-
-    if (!this.anims.exists('bat_fly')) {
-      this.anims.create({
-        key: 'bat_fly',
-        frames: this.anims.generateFrameNumbers('bat_fly_anim', {
-          frames: [16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
-        }),
-        frameRate: 12,
-        repeat: -1,
-      });
     }
   }
 }

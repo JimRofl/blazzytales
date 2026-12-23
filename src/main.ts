@@ -262,7 +262,7 @@ if (typeof ResizeObserver !== 'undefined') {
 void Promise.all([
   document.fonts.load("400 24px 'Baloo Cyrillic'", 'Play Играть'),
   document.fonts.load("700 24px 'Balsamiq Layout Reference'", 'Play Играть'),
-]).then(() => {
+]).catch(() => undefined).then(() => {
   fontsReady = true;
   applyOrientation();
 });

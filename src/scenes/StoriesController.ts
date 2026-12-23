@@ -636,8 +636,9 @@ export class StoriesController {
       sparkles,
     };
 
+    let orbPressed = false;
     c.on('pointerover', () => {
-      if (this.phase !== 'idle') return;
+      if (this.phase !== 'idle' || orbPressed) return;
       if (unlocked) {
         this.scene.tweens.killTweensOf(c);
         this.scene.tweens.add({ targets: c, scaleX: 1.06, scaleY: 1.06, duration: 110, ease: 'Quad.easeOut' });
@@ -649,6 +650,7 @@ export class StoriesController {
     });
 
     c.on('pointerout', () => {
+      orbPressed = false;
       if (this.phase !== 'idle') return;
       this.scene.tweens.killTweensOf(c);
       this.scene.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 120, ease: 'Quad.easeOut' });
@@ -660,8 +662,22 @@ export class StoriesController {
 
     c.on('pointerdown', () => {
       if (this.phase !== 'idle') return;
+      orbPressed = true;
+      this.scene.tweens.killTweensOf(c);
+      this.scene.tweens.add({ targets: c, scaleX: 0.91, scaleY: 0.91, duration: 55, ease: 'Quad.easeOut' });
+    });
+
+    c.on('pointerup', () => {
+      if (!orbPressed || this.phase !== 'idle') return;
+      orbPressed = false;
+      this.scene.tweens.killTweensOf(c);
+      this.scene.tweens.add({ targets: c, scaleX: 1, scaleY: 1, duration: 85, ease: 'Back.easeOut' });
       if (unlocked) {
-        this.startOrbCutscene(node);
+        this.scene.time.delayedCall(75, () => {
+          if (this.phase === 'idle') {
+            this.startOrbCutscene(node);
+          }
+        });
       } else {
         this.triggerLockedShake(node);
       }

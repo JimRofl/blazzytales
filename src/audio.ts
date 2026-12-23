@@ -19,7 +19,9 @@ export type SfxKey =
   | 'sfx_level_complete'
   | 'sfx_boss_victory'
   | 'sfx_level_fail'
-  | 'sfx_star_place';
+  | 'sfx_star_place'
+  | 'sfx_cash_register'
+  | 'sfx_warning';
 
 export type BgmKey = 'bgm_menu' | 'bgm_forest' | 'bgm_boss';
 
@@ -283,7 +285,11 @@ export class AudioManager {
 
   private getWebAudioContext(): AudioContext | null {
     const ctx = (this.scene.sound as unknown as { context?: AudioContext }).context;
-    if (!ctx || ctx.state !== 'running') return null;
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    if (ctx.state !== 'running') return null;
     return ctx;
   }
 

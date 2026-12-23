@@ -31,6 +31,15 @@ export interface FlameStats {
   damage: number;
 }
 
+export type FlameUpgradeId = 'reload' | 'range' | 'speed' | 'power';
+
+export interface FlameUpgrades {
+  reload: number;
+  range: number;
+  speed: number;
+  power: number;
+}
+
 export interface EpisodeProgress {
   unlockedLevel: number;
   completedLevels: number[];
@@ -68,6 +77,7 @@ export interface HudState {
   levelStarMasks: Record<string, number>;
   flameCooldown: number;
   flameCooldownMax: number;
+  flameUpgrades: FlameUpgrades;
   bossName?: string;
   bossHp?: number;
   bossMaxHp?: number;
@@ -106,6 +116,7 @@ export interface GameHandle {
     levelStars: Record<string, number>;
     levelStarMasks: Record<string, number>;
     flameStats?: FlameStats;
+    flameUpgrades?: FlameUpgrades;
     flameCooldown?: number;
     enemiesDefeated?: number;
     enemiesRemaining?: number;
@@ -127,6 +138,7 @@ export interface GameHandle {
   openStories(): void;
   openCharacter(): void;
   unlockAllOrbs(): void;
+  buyFlameUpgrade?(id: FlameUpgradeId): boolean;
   setFlameStats?(stats: Partial<FlameStats>): FlameStats;
   triggerLevelComplete?(prevStars?: number, totalStars?: number): void;
   triggerLevelFail?(): void;
@@ -142,6 +154,7 @@ export interface SaveData {
   levelStarMasks: Record<string, number>;
   currentEpisode: number;
   episodes: Record<string, EpisodeProgress>;
+  flameUpgrades?: FlameUpgrades;
   orbsUnlockedCheat?: boolean;
   muted: boolean;
   musicVolume: number;
@@ -156,22 +169,5 @@ export interface SaveData {
 declare global {
   interface Window {
     game?: GameHandle;
-    pillowfort?: {
-      storage?: {
-        get<T = unknown>(key: string, defaultValue?: T): Promise<T | null>;
-        set<T>(key: string, value: T): Promise<T>;
-        delete(key: string): Promise<void>;
-        clear(): Promise<void>;
-        keys(): Promise<string[]>;
-        onAutoSave(
-          callback: (reason: string) => Record<string, unknown> | unknown | void | Promise<Record<string, unknown> | unknown | void>,
-          options?: { intervalMs?: number; key?: string }
-        ): () => void;
-      };
-      gamepad?: {
-        setControls(controls: Record<string, unknown> | null): void;
-      };
-      multiplayer?: unknown;
-    };
   }
 }

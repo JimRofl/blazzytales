@@ -1,5 +1,5 @@
 import EventEmitter from 'eventemitter3';
-import type { HudState } from './types';
+import type { FlameUpgradeId, HudState } from './types';
 
 export interface GameEvents {
   'hud:update': (state: HudState) => void;
@@ -36,6 +36,7 @@ export interface GameEvents {
   'ui:fire-flame': () => void;
   'ui:cheat-delta': (kind: 'heart' | 'star' | 'coin', delta: number) => void;
   'ui:chest-opened': (episodeIndex: number) => void;
+  'ui:buy-flame-upgrade': (id: FlameUpgradeId) => void;
 }
 
 export const gameBus = new EventEmitter<GameEvents>();

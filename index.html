@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <meta name="pillowfort:mobile-ready">
+  <link rel="preload" href="assets/fonts/Baloo-Cyrillic-Regular.ttf?v=9" as="font" crossorigin>
+  <link rel="preload" href="assets/fonts/BalsamiqSans-LayoutReference.ttf" as="font" crossorigin>
+  <script defer src="dist/phaser-4.2.1.min.js"></script>
+  <script defer src="dist/bundle.js?v=10"></script>
   <title>Blazzy Tales</title>
   <meta name="theme-color" content="#073c3a">
   <meta name="apple-mobile-web-app-title" content="Blazzy Tales">
@@ -123,8 +127,6 @@
       .rotate-phone { animation: none; transform: rotate(90deg); }
     }
   </style>
-  <script src="https://www.gstatic.com/pillowfort/storage/v1.js" crossorigin="anonymous"></script><script src="https://www.gstatic.com/pillowfort/touch-gamepad/v1.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/phaser@4.2.1/dist/phaser.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
   <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;opacity:0;pointer-events:none;font-family:'Baloo Cyrillic',sans-serif;font-weight:400;">Adventures are loading... Play Settings Stories Character Episode 1: Dark Forest Приключения загружаются Играть Настройки Истории Персонаж Эпизод 1: Тёмный лес 1-1 Тихая полянка Грозный Страж 1234567890 ABC</div>
@@ -136,7 +138,7 @@
       <p>Игра работает только в горизонтальной ориентации.<br>Rotate your device to landscape.</p>
     </div>
   </div>
-  <div id="build-info" aria-label="Номер сборки">Build 9</div>
-  <script src="dist/bundle.js?v=9"></script>
+  <div id="build-info" aria-label="Номер сборки">Build 10</div>
+  <div id="asset-progress" hidden role="status" style="position:fixed;inset:0;z-index:800;background:#041929aa;color:white;text-align:center;line-height:100vh;font-size:24px"></div>
 </body>
 </html>
