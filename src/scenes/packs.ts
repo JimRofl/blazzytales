@@ -67,6 +67,10 @@ export const packs = {
     for (const [key, path] of storiesAssets) this.load.image(key, path);
   },
   level(this: Phaser.Scene): void {
+    // Pre-rendered ribbon lettering avoids device-specific canvas text rendering.
+    for (const key of ['lc_title_ru', 'lc_title_en', 'lf_title_ru', 'lf_title_en', 'lc_boss_title_ru', 'lc_boss_victory_en']) {
+      this.load.image(key, `assets/ui/${key}.png`);
+    }
     this.load.image('lc_card', 'assets/ui/lc_card.png');
     this.load.image('lc_ribbon', 'assets/ui/lc_ribbon.png');
     this.load.image('lc_boss_ribbon', 'assets/ui/lc_boss_ribbon.png');

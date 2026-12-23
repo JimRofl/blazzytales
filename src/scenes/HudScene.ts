@@ -1432,11 +1432,6 @@ export class HudScene extends Phaser.Scene {
       }
     }
 
-    if (!this.textures.exists('lc_boss_victory_en')) {
-      this.load.image('lc_boss_victory_en', 'assets/ui/lc_boss_victory_en.png');
-      queued++;
-    }
-
     for (const pose of BOSS_DEFEAT_POSES) {
       if (!this.textures.exists(pose.key)) {
         this.load.image(pose.key, pose.path);
