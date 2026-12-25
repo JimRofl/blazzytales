@@ -12,7 +12,7 @@ import {
   getTranslations,
   type Translations,
 } from '../i18n';
-import { LEVELS, type LevelDef, type PointDef } from '../levels';
+import { getLevelDef, LEVELS, type LevelDef, type PointDef } from '../levels';
 import {
   createDefaultEpisodeProgress,
   createDefaultEpisodes,
@@ -88,14 +88,29 @@ const DEFAULT_FLAME_STATS: FlameStats = {
 };
 const HEDGEHOG_MAX_HP = 1;
 const BAT_MAX_HP = 2;
+const ARMADILLO_MAX_HP = 2;
+const ECHIDNA_MAX_HP = 3;
 const ENEMY_HP_BAR_W = 34;
 const ENEMY_HP_BAR_H = 4;
 const HEART_DROP_CHANCE = 0.25;
 const COIN_DROP_CHANCE = 0.25;
 const HEDGEHOG_COIN_VALUE = 1;
 const BAT_COIN_VALUE = 3;
+const ARMADILLO_COIN_VALUE = 3;
+const ECHIDNA_COIN_VALUE = 3;
 const DROP_LIFETIME = 10.0;
 const DROP_BLINK_START = 8.0;
+const WALL_TILE_SIZE = 64;
+const WALL_TILE_SCALE = WALL_TILE_SIZE / 246;
+const ARMADILLO_WALK_SCALE = 0.28;
+const ARMADILLO_BALL_SCALE = 0.21;
+const ECHIDNA_SCALE = 0.28;
+const ECHIDNA_NEEDLE_SPEED = 245;
+const ECHIDNA_NEEDLE_COUNT = 8;
+const ECHIDNA_NEEDLE_LIFETIME = 1.65;
+const SPIKE_SCALE = 0.34;
+const SPIKE_WARN_SEC = 0.45;
+const SPIKE_RETRACT_SEC = 0.25;
 
 interface FlameTrailNode {
   sprite: Phaser.GameObjects.Image;
@@ -175,6 +190,68 @@ interface BatRuntime {
   hitFlashTimer: number;
   hpBarBg: Phaser.GameObjects.Rectangle;
   hpBarFill: Phaser.GameObjects.Rectangle;
+}
+
+interface ArmadilloRuntime {
+  sprite: Phaser.Physics.Arcade.Sprite;
+  minX: number;
+  maxX: number;
+  groundY: number;
+  speed: number;
+  dir: 1 | -1;
+  state: 'walking' | 'curled';
+  stateTimer: number;
+  walkDuration: number;
+  curlDuration: number;
+  wobblePhase: number;
+  hp: number;
+  maxHp: number;
+  hitFlashTimer: number;
+  hpBarBg: Phaser.GameObjects.Rectangle;
+  hpBarFill: Phaser.GameObjects.Rectangle;
+}
+
+interface EchidnaRuntime {
+  sprite: Phaser.Physics.Arcade.Sprite;
+  minX: number;
+  maxX: number;
+  groundY: number;
+  speed: number;
+  dir: 1 | -1;
+  wobblePhase: number;
+  hp: number;
+  maxHp: number;
+  hitFlashTimer: number;
+  hpBarBg: Phaser.GameObjects.Rectangle;
+  hpBarFill: Phaser.GameObjects.Rectangle;
+}
+
+interface EchidnaNeedleRuntime {
+  sprite: Phaser.Physics.Arcade.Image;
+  age: number;
+  maxAge: number;
+}
+
+interface RetractableSpikeRuntime {
+  sprite: Phaser.GameObjects.Image;
+  socket: Phaser.GameObjects.Image;
+  x: number;
+  y: number;
+  upDuration: number;
+  downDuration: number;
+  timer: number;
+  phase: 'down' | 'warning' | 'up' | 'retracting';
+  activeHurt: boolean;
+}
+
+interface SecretWallRuntime {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  tiles: Phaser.GameObjects.Image[];
+  revealed: boolean;
+  currentAlpha: number;
 }
 
 interface HeartDropRuntime {
@@ -394,6 +471,8 @@ export class GameScene extends Phaser.Scene {
   private bgAvailY = 0;
   private levelGroup?: Phaser.GameObjects.Group;
   private platformGroup?: Phaser.Physics.Arcade.StaticGroup;
+  private solidWallGroup?: Phaser.Physics.Arcade.StaticGroup;
+  private secretWalls: SecretWallRuntime[] = [];
   private startPlatformImgs: Phaser.GameObjects.Image[] = [];
   private startPlatformCollider?: Phaser.GameObjects.Zone;
   private startPlatformBounds?: { minX: number; maxX: number; y: number };
@@ -402,6 +481,11 @@ export class GameScene extends Phaser.Scene {
   private mushrooms: MushroomRuntime[] = [];
   private hedgehogs: HedgehogRuntime[] = [];
   private bats: BatRuntime[] = [];
+  private armadillos: ArmadilloRuntime[] = [];
+  private echidnas: EchidnaRuntime[] = [];
+  private needleGroup?: Phaser.Physics.Arcade.Group;
+  private echidnaNeedles: EchidnaNeedleRuntime[] = [];
+  private retractableSpikes: RetractableSpikeRuntime[] = [];
   private checkpoints: CheckpointRuntime[] = [];
   private boss?: BossRuntime;
   private rockDroppers: RockDropperRuntime[] = [];
@@ -431,6 +515,10 @@ export class GameScene extends Phaser.Scene {
 
   constructor() {
     super({ key: 'GameScene' });
+  }
+
+  private getCurrentLevel(idx = this.levelIndex): LevelDef {
+    return getLevelDef(this.episodeIndex, idx);
   }
 
   private get t(): Translations {
@@ -565,6 +653,8 @@ export class GameScene extends Phaser.Scene {
     this.bgAvailY = 0;
     this.levelGroup = undefined;
     this.platformGroup = undefined;
+    this.solidWallGroup = undefined;
+    this.secretWalls = [];
     this.startPlatformImgs = [];
     this.startPlatformCollider = undefined;
     this.startPlatformBounds = undefined;
@@ -577,6 +667,8 @@ export class GameScene extends Phaser.Scene {
     this.heartDrops = [];
     this.coinDropGroup = undefined;
     this.coinDrops = [];
+    this.needleGroup = undefined;
+    this.echidnaNeedles = [];
     this.keySprite = undefined;
     this.doorSprite = undefined;
     this.doorGlow = undefined;
@@ -594,6 +686,9 @@ export class GameScene extends Phaser.Scene {
     this.mushrooms = [];
     this.hedgehogs = [];
     this.bats = [];
+    this.armadillos = [];
+    this.echidnas = [];
+    this.retractableSpikes = [];
     this.checkpoints = [];
     this.rockDroppers = [];
     this.player = undefined as unknown as Phaser.Physics.Arcade.Sprite;
@@ -680,6 +775,8 @@ export class GameScene extends Phaser.Scene {
     this.bgOverlay = undefined;
     this.levelGroup = undefined;
     this.platformGroup = undefined;
+    this.solidWallGroup = undefined;
+    this.secretWalls = [];
     this.startPlatformImgs = [];
     this.startPlatformCollider = undefined;
     this.startPlatformBounds = undefined;
@@ -692,6 +789,8 @@ export class GameScene extends Phaser.Scene {
     this.heartDrops = [];
     this.coinDropGroup = undefined;
     this.coinDrops = [];
+    this.needleGroup = undefined;
+    this.echidnaNeedles = [];
     this.keySprite = undefined;
     this.doorSprite = undefined;
     this.doorGlow = undefined;
@@ -705,6 +804,9 @@ export class GameScene extends Phaser.Scene {
     this.mushrooms = [];
     this.hedgehogs = [];
     this.bats = [];
+    this.armadillos = [];
+    this.echidnas = [];
+    this.retractableSpikes = [];
     this.checkpoints = [];
     this.rockDroppers = [];
   }
@@ -734,7 +836,12 @@ export class GameScene extends Phaser.Scene {
               this.layoutParallax();
             }
           });
-          this.load.image(bg.key, `assets/backgrounds/${bg.key}.webp`);
+          const alreadyQueued =
+            Array.from(this.load.list).some((f) => f.key === bg.key) ||
+            Array.from(this.load.inflight).some((f) => f.key === bg.key);
+          if (!alreadyQueued) {
+            this.load.image(bg.key, `assets/backgrounds/${bg.key}.webp`);
+          }
           this.prioritize(new Set([bg.key]));
           if (!this.load.isLoading()) {
             this.load.start();
@@ -1199,6 +1306,34 @@ export class GameScene extends Phaser.Scene {
     this.openStories();
   };
 
+  private onUiOpenDungeon = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.55);
+    this.openDungeon();
+  };
+
+  private onUiDungeonPuzzleDelta = (delta: number): void => {
+    this.audio.unlockAndStartBgm();
+    const cur = Math.max(0, Math.floor(this.saveData.dungeonPuzzles ?? 0));
+    const next = Math.max(0, cur + delta);
+    if (next !== cur) {
+      this.saveData.dungeonPuzzles = next;
+      persistSaveData(this.saveData);
+      this.audio.playSfx(delta > 0 ? 'sfx_gem' : 'sfx_click', 0.45);
+      this.emitHudState();
+    } else {
+      this.audio.playSfx('sfx_click', 0.3);
+    }
+  };
+
+  private onUiDungeonPuzzleComplete = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.saveData.dungeonPuzzleCompleted = true;
+    persistSaveData(this.saveData);
+    this.emitHudState();
+    gameBus.emit('hud:toast', this.t.dungeonCompletedToast, '#ffe478');
+  };
+
   private onUiOpenCharacter = (): void => {
     this.audio.unlockAndStartBgm();
     this.audio.playSfx('sfx_click', 0.55);
@@ -1444,6 +1579,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:open-selector', this.onUiOpenSelector);
     gameBus.on('ui:open-settings', this.onUiOpenSettings);
     gameBus.on('ui:open-stories', this.onUiOpenStories);
+    gameBus.on('ui:open-dungeon', this.onUiOpenDungeon);
     gameBus.on('ui:open-character', this.onUiOpenCharacter);
     gameBus.on('ui:back-to-title', this.onUiBackToTitle);
     gameBus.on('ui:exit-to-selector', this.onUiExitToSelector);
@@ -1467,6 +1603,8 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:unlock-audio', this.onUiUnlockAudio);
     gameBus.on('ui:fire-flame', this.onUiFireFlame);
     gameBus.on('ui:cheat-delta', this.onUiCheatDelta);
+    gameBus.on('ui:dungeon-puzzle-delta', this.onUiDungeonPuzzleDelta);
+    gameBus.on('ui:dungeon-puzzle-complete', this.onUiDungeonPuzzleComplete);
     gameBus.on('ui:chest-opened', this.onUiChestOpened);
     gameBus.on('ui:buy-flame-upgrade', this.onUiBuyFlameUpgrade);
   }
@@ -1476,6 +1614,7 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:open-selector', this.onUiOpenSelector);
     gameBus.off('ui:open-settings', this.onUiOpenSettings);
     gameBus.off('ui:open-stories', this.onUiOpenStories);
+    gameBus.off('ui:open-dungeon', this.onUiOpenDungeon);
     gameBus.off('ui:open-character', this.onUiOpenCharacter);
     gameBus.off('ui:back-to-title', this.onUiBackToTitle);
     gameBus.off('ui:exit-to-selector', this.onUiExitToSelector);
@@ -1499,6 +1638,8 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:unlock-audio', this.onUiUnlockAudio);
     gameBus.off('ui:fire-flame', this.onUiFireFlame);
     gameBus.off('ui:cheat-delta', this.onUiCheatDelta);
+    gameBus.off('ui:dungeon-puzzle-delta', this.onUiDungeonPuzzleDelta);
+    gameBus.off('ui:dungeon-puzzle-complete', this.onUiDungeonPuzzleComplete);
     gameBus.off('ui:chest-opened', this.onUiChestOpened);
     gameBus.off('ui:buy-flame-upgrade', this.onUiBuyFlameUpgrade);
   }
@@ -1536,12 +1677,13 @@ export class GameScene extends Phaser.Scene {
       this.screen === 'selector' ||
       this.screen === 'settings' ||
       this.screen === 'stories' ||
+      this.screen === 'dungeon' ||
       this.screen === 'character'
     ) {
       this.audio.setBgmTrack('bgm_menu', 0.34);
       return;
     }
-    const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+    const level = this.getCurrentLevel();
     if (level.boss && this.boss && this.boss.engaged && this.boss.hp > 0) {
       this.audio.setBgmTrack('bgm_boss', 0.42);
     } else {
@@ -1711,6 +1853,12 @@ export class GameScene extends Phaser.Scene {
     this.setScreen('stories');
   }
 
+  private openDungeon(board = false): void {
+    if (!this.ensurePack('dungeon', () => this.openDungeon(board))) return;
+    if (this.screen !== 'dungeon') this.setScreen('dungeon');
+    if (board) gameBus.emit('hud:dungeon-open-board');
+  }
+
   private openCharacter(): void {
     if (!this.ensurePack('character', () => this.openCharacter())) return;
     this.setScreen('character');
@@ -1772,6 +1920,8 @@ export class GameScene extends Phaser.Scene {
       episodes: createDefaultEpisodes(),
       flameUpgrades: { ...DEFAULT_FLAME_UPGRADES },
       orbsUnlockedCheat: false,
+      dungeonPuzzles: 0,
+      dungeonPuzzleCompleted: false,
       muted: this.saveData.muted,
       language: detectDeviceLanguage(),
       languageManual: false,
@@ -1835,7 +1985,7 @@ export class GameScene extends Phaser.Scene {
     this.syncDocumentLanguage();
     persistSaveData(this.saveData);
     if (this.startHintText?.active) {
-      const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+      const level = this.getCurrentLevel();
       this.startHintText.setText(level.boss ? this.t.hintBoss : this.t.hintLevel1);
     }
     this.emitHudState();
@@ -1872,14 +2022,14 @@ export class GameScene extends Phaser.Scene {
     this.levelIndex = clamped;
     this.buildLevel(clamped);
     this.setScreen('playing');
-    gameBus.emit('hud:level-intro', LEVELS[this.levelIndex].id, this.episodeIndex + 1);
+    gameBus.emit('hud:level-intro', this.getCurrentLevel().id, this.episodeIndex + 1);
   }
 
   private restartCurrentLevel(): void {
     this.lives = this.maxLives;
     this.buildLevel(this.levelIndex);
     this.setScreen('playing');
-    gameBus.emit('hud:level-intro', LEVELS[this.levelIndex].id, this.episodeIndex + 1);
+    gameBus.emit('hud:level-intro', this.getCurrentLevel().id, this.episodeIndex + 1);
   }
 
   private completeCurrentLevel(): void {
@@ -1896,7 +2046,7 @@ export class GameScene extends Phaser.Scene {
     this.starsCollected = countStarMaskBits(mergedMask);
     this.lastLevelClearPrevStars = Math.min(this.starsCollected, countStarMaskBits(prevMask));
     this.lastLevelClearTotalStars = this.starsCollected;
-    const isBossLevel = Boolean(LEVELS[this.levelIndex]?.boss) || levelNum === 15;
+    const isBossLevel = Boolean(this.getCurrentLevel().boss) || levelNum === 15;
     if (isBossLevel) {
       this.lastBossDefeatPose = drawNextBossDefeatPose(this.saveData);
     } else {
@@ -1949,7 +2099,7 @@ export class GameScene extends Phaser.Scene {
     persistSaveData(this.saveData);
     this.buildLevel(this.levelIndex);
     this.setScreen('playing');
-    gameBus.emit('hud:level-intro', LEVELS[this.levelIndex].id, this.episodeIndex + 1);
+    gameBus.emit('hud:level-intro', this.getCurrentLevel().id, this.episodeIndex + 1);
   }
 
   private clearLevelObjects(): void {
@@ -1957,6 +2107,11 @@ export class GameScene extends Phaser.Scene {
     this.mushrooms = [];
     this.hedgehogs = [];
     this.bats = [];
+    this.armadillos = [];
+    this.echidnas = [];
+    this.echidnaNeedles = [];
+    this.retractableSpikes = [];
+    this.secretWalls = [];
     this.checkpoints = [];
     this.rockDroppers = [];
     this.heartDrops = [];
@@ -1982,6 +2137,7 @@ export class GameScene extends Phaser.Scene {
     this.clearBossArenaEffects();
 
     if (this.platformGroup?.children) this.platformGroup.clear(true, true);
+    if (this.solidWallGroup?.children) this.solidWallGroup.clear(true, true);
     if (this.rockGroup?.children) this.rockGroup.clear(true, true);
     if (this.starGroup?.children) this.starGroup.clear(true, true);
     this.clearAllActiveFlames();
@@ -1990,13 +2146,14 @@ export class GameScene extends Phaser.Scene {
     if (this.flameGroup?.children) this.flameGroup.clear(true, true);
     if (this.heartDropGroup?.children) this.heartDropGroup.clear(true, true);
     if (this.coinDropGroup?.children) this.coinDropGroup.clear(true, true);
+    if (this.needleGroup?.children) this.needleGroup.clear(true, true);
     if (this.levelGroup?.children) this.levelGroup.clear(true, true);
   }
 
   private buildLevel(idx: number): void {
     this.levelBuildId += 1;
     this.clearLevelObjects();
-    const level: LevelDef = LEVELS[idx] ?? LEVELS[0];
+    const level: LevelDef = this.getCurrentLevel(idx);
 
     this.hasKey = false;
     const epProg = this.getEpisodeProgress();
@@ -2050,17 +2207,21 @@ export class GameScene extends Phaser.Scene {
 
     const levelGroup = this.levelGroup ?? (this.levelGroup = this.add.group());
     const platformGroup = this.physics.add.staticGroup();
+    const solidWallGroup = this.physics.add.staticGroup();
     const rockGroup = this.physics.add.group({ allowGravity: true, immovable: false });
     const starGroup = this.physics.add.group({ allowGravity: false, immovable: true });
     const flameGroup = this.physics.add.group({ allowGravity: false, immovable: false });
     const heartDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
     const coinDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
+    const needleGroup = this.physics.add.group({ allowGravity: false, immovable: false });
     this.platformGroup = platformGroup;
+    this.solidWallGroup = solidWallGroup;
     this.rockGroup = rockGroup;
     this.starGroup = starGroup;
     this.flameGroup = flameGroup;
     this.heartDropGroup = heartDropGroup;
     this.coinDropGroup = coinDropGroup;
+    this.needleGroup = needleGroup;
 
     // 1. Floating Earth Platforms (one-way pass-through from below)
     for (const plat of level.platforms) {
@@ -2068,6 +2229,36 @@ export class GameScene extends Phaser.Scene {
       const totalWidth = plat.blocks * blockSpan + 6;
       const startX = plat.x - (plat.blocks - 1) * blockSpan * 0.5;
       const blockImgs: Phaser.GameObjects.Image[] = [];
+
+      // Optional deep earthen/stone sub-ground fill so pits read as true chasms
+      if (plat.extendGroundFill) {
+        const leftEdge = plat.x - totalWidth * 0.5 + 4;
+        const fillW = totalWidth - 8;
+        const fillTop = plat.y + 44;
+        const fillH = Math.max(64, level.worldHeight - fillTop + 80);
+        const subRect = this.add
+          .rectangle(leftEdge, fillTop, fillW, fillH, 0x3b2a20, 1)
+          .setOrigin(0, 0)
+          .setDepth(4.2);
+        levelGroup.add(subRect);
+
+        const cols = Math.max(1, Math.floor(fillW / WALL_TILE_SIZE));
+        const rows = Math.max(1, Math.ceil(fillH / WALL_TILE_SIZE));
+        const tileStepX = fillW / cols;
+        const tileScaleX = tileStepX / 246;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const tile = this.add
+              .image(leftEdge + c * tileStepX + tileStepX * 0.5, fillTop + r * WALL_TILE_SIZE + WALL_TILE_SIZE * 0.5, 'stone_wall_block')
+              .setOrigin(0.5, 0.5)
+              .setScale(tileScaleX, WALL_TILE_SCALE)
+              .setTint(0x7c6a5e)
+              .setDepth(4.4);
+            levelGroup.add(tile);
+          }
+        }
+      }
+
       for (let i = 0; i < plat.blocks; i++) {
         const bx = startX + i * blockSpan;
         const img = this.add.image(bx, plat.y - 8, 'earth_block').setOrigin(0.5, 0).setScale(0.25).setDepth(5);
@@ -2094,6 +2285,62 @@ export class GameScene extends Phaser.Scene {
           y: plat.y,
         };
       }
+    }
+
+    // 1b. Solid Stone/Earth Walls (full 4-sided collision)
+    for (const wall of level.solidWalls ?? []) {
+      const w = wall.cols * WALL_TILE_SIZE;
+      const h = wall.rows * WALL_TILE_SIZE;
+      for (let r = 0; r < wall.rows; r++) {
+        for (let c = 0; c < wall.cols; c++) {
+          const tile = this.add
+            .image(
+              wall.x + c * WALL_TILE_SIZE + WALL_TILE_SIZE * 0.5,
+              wall.y + r * WALL_TILE_SIZE + WALL_TILE_SIZE * 0.5,
+              'stone_wall_block'
+            )
+            .setOrigin(0.5, 0.5)
+            .setScale(WALL_TILE_SCALE)
+            .setDepth(5.4);
+          levelGroup.add(tile);
+        }
+      }
+      const wallCollider = this.add.zone(wall.x + w * 0.5, wall.y + h * 0.5, w, h);
+      this.physics.add.existing(wallCollider, true);
+      solidWallGroup.add(wallCollider);
+      levelGroup.add(wallCollider);
+    }
+
+    // 1c. Secret Wall Passages (illusory stone masonry that fades when walked through)
+    for (const sw of level.secretWalls ?? []) {
+      const w = sw.cols * WALL_TILE_SIZE;
+      const h = sw.rows * WALL_TILE_SIZE;
+      const tiles: Phaser.GameObjects.Image[] = [];
+      for (let r = 0; r < sw.rows; r++) {
+        for (let c = 0; c < sw.cols; c++) {
+          const tile = this.add
+            .image(
+              sw.x + c * WALL_TILE_SIZE + WALL_TILE_SIZE * 0.5,
+              sw.y + r * WALL_TILE_SIZE + WALL_TILE_SIZE * 0.5,
+              'stone_wall_block'
+            )
+            .setOrigin(0.5, 0.5)
+            .setScale(WALL_TILE_SCALE)
+            .setTint(0xf2eadc)
+            .setDepth(12.2);
+          levelGroup.add(tile);
+          tiles.push(tile);
+        }
+      }
+      this.secretWalls.push({
+        x: sw.x,
+        y: sw.y,
+        width: w,
+        height: h,
+        tiles,
+        revealed: false,
+        currentAlpha: 1,
+      });
     }
 
     // 2. Moving Mossy Log Platforms
@@ -2484,8 +2731,142 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // 12. Controls hint on Level 1 safe starting platform, or Boss hint on Level 9
-    if (idx === 0) {
+    // 11b. Armadillos (Броненосец — 2 HP, curls into invulnerable ball periodically)
+    for (const a of level.armadillos ?? []) {
+      const sprite = this.physics.add
+        .sprite(a.x, a.y + 2, 'armadillo_walk')
+        .setOrigin(0.5, 1)
+        .setScale(ARMADILLO_WALK_SCALE)
+        .setDepth(9);
+      const aBody = sprite.body as Phaser.Physics.Arcade.Body;
+      aBody.setAllowGravity(false);
+      aBody.setImmovable(true);
+      aBody.moves = false;
+      aBody.setSize(165, 118);
+      aBody.setOffset(46, 130);
+      aBody.updateFromGameObject();
+      aBody.prev.copy(aBody.position);
+      aBody.prevFrame.copy(aBody.position);
+      levelGroup.add(sprite);
+
+      const barY = a.y - 46;
+      const hpBarBg = this.add
+        .rectangle(a.x, barY, ENEMY_HP_BAR_W + 2, ENEMY_HP_BAR_H + 2, 0x1c0f0f, 0.85)
+        .setOrigin(0.5, 0.5)
+        .setDepth(14);
+      const hpBarFill = this.add
+        .rectangle(a.x - ENEMY_HP_BAR_W * 0.5, barY, ENEMY_HP_BAR_W, ENEMY_HP_BAR_H, 0xe63939, 1)
+        .setOrigin(0, 0.5)
+        .setDepth(14.1);
+      levelGroup.add(hpBarBg);
+      levelGroup.add(hpBarFill);
+
+      const walkDuration = a.walkDuration ?? 3.1;
+      const curlDuration = a.curlDuration ?? 2.2;
+      this.armadillos.push({
+        sprite,
+        minX: a.minX,
+        maxX: a.maxX,
+        groundY: a.y,
+        speed: a.speed,
+        dir: 1,
+        state: 'walking',
+        stateTimer: walkDuration * (0.65 + Math.random() * 0.35),
+        walkDuration,
+        curlDuration,
+        wobblePhase: Math.random() * Math.PI * 2,
+        hp: ARMADILLO_MAX_HP,
+        maxHp: ARMADILLO_MAX_HP,
+        hitFlashTimer: 0,
+        hpBarBg,
+        hpBarFill,
+      });
+    }
+
+    // 11c. Echidnas (Ехидна — 3 HP, bursts into radial needles on death)
+    for (const e of level.echidnas ?? []) {
+      const sprite = this.physics.add
+        .sprite(e.x, e.y + 2, 'echidna_walk')
+        .setOrigin(0.5, 1)
+        .setScale(ECHIDNA_SCALE)
+        .setDepth(9);
+      const eBody = sprite.body as Phaser.Physics.Arcade.Body;
+      eBody.setAllowGravity(false);
+      eBody.setImmovable(true);
+      eBody.moves = false;
+      eBody.setSize(172, 138);
+      eBody.setOffset(38, 110);
+      eBody.updateFromGameObject();
+      eBody.prev.copy(eBody.position);
+      eBody.prevFrame.copy(eBody.position);
+      levelGroup.add(sprite);
+
+      const barY = e.y - 54;
+      const hpBarBg = this.add
+        .rectangle(e.x, barY, ENEMY_HP_BAR_W + 2, ENEMY_HP_BAR_H + 2, 0x1c0f0f, 0.85)
+        .setOrigin(0.5, 0.5)
+        .setDepth(14);
+      const hpBarFill = this.add
+        .rectangle(e.x - ENEMY_HP_BAR_W * 0.5, barY, ENEMY_HP_BAR_W, ENEMY_HP_BAR_H, 0xe63939, 1)
+        .setOrigin(0, 0.5)
+        .setDepth(14.1);
+      levelGroup.add(hpBarBg);
+      levelGroup.add(hpBarFill);
+
+      this.echidnas.push({
+        sprite,
+        minX: e.minX,
+        maxX: e.maxX,
+        groundY: e.y,
+        speed: e.speed,
+        dir: 1,
+        wobblePhase: Math.random() * Math.PI * 2,
+        hp: ECHIDNA_MAX_HP,
+        maxHp: ECHIDNA_MAX_HP,
+        hitFlashTimer: 0,
+        hpBarBg,
+        hpBarFill,
+      });
+    }
+
+    // 11d. Retractable Ground Spikes
+    for (const sp of level.retractableSpikes ?? []) {
+      const upDuration = sp.upDuration ?? 1.6;
+      const downDuration = sp.downDuration ?? 1.8;
+      const cycleLen = downDuration + SPIKE_WARN_SEC + upDuration + SPIKE_RETRACT_SEC;
+      const offset = ((sp.initialOffsetSec ?? 0) % cycleLen + cycleLen) % cycleLen;
+
+      const socket = this.add
+        .image(sp.x, sp.y + 5, 'spike_socket')
+        .setOrigin(0.5, 1)
+        .setScale(SPIKE_SCALE * 1.04)
+        .setDepth(7.7);
+      levelGroup.add(socket);
+
+      const sprite = this.add
+        .image(sp.x, sp.y + 4, 'ground_spikes')
+        .setOrigin(0.5, 1)
+        .setScale(SPIKE_SCALE)
+        .setDepth(7.5);
+      levelGroup.add(sprite);
+
+      const spikeRuntime: RetractableSpikeRuntime = {
+        sprite,
+        socket,
+        x: sp.x,
+        y: sp.y,
+        upDuration,
+        downDuration,
+        timer: offset,
+        phase: 'down',
+        activeHurt: false,
+      };
+      this.syncRetractableSpikeVisual(spikeRuntime);
+      this.retractableSpikes.push(spikeRuntime);
+    }
+
+    // 12. Controls hint on Episode 1 Level 1 safe starting platform, or Boss hint on Level 15
+    if (this.episodeIndex === 0 && idx === 0) {
       this.startHintText = this.add
         .text(level.spawn.x + 50, level.spawn.y + 62, this.t.hintLevel1, {
           fontFamily: "'Baloo Cyrillic', sans-serif",
@@ -2575,8 +2956,11 @@ export class GameScene extends Phaser.Scene {
 
     // Colliders & Overlaps (moving platforms use swept AABB one-way landing + carry in updateMovingPlatforms)
     this.physics.add.collider(this.player, platformGroup);
+    this.physics.add.collider(this.player, solidWallGroup);
     this.physics.add.collider(heartDropGroup, platformGroup);
+    this.physics.add.collider(heartDropGroup, solidWallGroup);
     this.physics.add.collider(coinDropGroup, platformGroup);
+    this.physics.add.collider(coinDropGroup, solidWallGroup);
     for (const mp of this.movingPlatforms) {
       this.physics.add.collider(heartDropGroup, mp.sprite);
       this.physics.add.collider(coinDropGroup, mp.sprite);
@@ -2624,6 +3008,55 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
+    for (const a of this.armadillos) {
+      this.physics.add.overlap(this.player, a.sprite, () => {
+        if (a.sprite.active) this.handlePlayerHurt(false);
+      });
+      this.physics.add.overlap(flameGroup, a.sprite, (objA, objB) => {
+        const flameObj = (objA === a.sprite ? objB : objA) as Phaser.Physics.Arcade.Sprite;
+        this.handleFlameHitArmadillo(flameObj, a);
+      });
+    }
+
+    for (const e of this.echidnas) {
+      this.physics.add.overlap(this.player, e.sprite, () => {
+        if (e.sprite.active) this.handlePlayerHurt(false);
+      });
+      this.physics.add.overlap(flameGroup, e.sprite, (objA, objB) => {
+        const flameObj = (objA === e.sprite ? objB : objA) as Phaser.Physics.Arcade.Sprite;
+        this.handleFlameHitEchidna(flameObj, e);
+      });
+    }
+
+    // Flames and Echidna needles stop on solid stone walls (but pass through secret walls)
+    this.physics.add.overlap(flameGroup, solidWallGroup, (objA, objB) => {
+      const flameObj = (flameGroup.contains(objA as Phaser.GameObjects.GameObject)
+        ? objA
+        : objB) as Phaser.Physics.Arcade.Sprite;
+      if (!flameObj?.active) return;
+      const af = this.findActiveFlame(flameObj);
+      if (af?.dissipating) return;
+      this.spawnFlameBurst(flameObj.x, flameObj.y, 7);
+      if (af) this.destroyActiveFlame(af);
+      else flameObj.destroy();
+    });
+
+    this.physics.add.overlap(this.player, needleGroup, (_p, needleObj) => {
+      const needle = needleObj as Phaser.Physics.Arcade.Image;
+      if (!needle?.active) return;
+      this.destroyEchidnaNeedle(needle);
+      this.handlePlayerHurt(false);
+    });
+
+    this.physics.add.overlap(needleGroup, solidWallGroup, (objA, objB) => {
+      const needle = (needleGroup.contains(objA as Phaser.GameObjects.GameObject)
+        ? objA
+        : objB) as Phaser.Physics.Arcade.Image;
+      if (!needle?.active) return;
+      this.spawnDustBurst(needle.x, needle.y, 3);
+      this.destroyEchidnaNeedle(needle);
+    });
+
     if (this.boss) {
       const bossSprite = this.boss.sprite;
       this.physics.add.overlap(this.player, bossSprite, () => {
@@ -2639,6 +3072,9 @@ export class GameScene extends Phaser.Scene {
 
     this.physics.add.overlap(this.player, rockGroup, () => this.handlePlayerHurt(false));
     this.physics.add.collider(rockGroup, platformGroup, (rockObj) => {
+      this.shatterRock(rockObj as Phaser.Physics.Arcade.Image);
+    });
+    this.physics.add.collider(rockGroup, solidWallGroup, (rockObj) => {
       this.shatterRock(rockObj as Phaser.Physics.Arcade.Image);
     });
 
@@ -2929,7 +3365,7 @@ export class GameScene extends Phaser.Scene {
 
   private updateCameraLayout(): void {
     const { width: vw, height: vh, dpr } = getLogicalSize(this);
-    const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+    const level = this.getCurrentLevel();
     const isBossLevel = Boolean(level.boss);
 
     // Zoomed out by an additional 15% on all levels (including Level 5 boss arena)
@@ -3032,7 +3468,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private stepSimulation(dt: number): void {
-    const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+    const level = this.getCurrentLevel();
     const input = this.pollInputs();
 
     if (input.pauseJustPressed) {
@@ -3132,6 +3568,13 @@ export class GameScene extends Phaser.Scene {
       b.hpBarBg.setPosition(b.sprite.x, barY);
       b.hpBarFill.setPosition(b.sprite.x - ENEMY_HP_BAR_W * 0.5, barY);
     }
+
+    // 4b. Update Armadillos, Echidnas, Echidna Needles, Retractable Spikes & Secret Walls
+    this.updateArmadillos(dt);
+    this.updateEchidnas(dt);
+    this.updateEchidnaNeedles(dt, level.worldWidth, level.worldHeight);
+    this.updateRetractableSpikes(dt);
+    this.updateSecretWalls(dt);
 
     // 5. Update Boss Guardian
     this.updateBoss(dt);
@@ -4681,6 +5124,375 @@ export class GameScene extends Phaser.Scene {
     this.emitHudState();
   }
 
+  private setArmadilloCurled(a: ArmadilloRuntime, curled: boolean, duration: number): void {
+    a.state = curled ? 'curled' : 'walking';
+    a.stateTimer = duration;
+    const body = a.sprite.body as Phaser.Physics.Arcade.Body;
+    if (curled) {
+      a.sprite.setTexture('armadillo_ball');
+      a.sprite.setOrigin(0.5, 0.5);
+      a.sprite.setScale(ARMADILLO_BALL_SCALE);
+      a.sprite.setY(a.groundY - 20);
+      body.setSize(184, 184, false);
+      body.setOffset(36, 64);
+    } else {
+      a.sprite.setTexture('armadillo_walk');
+      a.sprite.setOrigin(0.5, 1);
+      a.sprite.setScale(ARMADILLO_WALK_SCALE);
+      a.sprite.setAngle(0);
+      a.sprite.setY(a.groundY + 2);
+      body.setSize(165, 118, false);
+      body.setOffset(46, 130);
+    }
+    body.updateFromGameObject();
+    body.prev.copy(body.position);
+    body.prevFrame.copy(body.position);
+  }
+
+  private updateArmadillos(dt: number): void {
+    for (const a of this.armadillos) {
+      if (!a.sprite.active) continue;
+      if (a.hitFlashTimer > 0) {
+        a.hitFlashTimer = Math.max(0, a.hitFlashTimer - dt);
+        if (a.hitFlashTimer === 0) {
+          a.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+        }
+      }
+
+      a.stateTimer -= dt;
+      if (a.stateTimer <= 0) {
+        if (a.state === 'walking') {
+          this.setArmadilloCurled(a, true, a.curlDuration);
+        } else {
+          this.setArmadilloCurled(a, false, a.walkDuration);
+        }
+      }
+
+      a.wobblePhase += dt * (a.state === 'walking' ? 9.5 : 4.2);
+
+      if (a.state === 'walking') {
+        a.sprite.x += a.dir * a.speed * dt;
+        if (a.sprite.x >= a.maxX) {
+          a.sprite.x = a.maxX;
+          a.dir = -1;
+        } else if (a.sprite.x <= a.minX) {
+          a.sprite.x = a.minX;
+          a.dir = 1;
+        }
+        a.sprite.setFlipX(a.dir < 0);
+        const bob = Math.sin(a.wobblePhase);
+        a.sprite.setScale(ARMADILLO_WALK_SCALE, ARMADILLO_WALK_SCALE * (1 + bob * 0.035));
+        a.sprite.setAngle(bob * 2.2);
+      } else {
+        a.sprite.setAngle(Math.sin(a.wobblePhase) * 6);
+        a.sprite.setScale(ARMADILLO_BALL_SCALE);
+      }
+
+      const aBody = a.sprite.body as Phaser.Physics.Arcade.Body;
+      aBody.updateFromGameObject();
+      aBody.prev.copy(aBody.position);
+      aBody.prevFrame.copy(aBody.position);
+
+      const barY = a.groundY - 48;
+      a.hpBarBg.setPosition(a.sprite.x, barY);
+      a.hpBarFill.setPosition(a.sprite.x - ENEMY_HP_BAR_W * 0.5, barY);
+    }
+  }
+
+  private handleFlameHitArmadillo(flame: Phaser.Physics.Arcade.Sprite, a: ArmadilloRuntime): void {
+    if (!flame.active || !a.sprite.active || this.celebrating) return;
+    const af = this.findActiveFlame(flame);
+    if (af?.dissipating) return;
+
+    const ax = a.sprite.x;
+    const ay = a.groundY - 22;
+    const dmg = af?.damage ?? this.flameStats.damage;
+    const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+    const dir = af?.dir ?? this.facingDir;
+
+    if (af) this.destroyActiveFlame(af);
+    else flame.destroy();
+
+    // Invulnerable while curled into an armored ball
+    if (a.state === 'curled') {
+      this.audio.playSfx('sfx_click', 0.65, 1.65);
+      this.spawnSparkleBurst(ax, ay, 8, [0xdce6f2, 0xfff5c0, 0xffffff]);
+      this.spawnFloatingPopup(ax, ay - 22, this.t.popupArmor, '#d9e8ff');
+      a.hitFlashTimer = 0.09;
+      a.sprite.setTint(0xd8e8ff).setTintMode(Phaser.TintModes.FILL);
+      return;
+    }
+
+    a.hp = Math.max(0, a.hp - dmg);
+    a.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (a.hp / a.maxHp));
+
+    if (a.hp > 0) {
+      a.hitFlashTimer = 0.12;
+      a.sprite.setTint(0xffd080).setTintMode(Phaser.TintModes.FILL);
+      this.audio.playSfx('sfx_boss_hit', 0.54, 1.2);
+      this.spawnFlameImpact(ax, ay, powerScale, false, dir);
+      this.spawnFloatingPopup(ax, ay - 20, `-${dmg}`, '#ffdf78');
+      // Defensively curls into a ball after taking a hit
+      this.setArmadilloCurled(a, true, Math.max(1.8, a.curlDuration * 0.85));
+      return;
+    }
+
+    a.sprite.destroy();
+    a.hpBarBg.destroy();
+    a.hpBarFill.destroy();
+    this.armadillos = this.armadillos.filter((item) => item !== a);
+
+    this.enemiesDefeated += 1;
+    this.audio.playSfx('sfx_enemy_poof', 0.74);
+
+    this.spawnFlameImpact(ax, ay, powerScale, true, dir);
+    this.spawnSparkleBurst(ax, ay, 12, [0xffe066, 0xff9a3c, 0xffffff]);
+    this.maybeSpawnEnemyDrop(ax, ay, ARMADILLO_COIN_VALUE);
+    this.emitHudState();
+  }
+
+  private updateEchidnas(dt: number): void {
+    for (const e of this.echidnas) {
+      if (!e.sprite.active) continue;
+      if (e.hitFlashTimer > 0) {
+        e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
+        if (e.hitFlashTimer === 0) {
+          e.sprite.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+        }
+      }
+
+      e.sprite.x += e.dir * e.speed * dt;
+      if (e.sprite.x >= e.maxX) {
+        e.sprite.x = e.maxX;
+        e.dir = -1;
+      } else if (e.sprite.x <= e.minX) {
+        e.sprite.x = e.minX;
+        e.dir = 1;
+      }
+      e.sprite.setFlipX(e.dir < 0);
+
+      e.wobblePhase += dt * 8.5;
+      const bob = Math.sin(e.wobblePhase);
+      e.sprite.setScale(ECHIDNA_SCALE, ECHIDNA_SCALE * (1 + bob * 0.04));
+      e.sprite.setAngle(bob * 2.5);
+
+      const eBody = e.sprite.body as Phaser.Physics.Arcade.Body;
+      eBody.updateFromGameObject();
+      eBody.prev.copy(eBody.position);
+      eBody.prevFrame.copy(eBody.position);
+
+      const barY = e.groundY - 54;
+      e.hpBarBg.setPosition(e.sprite.x, barY);
+      e.hpBarFill.setPosition(e.sprite.x - ENEMY_HP_BAR_W * 0.5, barY);
+    }
+  }
+
+  private handleFlameHitEchidna(flame: Phaser.Physics.Arcade.Sprite, e: EchidnaRuntime): void {
+    if (!flame.active || !e.sprite.active || this.celebrating) return;
+    const af = this.findActiveFlame(flame);
+    if (af?.dissipating) return;
+
+    const ex = e.sprite.x;
+    const ey = e.groundY - 26;
+    const dmg = af?.damage ?? this.flameStats.damage;
+    const powerScale = af?.powerScale ?? this.getFlamePowerScale(dmg);
+    const dir = af?.dir ?? this.facingDir;
+
+    if (af) this.destroyActiveFlame(af);
+    else flame.destroy();
+
+    e.hp = Math.max(0, e.hp - dmg);
+    e.hpBarFill.width = Math.max(0, ENEMY_HP_BAR_W * (e.hp / e.maxHp));
+
+    if (e.hp > 0) {
+      e.hitFlashTimer = 0.12;
+      e.sprite.setTint(0xffd080).setTintMode(Phaser.TintModes.FILL);
+      this.audio.playSfx('sfx_boss_hit', 0.54, 1.18);
+      this.spawnFlameImpact(ex, ey, powerScale, false, dir);
+      this.spawnFloatingPopup(ex, ey - 22, `-${dmg}`, '#ffdf78');
+      return;
+    }
+
+    e.sprite.destroy();
+    e.hpBarBg.destroy();
+    e.hpBarFill.destroy();
+    this.echidnas = this.echidnas.filter((item) => item !== e);
+
+    this.enemiesDefeated += 1;
+    this.audio.playSfx('sfx_enemy_poof', 0.78);
+    this.audio.playSfx('sfx_bounce', 0.5, 1.45);
+
+    this.spawnFlameImpact(ex, ey, powerScale, true, dir);
+    this.spawnSparkleBurst(ex, ey, 16, [0xffe066, 0xff9a3c, 0xfff5dc]);
+    this.spawnEchidnaNeedleBurst(ex, ey);
+    this.maybeSpawnEnemyDrop(ex, ey, ECHIDNA_COIN_VALUE);
+    this.emitHudState();
+  }
+
+  private spawnEchidnaNeedleBurst(x: number, y: number): void {
+    if (!this.needleGroup) return;
+    const levelGroup = this.levelGroup;
+    for (let i = 0; i < ECHIDNA_NEEDLE_COUNT; i++) {
+      const angleRad = (i * Math.PI * 2) / ECHIDNA_NEEDLE_COUNT;
+      const vx = Math.cos(angleRad) * ECHIDNA_NEEDLE_SPEED;
+      const vy = Math.sin(angleRad) * ECHIDNA_NEEDLE_SPEED;
+      const needle = this.physics.add
+        .image(x + Math.cos(angleRad) * 14, y + Math.sin(angleRad) * 14, 'echidna_needle')
+        .setOrigin(0.5, 0.5)
+        .setScale(0.13)
+        .setRotation(angleRad)
+        .setDepth(11.5);
+      this.needleGroup.add(needle);
+      levelGroup?.add(needle);
+
+      const nBody = needle.body as Phaser.Physics.Arcade.Body;
+      nBody.setAllowGravity(false);
+      nBody.setVelocity(vx, vy);
+      nBody.setCircle(48, 80, -16);
+      nBody.updateFromGameObject();
+      nBody.prev.copy(nBody.position);
+      nBody.prevFrame.copy(nBody.position);
+
+      this.echidnaNeedles.push({
+        sprite: needle,
+        age: 0,
+        maxAge: ECHIDNA_NEEDLE_LIFETIME,
+      });
+    }
+  }
+
+  private destroyEchidnaNeedle(needle: Phaser.Physics.Arcade.Image): void {
+    if (needle.active) needle.destroy();
+    this.echidnaNeedles = this.echidnaNeedles.filter((item) => item.sprite !== needle);
+  }
+
+  private updateEchidnaNeedles(dt: number, worldWidth: number, worldHeight: number): void {
+    for (let i = this.echidnaNeedles.length - 1; i >= 0; i--) {
+      const n = this.echidnaNeedles[i];
+      if (!n.sprite.active) {
+        this.echidnaNeedles.splice(i, 1);
+        continue;
+      }
+      n.age += dt;
+      if (
+        n.age >= n.maxAge ||
+        n.sprite.x < -60 ||
+        n.sprite.x > worldWidth + 60 ||
+        n.sprite.y < -120 ||
+        n.sprite.y > worldHeight + 120
+      ) {
+        n.sprite.destroy();
+        this.echidnaNeedles.splice(i, 1);
+      }
+    }
+  }
+
+  private syncRetractableSpikeVisual(sp: RetractableSpikeRuntime): void {
+    const tDown = sp.downDuration;
+    const tWarn = tDown + SPIKE_WARN_SEC;
+    const tUp = tWarn + sp.upDuration;
+    const cycleLen = tUp + SPIKE_RETRACT_SEC;
+    const t = ((sp.timer % cycleLen) + cycleLen) % cycleLen;
+
+    let ext = 0;
+    let shakeX = 0;
+    if (t < tDown) {
+      sp.phase = 'down';
+      ext = 0;
+    } else if (t < tWarn) {
+      sp.phase = 'warning';
+      const u = (t - tDown) / SPIKE_WARN_SEC;
+      ext = 0.24 * Math.sin(u * Math.PI * 0.5);
+      shakeX = Math.sin(u * Math.PI * 10) * 1.6;
+    } else if (t < tUp) {
+      sp.phase = 'up';
+      const u = Math.min(1, (t - tWarn) / 0.12);
+      ext = 0.24 + 0.76 * u;
+    } else {
+      sp.phase = 'retracting';
+      const u = (t - tUp) / SPIKE_RETRACT_SEC;
+      ext = Math.max(0, 1 - u);
+    }
+
+    sp.activeHurt = ext >= 0.48;
+    const visibleH = Math.max(12, Math.round(128 * (0.12 + 0.88 * ext)));
+    sp.sprite.setCrop(0, 0, 256, visibleH);
+    sp.sprite.setPosition(sp.x + shakeX, sp.y + 4 + (128 - visibleH) * SPIKE_SCALE);
+    if (sp.socket?.active) {
+      if (sp.phase === 'warning') {
+        sp.socket.setTint(0xffb49a);
+      } else {
+        sp.socket.clearTint();
+      }
+    }
+  }
+
+  private updateRetractableSpikes(dt: number): void {
+    const pBody = this.player?.active
+      ? (this.player.body as Phaser.Physics.Arcade.Body)
+      : null;
+
+    for (const sp of this.retractableSpikes) {
+      if (!sp.sprite.active) continue;
+      sp.timer += dt;
+      this.syncRetractableSpikeVisual(sp);
+
+      if (sp.activeHurt && pBody && !this.celebrating && this.respawnTimer <= 0) {
+        const spikeLeft = sp.x - 32;
+        const spikeRight = sp.x + 32;
+        const spikeTop = sp.y - 30;
+        const spikeBottom = sp.y + 2;
+        if (
+          pBody.right > spikeLeft &&
+          pBody.left < spikeRight &&
+          pBody.bottom > spikeTop &&
+          pBody.top < spikeBottom
+        ) {
+          this.handlePlayerHurt(false);
+        }
+      }
+    }
+  }
+
+  private updateSecretWalls(dt: number): void {
+    if (this.secretWalls.length === 0 || !this.player?.active) return;
+    const pBody = this.player.body as Phaser.Physics.Arcade.Body;
+
+    for (const sw of this.secretWalls) {
+      const overlaps =
+        pBody.right > sw.x - 10 &&
+        pBody.left < sw.x + sw.width + 10 &&
+        pBody.bottom > sw.y - 6 &&
+        pBody.top < sw.y + sw.height + 6;
+
+      if (overlaps && !sw.revealed) {
+        sw.revealed = true;
+        this.audio.playSfx('sfx_gem', 0.56, 1.35);
+        this.spawnSparkleBurst(
+          sw.x + sw.width * 0.5,
+          sw.y + sw.height * 0.5,
+          14,
+          [0xffe885, 0xa8f0c6, 0xffffff]
+        );
+        this.spawnFloatingPopup(
+          sw.x + sw.width * 0.5,
+          sw.y - 10,
+          this.t.popupSecret,
+          '#ffe885'
+        );
+      }
+
+      const targetAlpha = overlaps ? 0.16 : sw.revealed ? 0.26 : 1.0;
+      const lerpRate = Math.min(1, dt * 8.5);
+      sw.currentAlpha = Phaser.Math.Linear(sw.currentAlpha, targetAlpha, lerpRate);
+      for (const tile of sw.tiles) {
+        if (tile.active) {
+          tile.setAlpha(sw.currentAlpha);
+        }
+      }
+    }
+  }
+
   private maybeSpawnEnemyDrop(x: number, y: number, coinValue: number): void {
     const roll = Math.random();
     if (roll < HEART_DROP_CHANCE) {
@@ -5102,7 +5914,7 @@ export class GameScene extends Phaser.Scene {
     this.emitHudState();
     const buildId = this.levelBuildId;
     const stillValid = () => this.scene.isActive('GameScene') && this.levelBuildId === buildId;
-    const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+    const level = this.getCurrentLevel();
     const doorX = level.doorPos.x;
     const doorY = level.doorPos.y;
     const lockY = doorY + DOOR_GROUND_SINK - DOOR_LOCK_Y_OFFSET;
@@ -5488,7 +6300,7 @@ export class GameScene extends Phaser.Scene {
 
     if (fellOff) {
       // Fall off bottom -> respawn at last activated checkpoint, or level start
-      const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+      const level = this.getCurrentLevel();
       const target = this.activeCheckpoint ?? level.spawn;
       this.respawnTimer = 0.25;
       this.invulnTimer = 1.6;
@@ -5588,7 +6400,7 @@ export class GameScene extends Phaser.Scene {
   private updateParallaxScroll(): void {
     const cam = this.cameras.main;
     if (this.bgImage && this.bgImage.visible) {
-      const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+      const level = this.getCurrentLevel();
       const { width: vw, height: vh } = getLogicalSize(this);
       const zoom = Math.max(0.5, this.baseZoom);
       const visW = vw / zoom;
@@ -5610,7 +6422,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private emitHudState(): void {
-    const level = LEVELS[this.levelIndex] ?? LEVELS[0];
+    const level = this.getCurrentLevel();
     const lang = this.saveData.language;
     const epProg = this.getEpisodeProgress();
     const episodeStars = getEpisodeCollectedStars(epProg);
@@ -5641,6 +6453,8 @@ export class GameScene extends Phaser.Scene {
       episodeChestOpened,
       shouldPlayChestOpen,
       orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
+      dungeonPuzzles: Math.max(0, Math.floor(this.saveData.dungeonPuzzles ?? 0)),
+      dungeonPuzzleCompleted: Boolean(this.saveData.dungeonPuzzleCompleted),
       muted: this.audio?.isMuted() ?? false,
       musicVolume: this.audio?.getMusicVolume() ?? this.saveData.musicVolume ?? 0.15,
       sfxVolume: this.audio?.getSfxVolume() ?? this.saveData.sfxVolume ?? 0.15,
@@ -5693,6 +6507,8 @@ export class GameScene extends Phaser.Scene {
           episodeStarsTotal: LEVELS.length * 3,
           episodeChestOpened: Boolean(epProg.chestOpened),
           orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
+          dungeonPuzzles: Math.max(0, Math.floor(scene.saveData.dungeonPuzzles ?? 0)),
+          dungeonPuzzleCompleted: Boolean(scene.saveData.dungeonPuzzleCompleted),
           musicVolume: scene.audio?.getMusicVolume() ?? scene.saveData.musicVolume ?? 0.15,
           sfxVolume: scene.audio?.getSfxVolume() ?? scene.saveData.sfxVolume ?? 0.15,
           levelStars: { ...epProg.levelStars },
@@ -5715,9 +6531,16 @@ export class GameScene extends Phaser.Scene {
           enemiesRemaining:
             scene.hedgehogs.filter((h) => h.sprite.active).length +
             scene.bats.filter((b) => b.sprite.active).length +
+            scene.armadillos.filter((a) => a.sprite.active).length +
+            scene.echidnas.filter((e) => e.sprite.active).length +
             bossRemaining,
+          armadillosCount: scene.armadillos.filter((a) => a.sprite.active).length,
+          echidnasCount: scene.echidnas.filter((e) => e.sprite.active).length,
+          activeNeedlesCount: scene.echidnaNeedles.filter((n) => n.sprite.active).length,
+          retractableSpikesCount: scene.retractableSpikes.filter((s) => s.sprite.active).length,
+          revealedSecretsCount: scene.secretWalls.filter((sw) => sw.revealed).length,
           bossHp: scene.boss?.hp ?? 0,
-          bossMaxHp: LEVELS[scene.levelIndex]?.boss?.maxHp ?? 0,
+          bossMaxHp: scene.getCurrentLevel().boss?.maxHp ?? 0,
           bossEngaged: Boolean(scene.boss?.engaged),
           startPlatformDisappeared: scene.startPlatformDisappeared,
           bossState: scene.boss?.state ?? null,
@@ -5798,11 +6621,27 @@ export class GameScene extends Phaser.Scene {
       openStories() {
         scene.openStories();
       },
+      openDungeon() {
+        scene.openDungeon();
+      },
       openCharacter() {
         scene.openCharacter();
       },
       unlockAllOrbs() {
         scene.unlockAllOrbs();
+      },
+      setDungeonPuzzles(count: number) {
+        scene.saveData.dungeonPuzzles = Math.max(0, Math.floor(count));
+        persistSaveData(scene.saveData);
+        scene.emitHudState();
+      },
+      openDungeonPuzzleBoard() {
+        scene.openDungeon(true);
+      },
+      completeDungeonPuzzle() {
+        scene.saveData.dungeonPuzzleCompleted = true;
+        persistSaveData(scene.saveData);
+        scene.emitHudState();
       },
       buyFlameUpgrade(id: FlameUpgradeId) {
         return scene.buyFlameUpgrade(id);

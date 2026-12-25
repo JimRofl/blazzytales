@@ -23,6 +23,10 @@ export const packs = {
     this.load.image('selector_bg', 'assets/backgrounds/selector_bg.webp');
   },
   settings(this: Phaser.Scene): void {
+    this.load.image('settings_panel_frame', 'assets/ui/settings_panel_frame.webp');
+    this.load.image('settings_btn_red', 'assets/ui/settings_btn_red.png');
+    this.load.image('settings_btn_green', 'assets/ui/settings_btn_green.png');
+    this.load.image('settings_btn_orange', 'assets/ui/settings_btn_orange.png');
     this.load.image('settings_bg', 'assets/backgrounds/settings_bg.webp');
   },
   character(this: Phaser.Scene): void {
@@ -66,11 +70,28 @@ export const packs = {
     ];
     for (const [key, path] of storiesAssets) this.load.image(key, path);
   },
+  dungeon(this: Phaser.Scene): void {
+    this.load.image('dungeon_puzzle_start', 'assets/backgrounds/dungeon_puzzle_start.webp');
+    this.load.image('dungeon_puzzle_finish', 'assets/backgrounds/dungeon_puzzle_finish.webp');
+    this.load.image('dungeon_puzzle_icon', 'assets/ui/dungeon_puzzle_icon.png');
+    this.load.image('puzzle_win_complete', 'assets/ui/puzzle_win_complete.webp');
+    this.load.image('puzzle_btn_exit', 'assets/ui/puzzle_btn_exit.webp');
+    this.load.image('puzzle_btn_arrow_left', 'assets/ui/puzzle_btn_arrow_left.webp');
+    this.load.image('puzzle_btn_arrow_right', 'assets/ui/puzzle_btn_arrow_right.webp');
+    this.load.image('puzzle_picture_complete', 'assets/ui/puzzle_picture_complete.webp');
+    this.load.audio('sfx_stone_place', 'assets/audio/sfx_stone_place.wav?v=14');
+  },
   level(this: Phaser.Scene): void {
     // Pre-rendered ribbon lettering avoids device-specific canvas text rendering.
     for (const key of ['lc_title_ru', 'lc_title_en', 'lf_title_ru', 'lf_title_en', 'lc_boss_title_ru', 'lc_boss_victory_en']) {
       this.load.image(key, `assets/ui/${key}.png`);
     }
+    this.load.image('armadillo_walk', 'assets/sprites/armadillo_walk.png');
+    this.load.image('armadillo_ball', 'assets/sprites/armadillo_ball.png');
+    this.load.image('echidna_walk', 'assets/sprites/echidna_walk.png');
+    this.load.image('echidna_needle', 'assets/sprites/echidna_needle.png');
+    this.load.image('ground_spikes', 'assets/sprites/ground_spikes.png');
+    this.load.image('stone_wall_block', 'assets/sprites/stone_wall_block.png');
     this.load.image('lc_card', 'assets/ui/lc_card.png');
     this.load.image('lc_ribbon', 'assets/ui/lc_ribbon.png');
     this.load.image('lc_boss_ribbon', 'assets/ui/lc_boss_ribbon.png');
@@ -141,21 +162,15 @@ export const packs = {
     });
     this.load.audio('bgm_forest', 'assets/audio/bgm_forest.mp3');
     this.load.audio('bgm_boss', 'assets/audio/bgm_boss.mp3');
-    this.load.audio('sfx_jump', 'assets/audio/sfx_jump.wav');
-    this.load.audio('sfx_bounce', 'assets/audio/sfx_bounce.wav');
-    this.load.audio('sfx_key', 'assets/audio/sfx_key.wav');
-    this.load.audio('sfx_door', 'assets/audio/sfx_door.wav');
-    this.load.audio('sfx_gem', 'assets/audio/sfx_gem.wav');
-    this.load.audio('sfx_hurt', 'assets/audio/sfx_hurt.wav');
-    this.load.audio('sfx_rock_warn', 'assets/audio/sfx_rock_warn.wav');
-    this.load.audio('sfx_flame', 'assets/audio/sfx_flame.wav');
-    this.load.audio('sfx_enemy_poof', 'assets/audio/sfx_enemy_poof.wav');
-    this.load.audio('sfx_checkpoint', 'assets/audio/sfx_checkpoint.wav');
-    this.load.audio('sfx_boss_charge', 'assets/audio/sfx_boss_charge.wav');
-    this.load.audio('sfx_boss_hit', 'assets/audio/sfx_boss_hit.wav');
-    this.load.audio('sfx_level_complete', 'assets/audio/sfx_level_complete.wav');
-    this.load.audio('sfx_boss_victory', 'assets/audio/sfx_boss_victory.wav');
-    this.load.audio('sfx_level_fail', 'assets/audio/sfx_level_fail.wav');
+    this.load.audio('sfx_rock_warn', 'assets/audio/sfx_rock_warn.wav?v=14');
+    this.load.audio('sfx_flame', 'assets/audio/sfx_flame.wav?v=14');
+    this.load.audio('sfx_checkpoint', 'assets/audio/sfx_checkpoint.wav?v=14');
+    this.load.audio('sfx_boss_charge', 'assets/audio/sfx_boss_charge.wav?v=14');
+    this.load.audio('sfx_boss_hit', 'assets/audio/sfx_boss_hit.wav?v=14');
+    this.load.audio('sfx_step', 'assets/audio/sfx_step.wav?v=14');
+    this.load.audio('sfx_land', 'assets/audio/sfx_land.wav?v=14');
+    this.load.audio('sfx_boss_victory', 'assets/audio/sfx_boss_victory.wav?v=14');
+    this.load.audio('sfx_level_fail', 'assets/audio/sfx_level_fail.wav?v=14');
   },
 };
 

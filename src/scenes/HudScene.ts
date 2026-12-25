@@ -9,7 +9,7 @@ import {
 } from '../display';
 import { gameBus } from '../events';
 import { EPISODE_COUNT, EPISODES, getEpisodeDef, getLevelIntroLines, getTranslations } from '../i18n';
-import { LEVELS } from '../levels';
+import { getLevelDef, LEVELS } from '../levels';
 import { getInitialLanguage } from '../platform';
 import { resetTouchInput, touchInputState } from '../touchInput';
 import type { FlameUpgradeId, HudState } from '../types';
@@ -18,6 +18,7 @@ import {
   buildCharacterUpgradePanel,
   type CharacterUpgradeTab,
 } from './CharacterUpgradePanel';
+import { DungeonController } from './DungeonController';
 import { StoriesController } from './StoriesController';
 
 const SCREEN_DIM_COLOR = 0x061016;
@@ -390,6 +391,8 @@ export class HudScene extends Phaser.Scene {
     episodeChestOpened: false,
     shouldPlayChestOpen: false,
     orbsUnlockedCheat: false,
+    dungeonPuzzles: 0,
+    dungeonPuzzleCompleted: false,
     muted: false,
     musicVolume: 0.15,
     sfxVolume: 0.15,
@@ -405,6 +408,7 @@ export class HudScene extends Phaser.Scene {
   private hudContainer!: Phaser.GameObjects.Container;
   private overlayContainer!: Phaser.GameObjects.Container;
   private storiesController?: StoriesController;
+  private dungeonController?: DungeonController;
   private toastText!: Phaser.GameObjects.Text;
 
   // Center-screen Level Title Intro
@@ -679,6 +683,17 @@ export class HudScene extends Phaser.Scene {
       showToast: (msg, color) => this.onHudToast(msg, color),
       onBackToTitle: () => gameBus.emit('ui:back-to-title'),
     });
+    this.dungeonController = new DungeonController(this, this.overlayContainer, {
+      makeBackButton: (vw, vh, compact, onClick) =>
+        this.makeSelectorGlassBackButton(vw, vh, compact, onClick),
+      computeTopHudMetrics: (vw, vh, compact) => this.computeSelectorTopHudMetrics(vw, vh, compact),
+      makeGlossyButton: (texKey, w, h, label, onClick) =>
+        this.makeGlossyMenuButton(texKey, w, h, label, onClick),
+      playSfx: (key, volume = 0.5) => this.playUiSfx(key, volume),
+      onPuzzleDelta: (delta) => gameBus.emit('ui:dungeon-puzzle-delta', delta),
+      onPuzzleComplete: () => gameBus.emit('ui:dungeon-puzzle-complete'),
+      onBackToTitle: () => gameBus.emit('ui:back-to-title'),
+    });
 
     this.createTopHud();
     this.createLevelIntro();
@@ -704,6 +719,7 @@ export class HudScene extends Phaser.Scene {
     gameBus.on('hud:key-fly', this.onKeyFly, this);
     gameBus.on('hud:coin-fly', this.onCoinFly, this);
     gameBus.on('hud:level-intro', this.onLevelIntro, this);
+    gameBus.on('hud:dungeon-open-board', this.onDungeonOpenBoard, this);
 
     const canvas = this.game.canvas;
     if (canvas) {
@@ -732,6 +748,7 @@ export class HudScene extends Phaser.Scene {
       gameBus.off('hud:key-fly', this.onKeyFly, this);
       gameBus.off('hud:coin-fly', this.onCoinFly, this);
       gameBus.off('hud:level-intro', this.onLevelIntro, this);
+      gameBus.off('hud:dungeon-open-board', this.onDungeonOpenBoard, this);
       if (canvas) {
         canvas.removeEventListener('touchstart', this.onDomTouchStart);
         canvas.removeEventListener('touchmove', this.onDomTouchMove);
@@ -757,6 +774,8 @@ export class HudScene extends Phaser.Scene {
       this.cancelFlyingCoins();
       this.storiesController?.destroy();
       this.storiesController = undefined;
+      this.dungeonController?.resetSessionOnExit();
+      this.dungeonController = undefined;
       this.titleAnimState = null;
       this.levelCompleteAnimState = null;
       this.selectorDizzyAnim = null;
@@ -779,10 +798,20 @@ export class HudScene extends Phaser.Scene {
     });
   }
 
+  private onDungeonOpenBoard = (): void => {
+    if (this.hudState.screen === 'dungeon') {
+      this.dungeonController?.openAssemblyBoard();
+    }
+  };
+
   public update(_time: number, delta: number): void {
     const dt = Math.min(Math.max(delta, 0), 50) * 0.001;
     if (this.hudState.screen === 'stories') {
       this.storiesController?.update(dt);
+      return;
+    }
+    if (this.hudState.screen === 'dungeon') {
+      this.dungeonController?.update(dt);
       return;
     }
 
@@ -1555,7 +1584,8 @@ export class HudScene extends Phaser.Scene {
   private playUiSfx(key: string, volume = 0.5): void {
     gameBus.emit('ui:unlock-audio');
     const eff = this.getScaledSfxVolume(volume);
-    if (!this.hudState.muted && eff > 0.001 && this.cache.audio.exists(key)) {
+    if (this.hudState.muted || eff <= 0.001) return;
+    if (this.cache.audio.exists(key)) {
       try {
         this.sound.play(key, { volume: eff });
       } catch {
@@ -2313,6 +2343,11 @@ export class HudScene extends Phaser.Scene {
       this.characterLastUpgradedId = null;
       this.characterPanelRebuildFn?.(justUpgraded);
       return;
+    }
+    if (prevScreen === 'dungeon' && state.screen === 'dungeon') {
+      if (this.dungeonController?.syncState(state)) {
+        return;
+      }
     }
     if (prevScreen !== state.screen || state.screen !== 'playing') {
       this.renderOverlay();
@@ -3961,6 +3996,9 @@ export class HudScene extends Phaser.Scene {
     if (this.hudState.screen !== 'stories') {
       this.storiesController?.destroy();
     }
+    if (this.hudState.screen !== 'dungeon') {
+      this.dungeonController?.resetSessionOnExit();
+    }
     this.overlayContainer.removeAll(true);
     const s = this.hudState;
     if (s.screen === 'playing') return;
@@ -3974,6 +4012,11 @@ export class HudScene extends Phaser.Scene {
     if (s.screen === 'stories') {
       this.storiesController?.setLanguage(s.language);
       this.storiesController?.render(s, vw, vh);
+      return;
+    }
+
+    if (s.screen === 'dungeon') {
+      this.dungeonController?.render(s, vw, vh);
       return;
     }
 
@@ -4368,9 +4411,9 @@ export class HudScene extends Phaser.Scene {
 
       if (portrait) {
         const panelW = Math.min(vw - 24, 384);
-        const panelH = Math.min(vh * 0.45, 340);
+        const panelH = Math.min(vh * 0.52, 412);
         const panelLeft = (vw - panelW) * 0.5;
-        const panelTop = vh - panelH - 30;
+        const panelTop = vh - panelH - 28;
         const panelCx = vw * 0.5;
 
         const panel = this.add.graphics();
@@ -4380,11 +4423,11 @@ export class HudScene extends Phaser.Scene {
         panel.strokeRoundedRect(panelLeft, panelTop, panelW, panelH, 20);
         children.push(panel);
 
-        const btnW = Math.min(panelW - 56, 240);
-        const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor((panelH - 54) / 4));
+        const btnW = Math.min(panelW - 56, 232);
+        const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor((panelH - 64) / 5));
         const adjW = Math.round(btnH * (431 / 160));
-        const gap = Math.max(8, Math.floor((panelH - 24 - btnH * 4) / 3.4));
-        const startY = panelTop + 16 + btnH * 0.5;
+        const gap = Math.max(7, Math.floor((panelH - 28 - btnH * 5) / 4.4));
+        const startY = panelTop + 14 + btnH * 0.5;
 
         const settingsBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.menuSettings, () => {
           gameBus.emit('ui:open-settings');
@@ -4396,12 +4439,17 @@ export class HudScene extends Phaser.Scene {
         });
         storiesBtn.setPosition(panelCx, startY + (btnH + gap));
 
+        const dungeonBtn = this.makeGlossyMenuButton('btn_menu_shop', adjW, btnH, t.menuDungeon, () => {
+          gameBus.emit('ui:open-dungeon');
+        });
+        dungeonBtn.setPosition(panelCx, startY + 2 * (btnH + gap));
+
         const charBtn = this.makeGlossyMenuButton('btn_menu_map', adjW, btnH, t.menuCharacter, () => {
           gameBus.emit('ui:open-character');
         });
-        charBtn.setPosition(panelCx, startY + 2 * (btnH + gap));
+        charBtn.setPosition(panelCx, startY + 3 * (btnH + gap));
 
-        const playY = panelTop + panelH - 16 - btnH * 0.5;
+        const playY = panelTop + panelH - 14 - btnH * 0.5;
         if (this.textures.exists('title_play_glow')) {
           playGlowBaseW = adjW * 1.24;
           playGlowBaseH = btnH * 1.68;
@@ -4418,7 +4466,7 @@ export class HudScene extends Phaser.Scene {
         });
         playBtn.setPosition(panelCx, playY);
 
-        children.push(settingsBtn, storiesBtn, charBtn, playBtn);
+        children.push(settingsBtn, storiesBtn, dungeonBtn, charBtn, playBtn);
       } else {
         // Landscape layout matching reference image: tall semi-transparent vertical panel on right side
         const panelW = Phaser.Math.Clamp(Math.round(vw * 0.325), 236, 406);
@@ -4434,11 +4482,11 @@ export class HudScene extends Phaser.Scene {
         panel.lineBetween(panelLeft + panelW, 0, panelLeft + panelW, vh);
         children.push(panel);
 
-        const btnW = Math.min(panelW - 56, 286);
-        const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor(vh * 0.145));
+        const btnW = Math.min(panelW - 56, 276);
+        const btnH = Math.min(Math.round(btnW * (160 / 431)), Math.floor(vh * 0.125));
         const adjW = Math.round(btnH * (431 / 160));
-        const topPad = Math.max(24, Math.round(vh * 0.075));
-        const gap = Math.max(12, Math.min(30, Math.round(vh * 0.036)));
+        const topPad = Math.max(20, Math.round(vh * 0.058));
+        const gap = Math.max(10, Math.min(22, Math.round(vh * 0.026)));
 
         const settingsBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.menuSettings, () => {
           gameBus.emit('ui:open-settings');
@@ -4450,14 +4498,19 @@ export class HudScene extends Phaser.Scene {
         });
         storiesBtn.setPosition(panelCx, topPad + btnH * 0.5 + (btnH + gap));
 
+        const dungeonBtn = this.makeGlossyMenuButton('btn_menu_shop', adjW, btnH, t.menuDungeon, () => {
+          gameBus.emit('ui:open-dungeon');
+        });
+        dungeonBtn.setPosition(panelCx, topPad + btnH * 0.5 + 2 * (btnH + gap));
+
         const charBtn = this.makeGlossyMenuButton('btn_menu_map', adjW, btnH, t.menuCharacter, () => {
           gameBus.emit('ui:open-character');
         });
-        charBtn.setPosition(panelCx, topPad + btnH * 0.5 + 2 * (btnH + gap));
+        charBtn.setPosition(panelCx, topPad + btnH * 0.5 + 3 * (btnH + gap));
 
         const playY = Math.max(
-          topPad + btnH * 0.5 + 2 * (btnH + gap) + btnH + 22,
-          vh - Math.max(26, Math.round(vh * 0.075)) - btnH * 0.5
+          topPad + btnH * 0.5 + 3 * (btnH + gap) + btnH + 18,
+          vh - Math.max(22, Math.round(vh * 0.062)) - btnH * 0.5
         );
         if (this.textures.exists('title_play_glow')) {
           playGlowBaseW = adjW * 1.24;
@@ -4475,12 +4528,12 @@ export class HudScene extends Phaser.Scene {
         });
         playBtn.setPosition(panelCx, playY);
 
-        children.push(settingsBtn, storiesBtn, charBtn, playBtn);
+        children.push(settingsBtn, storiesBtn, dungeonBtn, charBtn, playBtn);
       }
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 0.97', {
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 1.03', {
           fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: `${verFontSize}px`,
@@ -4815,103 +4868,153 @@ export class HudScene extends Phaser.Scene {
       });
       children.push(backContainer);
 
-      // Centered frosted settings card matching Selector style
-      const cardW = Math.min(vw - 32, compact ? 380 : 480);
-      const cardH = Math.min(vh - 48, compact ? 440 : 570);
-      const cardLeft = cx - cardW * 0.5;
-      const cardTop = cy - cardH * 0.5;
+      // Wooden parchment frame with golden ribbon & leaves matching reference layout
+      const portrait = vw < vh * 0.92;
+      const frameTex = this.textures.exists('settings_panel_frame')
+        ? this.textures.get('settings_panel_frame').getSourceImage()
+        : null;
+      const frameNatW = frameTex && frameTex.width > 0 ? frameTex.width : 1400;
+      const frameNatH = frameTex && frameTex.height > 0 ? frameTex.height : 559;
+      const frameAspect = frameNatW / frameNatH;
 
-      const cardGfx = this.add.graphics();
-      cardGfx.fillStyle(0xe8f6f3, 0.82);
-      cardGfx.fillRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
-      cardGfx.lineStyle(2, 0xffffff, 0.72);
-      cardGfx.strokeRoundedRect(cardLeft, cardTop, cardW, cardH, 28);
+      const maxFrameW = Math.min(vw - (compact ? 24 : 72), portrait ? vw - 20 : 1080);
+      const maxFrameH = Math.min(vh - (compact ? 64 : 110), 500);
+      let frameW = maxFrameW;
+      let frameH = frameW / frameAspect;
+      if (frameH > maxFrameH) {
+        frameH = maxFrameH;
+        frameW = frameH * frameAspect;
+      }
+      const frameCx = cx;
+      const frameCy = cy + Math.round(frameH * 0.02);
+      const frameTop = frameCy - frameH * 0.5;
 
-      const headerH = compact ? 42 : 52;
-      const headerW = Math.min(cardW - 44, Math.round(cardW * 0.78));
-      cardGfx.fillStyle(0xf5fbfa, 0.94);
-      cardGfx.fillRoundedRect(cx - headerW * 0.5, cardTop + 2, headerW, headerH, {
-        tl: 0,
-        tr: 0,
-        bl: 22,
-        br: 22,
-      });
-      children.push(cardGfx);
+      if (this.textures.exists('settings_panel_frame')) {
+        const frameImg = this.add
+          .image(frameCx, frameCy, 'settings_panel_frame')
+          .setOrigin(0.5)
+          .setDisplaySize(frameW, frameH);
+        children.push(frameImg);
+      } else {
+        const fallbackGfx = this.add.graphics();
+        fallbackGfx.fillStyle(0xfdf0d5, 0.96);
+        fallbackGfx.fillRoundedRect(frameCx - frameW * 0.5, frameTop, frameW, frameH, 24);
+        fallbackGfx.lineStyle(6, 0x8b4c24, 1);
+        fallbackGfx.strokeRoundedRect(frameCx - frameW * 0.5, frameTop, frameW, frameH, 24);
+        children.push(fallbackGfx);
+      }
 
-      const headerFontPx = compact ? 20 : 26;
+      // Title centered on the golden ribbon at top of the frame
+      const ribbonTitleY = frameTop + frameH * 0.145;
+      const ribbonMaxW = frameW * 0.34;
+      const titleFontPx = this.computeUniformFontSize(
+        [t.settingsTitle],
+        ribbonMaxW,
+        Math.round(frameH * 0.108),
+        16,
+        6
+      );
       const headerTitle = this.add
-        .text(cx, cardTop + 2 + headerH * 0.5, t.settingsTitle, {
+        .text(frameCx, ribbonTitleY, t.settingsTitle, {
           fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
-          fontSize: `${headerFontPx}px`,
-          color: '#6b502a',
+          fontSize: `${titleFontPx}px`,
+          color: '#ffdf5c',
+          stroke: '#6e3208',
+          strokeThickness: Math.max(4, Math.round(titleFontPx * 0.16)),
+          padding: { x: 8, y: 4 },
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5)
+        .setShadow(0, 2, 'rgba(62, 24, 4, 0.45)', 3, true, true);
       children.push(headerTitle);
 
-      // 6 Action Buttons: Reset (red), Unlock All Levels / Complete ALL / Unlock All Orbs / Language / Fullscreen (grey)
-      const btnCount = 6;
-      const bodyTop = cardTop + headerH + (compact ? 10 : 14);
-      const bodyH = cardTop + cardH - (compact ? 12 : 16) - bodyTop;
-      const btnMaxW = Math.min(cardW - 48, 330);
-      const gap = compact ? 6 : 10;
-      const btnH = Math.min(
-        Math.round(btnMaxW * (160 / 431)),
-        Math.floor((bodyH - gap * (btnCount - 1)) / btnCount)
-      );
-      const adjW = Math.min(
-        btnMaxW,
-        Math.max(Math.round(btnH * (431 / 160)) + 48, compact ? 240 : 280)
-      );
-      const totalStackH = btnH * btnCount + gap * (btnCount - 1);
-      const firstY = bodyTop + (bodyH - totalStackH) * 0.5 + btnH * 0.5;
-
-      const resetBtn = this.makeGlossyMenuButton('btn_menu_shop', adjW, btnH, t.settingsReset, () => {
-        gameBus.emit('ui:reset-progress');
-      });
-      resetBtn.setPosition(cx, firstY);
-
-      const unlockBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.settingsUnlockAll, () => {
-        gameBus.emit('ui:unlock-all-levels');
-      });
-      unlockBtn.setPosition(cx, firstY + (btnH + gap));
-
-      const completeAllBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.settingsCompleteAll, () => {
-        gameBus.emit('ui:complete-all-levels');
-      });
-      completeAllBtn.setPosition(cx, firstY + 2 * (btnH + gap));
-
-      const unlockOrbsBtn = this.makeGlossyMenuButton(
-        'btn_menu_settings',
-        adjW,
-        btnH,
-        t.settingsUnlockAllOrbs,
-        () => {
-          gameBus.emit('ui:unlock-all-orbs');
-        }
-      );
-      unlockOrbsBtn.setPosition(cx, firstY + 3 * (btnH + gap));
-
-      const langBtn = this.makeGlossyMenuButton('btn_menu_settings', adjW, btnH, t.settingsLanguageBtn, () => {
-        gameBus.emit('ui:toggle-language');
-      });
-      langBtn.setPosition(cx, firstY + 4 * (btnH + gap));
-
+      // 6 Glossy Buttons arranged in a 2-row x 3-column grid inside the parchment area
       const fullscreenLabel = this.isFullscreenActive()
         ? t.settingsFullscreenOn
         : t.settingsFullscreenOff;
-      const fullscreenBtn = this.makeGlossyMenuButton(
-        'btn_menu_settings',
-        adjW,
-        btnH,
-        fullscreenLabel,
-        () => {
-          this.toggleFullscreen();
-        }
-      );
-      fullscreenBtn.setPosition(cx, firstY + 5 * (btnH + gap));
 
-      children.push(resetBtn, unlockBtn, completeAllBtn, unlockOrbsBtn, langBtn, fullscreenBtn);
+      const btnDefs: Array<{ tex: string; label: string; onClick: () => void }> = [
+        // Row 1
+        {
+          tex: 'settings_btn_red',
+          label: t.settingsReset,
+          onClick: () => gameBus.emit('ui:reset-progress'),
+        },
+        {
+          tex: 'settings_btn_green',
+          label: t.settingsUnlockAll,
+          onClick: () => gameBus.emit('ui:unlock-all-levels'),
+        },
+        {
+          tex: 'settings_btn_green',
+          label: t.settingsCompleteAll,
+          onClick: () => gameBus.emit('ui:complete-all-levels'),
+        },
+        // Row 2
+        {
+          tex: 'settings_btn_green',
+          label: t.settingsUnlockAllOrbs,
+          onClick: () => gameBus.emit('ui:unlock-all-orbs'),
+        },
+        {
+          tex: 'settings_btn_orange',
+          label: t.settingsLanguageBtn,
+          onClick: () => gameBus.emit('ui:toggle-language'),
+        },
+        {
+          tex: 'settings_btn_orange',
+          label: fullscreenLabel,
+          onClick: () => this.toggleFullscreen(),
+        },
+      ];
+
+      const cols = 3;
+      const gridW = frameW * 0.815;
+      const colGap = frameW * 0.026;
+      const btnW = (gridW - colGap * (cols - 1)) / cols;
+      const btnH = Math.min(btnW * 0.285, frameH * 0.175);
+      const row1Y = frameTop + frameH * 0.515;
+      const row2Y = frameTop + frameH * 0.725;
+      const rowYs = [row1Y, row2Y];
+      const startColX = frameCx - (btnW + colGap);
+
+      const btnFontPx = this.computeUniformFontSize(
+        btnDefs.map((b) => b.label),
+        btnW - Math.max(18, Math.round(btnW * 0.11)),
+        Math.round(btnH * 0.37),
+        10,
+        4
+      );
+      const btnStrokePx = Math.max(2.5, Math.round(btnFontPx * 0.17));
+
+      btnDefs.forEach((def, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const bx = startColX + col * (btnW + colGap);
+        const by = rowYs[row];
+        const texKey = this.textures.exists(def.tex) ? def.tex : 'btn_menu_settings';
+        const btn = this.makeGlossyMenuButton(texKey, btnW, btnH, def.label, def.onClick);
+        btn.setPosition(bx, by);
+        const lbl = btn.getByName('label') as Phaser.GameObjects.Text | null;
+        if (lbl) {
+          lbl.setScale(1);
+          lbl.setStyle({
+            fontFamily: "'Baloo Cyrillic', sans-serif",
+            fontStyle: '400',
+            fontSize: `${btnFontPx}px`,
+            color: '#ffffff',
+            stroke: '#3a1a08',
+            strokeThickness: btnStrokePx,
+            padding: { x: 4, y: 4 },
+          });
+          lbl.setShadow(0, 1.5, 'rgba(30, 10, 0, 0.5)', 2, true, true);
+          const maxLblW = btnW - Math.max(16, Math.round(btnW * 0.1));
+          if (lbl.width > maxLblW && lbl.width > 0) {
+            lbl.setScale(maxLblW / lbl.width);
+          }
+        }
+        children.push(btn);
+      });
 
       this.overlayContainer.add(children);
       return;
@@ -6197,7 +6300,7 @@ export class HudScene extends Phaser.Scene {
     if (s.screen === 'level_clear') {
       this.ensureLevelCompleteEffectTextures();
 
-      const isBossLevel = Boolean(LEVELS[s.levelIndex]?.boss) || s.levelIndex + 1 === 15;
+      const isBossLevel = Boolean(getLevelDef(s.episodeIndex, s.levelIndex)?.boss) || s.levelIndex + 1 === 15;
 
       const dim = this.add
         .rectangle(cx, cy, vw, vh, LEVEL_COMPLETE_DIM_COLOR, LEVEL_COMPLETE_DIM_ALPHA)

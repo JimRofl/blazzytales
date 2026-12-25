@@ -57,6 +57,8 @@ export const DEFAULT_SAVE: SaveData = {
   episodes: createDefaultEpisodes(),
   flameUpgrades: { ...DEFAULT_FLAME_UPGRADES },
   orbsUnlockedCheat: false,
+  dungeonPuzzles: 0,
+  dungeonPuzzleCompleted: false,
   muted: false,
   musicVolume: 0.15,
   sfxVolume: 0.15,
@@ -242,6 +244,10 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
     episodes,
     flameUpgrades: sanitizeFlameUpgrades(rawUpgrades),
     orbsUnlockedCheat: Boolean(src.orbsUnlockedCheat),
+    dungeonPuzzles: Number.isFinite(src.dungeonPuzzles)
+      ? Math.max(0, Math.floor(src.dungeonPuzzles as number))
+      : 0,
+    dungeonPuzzleCompleted: Boolean(src.dungeonPuzzleCompleted),
     muted: Boolean(src.muted),
     musicVolume,
     sfxVolume,

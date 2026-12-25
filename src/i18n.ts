@@ -105,8 +105,11 @@ export interface Translations {
   loadingForest: string;
   menuSettings: string;
   menuStories: string;
+  menuDungeon: string;
   menuCharacter: string;
   menuPlay: string;
+  dungeonAssemble: string;
+  dungeonCompletedToast: string;
   episodeHeader: string;
   selectorOpenChest: string;
   selectorChestOpened: string;
@@ -206,6 +209,8 @@ export interface Translations {
   toastNeedKey: string;
   toastRespawnCheckpoint: string;
   toastRespawnStart: string;
+  popupArmor: string;
+  popupSecret: string;
 }
 
 const EN: Translations = {
@@ -213,8 +218,11 @@ const EN: Translations = {
   loadingForest: 'Adventures are loading...',
   menuSettings: 'Settings',
   menuStories: 'Stories',
+  menuDungeon: 'Dungeon',
   menuCharacter: 'Character',
   menuPlay: 'Play',
+  dungeonAssemble: 'Assemble',
+  dungeonCompletedToast: 'Bas-relief restored!',
   episodeHeader: '1: Dark Forest',
   selectorOpenChest: 'Open chest',
   selectorChestOpened: 'Chest opened!',
@@ -315,6 +323,8 @@ const EN: Translations = {
   toastNeedKey: 'Find the golden key first!',
   toastRespawnCheckpoint: 'Back to checkpoint!',
   toastRespawnStart: 'Oops! Try again!',
+  popupArmor: 'ARMOR!',
+  popupSecret: 'Secret!',
 };
 
 const RU: Translations = {
@@ -322,8 +332,11 @@ const RU: Translations = {
   loadingForest: 'Приключения загружаются',
   menuSettings: 'Настройки',
   menuStories: 'Истории',
+  menuDungeon: 'Подземелье',
   menuCharacter: 'Персонаж',
   menuPlay: 'Играть',
+  dungeonAssemble: 'Собрать',
+  dungeonCompletedToast: 'Барельеф восстановлен!',
   episodeHeader: '1: Чернолесье',
   selectorOpenChest: 'Открыть сундук',
   selectorChestOpened: 'Сундук открыт!',
@@ -425,11 +438,18 @@ const RU: Translations = {
   toastNeedKey: 'Сначала найди золотой ключ!',
   toastRespawnCheckpoint: 'Возвращение к флажку!',
   toastRespawnStart: 'Ой! Попробуй ещё раз!',
+  popupArmor: 'БРОНЯ!',
+  popupSecret: 'Секрет!',
 };
 
 export function getTranslations(lang: Language): Translations {
   return lang === 'ru' ? RU : EN;
 }
+
+const EPISODE_LEVEL_SUBTITLES: Record<string, { en: string; ru: string }> = {
+  '2-1': { en: 'Stone Labyrinth', ru: 'Каменный лабиринт' },
+  '2-2': { en: 'Ancient Citadel', ru: 'Древняя цитадель' },
+};
 
 export function getLevelName(levelId: number, lang: Language, episodeNum = 1): string {
   const code = `${episodeNum}-${levelId}`;
@@ -437,6 +457,8 @@ export function getLevelName(levelId: number, lang: Language, episodeNum = 1): s
     const epDef = getEpisodeDef(episodeNum - 1);
     return `${code} ${epDef.bossName[lang]}`;
   }
+  const epEntry = EPISODE_LEVEL_SUBTITLES[code];
+  if (epEntry) return `${code} ${epEntry[lang]}`;
   const entry = LEVEL_SUBTITLES[levelId];
   if (!entry) return lang === 'ru' ? `Уровень ${code}` : `Level ${code}`;
   return `${code} ${entry[lang]}`;
@@ -451,7 +473,7 @@ export function getLevelIntroLines(
   const title =
     levelId === 15
       ? getEpisodeDef(episodeNum - 1).bossName[lang]
-      : LEVEL_SUBTITLES[levelId]?.[lang] ?? '';
+      : EPISODE_LEVEL_SUBTITLES[code]?.[lang] ?? LEVEL_SUBTITLES[levelId]?.[lang] ?? '';
   return {
     line1: lang === 'ru' ? `Уровень ${code}` : `Level ${code}`,
     line2: title,

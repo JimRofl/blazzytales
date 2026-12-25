@@ -5,6 +5,7 @@ export type ScreenState =
   | 'selector'
   | 'settings'
   | 'stories'
+  | 'dungeon'
   | 'character'
   | 'playing'
   | 'paused'
@@ -68,6 +69,8 @@ export interface HudState {
   episodeChestOpened: boolean;
   shouldPlayChestOpen: boolean;
   orbsUnlockedCheat: boolean;
+  dungeonPuzzles: number;
+  dungeonPuzzleCompleted: boolean;
   muted: boolean;
   musicVolume: number;
   sfxVolume: number;
@@ -111,6 +114,8 @@ export interface GameHandle {
     episodeStarsTotal: number;
     episodeChestOpened: boolean;
     orbsUnlockedCheat: boolean;
+    dungeonPuzzles: number;
+    dungeonPuzzleCompleted: boolean;
     musicVolume: number;
     sfxVolume: number;
     levelStars: Record<string, number>;
@@ -136,8 +141,12 @@ export interface GameHandle {
   openSettings(): void;
   openLevelSettings?(): void;
   openStories(): void;
+  openDungeon(): void;
   openCharacter(): void;
   unlockAllOrbs(): void;
+  setDungeonPuzzles?(count: number): void;
+  openDungeonPuzzleBoard?(): void;
+  completeDungeonPuzzle?(): void;
   buyFlameUpgrade?(id: FlameUpgradeId): boolean;
   setFlameStats?(stats: Partial<FlameStats>): FlameStats;
   triggerLevelComplete?(prevStars?: number, totalStars?: number): void;
@@ -156,6 +165,8 @@ export interface SaveData {
   episodes: Record<string, EpisodeProgress>;
   flameUpgrades?: FlameUpgrades;
   orbsUnlockedCheat?: boolean;
+  dungeonPuzzles?: number;
+  dungeonPuzzleCompleted?: boolean;
   muted: boolean;
   musicVolume: number;
   sfxVolume: number;

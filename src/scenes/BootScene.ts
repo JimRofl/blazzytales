@@ -200,10 +200,19 @@ export class BootScene extends Phaser.Scene {
     this.load.image('door_lock', 'assets/sprites/door_lock.png');
     this.load.image('lc_star_gold', 'assets/ui/lc_star_gold.png');
     this.load.audio('bgm_menu', 'assets/audio/bgm_menu.mp3');
-    this.load.audio('sfx_click', 'assets/audio/sfx_click.wav');
-    this.load.audio('sfx_star_place', 'assets/audio/sfx_star_place.wav');
-    this.load.audio('sfx_cash_register', 'assets/audio/sfx_cash_register.wav');
-    this.load.audio('sfx_warning', 'assets/audio/sfx_warning.wav');
+    // Shared by gameplay, story cutscenes, the dungeon and selector rewards.
+    this.load.audio('sfx_jump', 'assets/audio/sfx_jump.wav?v=14');
+    this.load.audio('sfx_bounce', 'assets/audio/sfx_bounce.wav?v=14');
+    this.load.audio('sfx_key', 'assets/audio/sfx_key.wav?v=14');
+    this.load.audio('sfx_door', 'assets/audio/sfx_door.wav?v=14');
+    this.load.audio('sfx_gem', 'assets/audio/sfx_gem.wav?v=14');
+    this.load.audio('sfx_hurt', 'assets/audio/sfx_hurt.wav?v=14');
+    this.load.audio('sfx_enemy_poof', 'assets/audio/sfx_enemy_poof.wav?v=14');
+    this.load.audio('sfx_level_complete', 'assets/audio/sfx_level_complete.wav?v=14');
+    this.load.audio('sfx_click', 'assets/audio/sfx_click.wav?v=14');
+    this.load.audio('sfx_star_place', 'assets/audio/sfx_star_place.wav?v=14');
+    this.load.audio('sfx_cash_register', 'assets/audio/sfx_cash_register.wav?v=14');
+    this.load.audio('sfx_warning', 'assets/audio/sfx_warning.wav?v=14');
   }
 
   public async create(): Promise<void> {
@@ -1527,6 +1536,84 @@ export class BootScene extends Phaser.Scene {
         ctx.arc(0, 0, 14, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // Iron/stone ground socket plate for retractable spikes (256x48) so hidden spikes are always clearly readable
+    if (!this.textures.exists('spike_socket')) {
+      const tex = this.textures.createCanvas('spike_socket', 256, 48);
+      if (tex) {
+        const ctx = tex.getContext();
+        this.enableHighQualitySmoothing(ctx);
+        ctx.clearRect(0, 0, 256, 48);
+
+        // Ground shadow rim
+        ctx.fillStyle = 'rgba(20, 14, 12, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(6, 16, 244, 26, 10);
+        ctx.fill();
+
+        // Main beveled iron-stone mounting plate
+        const plateGrad = ctx.createLinearGradient(0, 10, 0, 38);
+        plateGrad.addColorStop(0, '#7c8594');
+        plateGrad.addColorStop(0.45, '#4b5260');
+        plateGrad.addColorStop(1, '#2a2f38');
+        ctx.fillStyle = plateGrad;
+        ctx.strokeStyle = '#1b1e24';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(10, 10, 236, 26, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top metallic highlight bevel
+        ctx.fillStyle = 'rgba(218, 230, 248, 0.35)';
+        ctx.beginPath();
+        ctx.roundRect(16, 13, 224, 5, 3);
+        ctx.fill();
+
+        // Deep recessed dark slot where spikes emerge
+        ctx.fillStyle = '#12141a';
+        ctx.beginPath();
+        ctx.roundRect(30, 18, 196, 11, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#090a0d';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Subtle metallic spike-tip glints resting inside the slit (4 evenly spaced notches)
+        const notchXs = [62, 104, 152, 194];
+        for (const nx of notchXs) {
+          ctx.fillStyle = '#aeb8c9';
+          ctx.beginPath();
+          ctx.moveTo(nx - 11, 27);
+          ctx.lineTo(nx, 16);
+          ctx.lineTo(nx + 11, 27);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#eef4ff';
+          ctx.beginPath();
+          ctx.moveTo(nx - 4, 24);
+          ctx.lineTo(nx, 17);
+          ctx.lineTo(nx + 2, 24);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Corner bolts / rivets on left and right
+        for (const rx of [20, 236]) {
+          ctx.fillStyle = '#232730';
+          ctx.beginPath();
+          ctx.arc(rx, 23, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#9aa4b5';
+          ctx.beginPath();
+          ctx.arc(rx - 1, 22, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         tex.refresh();
         tex.setFilter(Phaser.Textures.FilterMode.LINEAR);

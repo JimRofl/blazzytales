@@ -3,6 +3,47 @@ export interface EarthPlatformDef {
   y: number; // top grass surface Y
   blocks: number; // number of 120px earth blocks wide
   isStartPlatform?: boolean;
+  extendGroundFill?: boolean; // draws solid earth/stone sub-ground down to world bottom
+}
+
+export interface SolidWallDef {
+  x: number; // left X
+  y: number; // top Y
+  cols: number; // 64px stone wall blocks wide
+  rows: number; // 64px stone wall blocks tall
+}
+
+export interface SecretWallDef {
+  x: number; // left X
+  y: number; // top Y
+  cols: number; // 64px illusory stone wall blocks wide
+  rows: number; // 64px illusory stone wall blocks tall
+}
+
+export interface ArmadilloDef {
+  x: number;
+  y: number; // feet Y (top of ground/platform)
+  minX: number;
+  maxX: number;
+  speed: number;
+  walkDuration?: number;
+  curlDuration?: number;
+}
+
+export interface EchidnaDef {
+  x: number;
+  y: number; // feet Y (top of ground/platform)
+  minX: number;
+  maxX: number;
+  speed: number;
+}
+
+export interface RetractableSpikeDef {
+  x: number; // center X
+  y: number; // ground surface Y
+  upDuration?: number;
+  downDuration?: number;
+  initialOffsetSec?: number;
 }
 
 export interface MovingPlatformDef {
@@ -84,10 +125,15 @@ export interface LevelDef {
   doorPos: PointDef; // bottom-center resting on platform top
   checkpoints: PointDef[];
   platforms: EarthPlatformDef[];
+  solidWalls?: SolidWallDef[];
+  secretWalls?: SecretWallDef[];
   movingPlatforms: MovingPlatformDef[];
   mushrooms: MushroomDef[];
   hedgehogs: HedgehogDef[];
   bats: BatDef[];
+  armadillos?: ArmadilloDef[];
+  echidnas?: EchidnaDef[];
+  retractableSpikes?: RetractableSpikeDef[];
   rockDroppers: RockDropperDef[];
   stars: PointDef[];
   boss?: BossDef;
@@ -1563,6 +1609,365 @@ const LEVEL_15_BOSS: LevelDef = {
   },
 };
 
+// EPISODE 2, LEVEL 1: Wide Stone Labyrinth with Solid Walls, Secret Passages, Pits, Spikes, Armadillos & Echidnas
+function buildEp2Level1(): LevelDef {
+  const worldWidth = 5400;
+  const worldHeight = 1280;
+  const groundY = 1040;
+
+  // 5 wide earth ground segments separated by 4 jumpable pits/chasms (160–164px edge-to-edge)
+  const g1: EarthPlatformDef = { x: 475, y: groundY, blocks: 8, extendGroundFill: true }; // 0..950
+  const g2: EarthPlatformDef = { x: 1585, y: groundY, blocks: 8, extendGroundFill: true }; // 1110..2060
+  const g3: EarthPlatformDef = { x: 2699, y: groundY, blocks: 8, extendGroundFill: true }; // 2224..3174
+  const g4: EarthPlatformDef = { x: 3813, y: groundY, blocks: 8, extendGroundFill: true }; // 3338..4288
+  const g5: EarthPlatformDef = { x: 4923, y: groundY, blocks: 8, extendGroundFill: true }; // 4448..5398
+
+  // Elevated platforms & stepping ledges
+  const p2a: EarthPlatformDef = { x: 1410, y: 925, blocks: 1 };
+  const p3a: EarthPlatformDef = { x: 2540, y: 920, blocks: 1 };
+  const p3b: EarthPlatformDef = { x: 2860, y: 840, blocks: 3 };
+  const p4a: EarthPlatformDef = { x: 3640, y: 925, blocks: 1 };
+  const p4b: EarthPlatformDef = { x: 3800, y: 830, blocks: 1 };
+  const p5a: EarthPlatformDef = { x: 4650, y: 780, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 4930, y: 720, blocks: 2 };
+
+  return {
+    id: 1,
+    name: '2-1 Каменный лабиринт',
+    subtitle: 'Ищи потайные проходы в стенах, избегай шипов, броненосцев и игл ехидн!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_5' },
+    spawn: { x: 160, y: groundY },
+    spawnFacing: 1,
+    keyPos: { x: pKey.x, y: pKey.y - 58 },
+    doorPos: { x: 5260, y: groundY },
+    checkpoints: [{ x: 2360, y: groundY }],
+    platforms: [g1, g2, g3, g4, g5, p2a, p3a, p3b, p4a, p4b, p5a, pKey],
+    solidWalls: [
+      // Left cavern entrance framing wall
+      { x: 0, y: 784, cols: 1, rows: 4 },
+      // Zone 2 Stone Ruin (ground hall underneath + upper secret vault)
+      { x: 1520, y: 848, cols: 7, rows: 1 }, // Ruin 2nd floor (1520..1968, y=848..912)
+      { x: 1520, y: 656, cols: 7, rows: 1 }, // Upper vault roof (1520..1968, y=656..720)
+      { x: 1904, y: 720, cols: 1, rows: 2 }, // Upper vault right solid wall
+      // Zone 4 Stone Fortress (walkable roof at y=784, secret tunnel underneath at y=912..1040)
+      { x: 3920, y: 784, cols: 5, rows: 2 }, // Fortress upper block (3920..4240, y=784..912)
+      // Zone 5 Secret Turret housing Star #3
+      { x: 5136, y: 720, cols: 4, rows: 1 }, // Turret floor
+      { x: 5136, y: 528, cols: 4, rows: 1 }, // Turret roof
+      { x: 5328, y: 592, cols: 1, rows: 2 }, // Turret right back wall
+    ],
+    secretWalls: [
+      // Secret Passage #1: Left illusory wall into Zone 2 upper vault (hides Star #1)
+      { x: 1520, y: 720, cols: 1, rows: 2 },
+      // Secret Passage #2 & #3: Ground-level secret tunnel through Zone 4 fortress (hides Star #2)
+      { x: 3920, y: 912, cols: 1, rows: 2 },
+      { x: 4176, y: 912, cols: 1, rows: 2 },
+      // Secret Passage #4: Illusory left wall of Zone 5 high turret (hides Star #3)
+      { x: 5136, y: 592, cols: 1, rows: 2 },
+    ],
+    movingPlatforms: [],
+    mushrooms: [{ x: 4510, y: groundY, bounceVy: -820 }],
+    hedgehogs: [],
+    bats: [],
+    armadillos: [
+      { x: 640, y: groundY, minX: 450, maxX: 870, speed: 58, walkDuration: 3.1, curlDuration: 2.2 },
+      { x: 2660, y: groundY, minX: 2470, maxX: 2830, speed: 64, walkDuration: 3.0, curlDuration: 2.3 },
+      { x: 3710, y: groundY, minX: 3530, maxX: 3875, speed: 68, walkDuration: 2.9, curlDuration: 2.3 },
+      { x: 4980, y: groundY, minX: 4860, maxX: 5140, speed: 66, walkDuration: 2.9, curlDuration: 2.2 },
+    ],
+    echidnas: [
+      { x: 1750, y: groundY, minX: 1560, maxX: 1940, speed: 54 },
+      { x: 2860, y: p3b.y, minX: 2720, maxX: 3000, speed: 56 },
+      { x: 4080, y: 784, minX: 3960, maxX: 4200, speed: 58 },
+      { x: 4650, y: p5a.y, minX: 4565, maxX: 4735, speed: 56 },
+    ],
+    retractableSpikes: [
+      { x: 1220, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.0 },
+      { x: 1365, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.7 },
+      { x: 2925, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.4 },
+      { x: 3075, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 2.0 },
+      { x: 3440, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.9 },
+      { x: 4635, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.2 },
+      { x: 4780, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.8 },
+    ],
+    rockDroppers: [],
+    stars: [
+      { x: 1740, y: 792 }, // Star #1: Behind Secret Wall #1 in Zone 2 upper vault
+      { x: 4080, y: 985 }, // Star #2: Inside Zone 4 fortress secret wall tunnel
+      { x: 5264, y: 665 }, // Star #3: Behind Secret Wall #4 in Zone 5 high turret
+    ],
+  };
+}
+
+export const EP2_LEVEL_1: LevelDef = buildEp2Level1();
+
+// EPISODE 2, LEVEL 2: Massive Ancient Citadel — 5x wider (27000x2400) horizontal & vertical exploration
+// with moving platforms, secret passages, pits, retractable spikes, and both old (hedgehogs, bats) & new (armadillos, echidnas) enemies
+function buildEp2Level2(): LevelDef {
+  const worldWidth = 27000;
+  const worldHeight = 2400;
+  const groundY = 2160;
+
+  // --- ZONE 1 (0 .. 5320): Outer Courtyard & Sunken Aqueduct ---
+  const g1: EarthPlatformDef = { x: 593, y: groundY, blocks: 10, extendGroundFill: true }; // 0..1186
+  const g2: EarthPlatformDef = { x: 1825, y: groundY, blocks: 8, extendGroundFill: true }; // 1350..2300
+  const g3: EarthPlatformDef = { x: 3335, y: groundY, blocks: 8, extendGroundFill: true }; // 2860..3810
+  const g4: EarthPlatformDef = { x: 4563, y: groundY, blocks: 10, extendGroundFill: true }; // 3970..5156
+
+  const p1a: EarthPlatformDef = { x: 3000, y: 2050, blocks: 1 };
+  const p1b: EarthPlatformDef = { x: 3180, y: 1945, blocks: 1 };
+
+  // --- ZONE 2 (5320 .. 10500): Twin Stone Towers & Skybridge ---
+  const g5: EarthPlatformDef = { x: 5795, y: groundY, blocks: 8, extendGroundFill: true }; // 5320..6270
+  const g6: EarthPlatformDef = { x: 7030, y: groundY, blocks: 10, extendGroundFill: true }; // 6437..7623
+  const g7: EarthPlatformDef = { x: 8260, y: groundY, blocks: 8, extendGroundFill: true }; // 7785..8735
+  const g8: EarthPlatformDef = { x: 9493, y: groundY, blocks: 10, extendGroundFill: true }; // 8900..10086
+
+  // Tower 1 vertical ascent + upper skybridge
+  const p2a: EarthPlatformDef = { x: 6040, y: 1955, blocks: 2 };
+  const p2b: EarthPlatformDef = { x: 5720, y: 1850, blocks: 2 };
+  const p2c: EarthPlatformDef = { x: 5980, y: 1740, blocks: 2 };
+  const p2d: EarthPlatformDef = { x: 6620, y: 1380, blocks: 4 };
+  const p2e: EarthPlatformDef = { x: 7180, y: 1320, blocks: 3 };
+  const p2f: EarthPlatformDef = { x: 8260, y: 1150, blocks: 4 };
+  const p2g: EarthPlatformDef = { x: 8780, y: 1290, blocks: 2 };
+  const p2h: EarthPlatformDef = { x: 9160, y: 1450, blocks: 2 };
+  const p2i: EarthPlatformDef = { x: 9580, y: 1580, blocks: 3 };
+  const p2cp: EarthPlatformDef = { x: 10180, y: 1640, blocks: 4 }; // Checkpoint 2 terrace
+  // Climb back up from low route (g8) to Checkpoint 2 terrace
+  const p2up1: EarthPlatformDef = { x: 9780, y: 1945, blocks: 2 };
+  const p2up2: EarthPlatformDef = { x: 10020, y: 1755, blocks: 2 };
+
+  // --- ZONE 3 (10500 .. 16100): Hanging Bridges & Sky Spire ---
+  const p3a: EarthPlatformDef = { x: 11260, y: 1600, blocks: 3 };
+  const p3b: EarthPlatformDef = { x: 12360, y: 1440, blocks: 4 };
+  // Sky Spire vertical climb up to Star #2 (y = 560)
+  const p3s1: EarthPlatformDef = { x: 12240, y: 1225, blocks: 2 };
+  const p3s2: EarthPlatformDef = { x: 12540, y: 1120, blocks: 2 };
+  const p3s3: EarthPlatformDef = { x: 12500, y: 760, blocks: 3 };
+  const p3s4: EarthPlatformDef = { x: 12620, y: 560, blocks: 2 };
+  // Eastward descent to Checkpoint 3
+  const p3c: EarthPlatformDef = { x: 13520, y: 1480, blocks: 4 };
+  const p3d: EarthPlatformDef = { x: 14040, y: 1680, blocks: 3 };
+  const p3e: EarthPlatformDef = { x: 14540, y: 1900, blocks: 3 };
+  const g9: EarthPlatformDef = { x: 15440, y: groundY, blocks: 10, extendGroundFill: true }; // 14847..16033
+
+  // --- ZONE 4 (16100 .. 22160): Labyrinth Bastion (3-Story Stone Citadel) ---
+  const g10: EarthPlatformDef = { x: 16788, y: groundY, blocks: 10, extendGroundFill: true }; // 16195..17381
+  const g11: EarthPlatformDef = { x: 18138, y: groundY, blocks: 10, extendGroundFill: true }; // 17545..18731
+  const p4b: EarthPlatformDef = { x: 16460, y: 1785, blocks: 1 };
+  const p4c: EarthPlatformDef = { x: 18140, y: 1648, blocks: 4 };
+  const p4d: EarthPlatformDef = { x: 19380, y: 2000, blocks: 2 };
+  const g12: EarthPlatformDef = { x: 20453, y: groundY, blocks: 10, extendGroundFill: true }; // 19860..21046
+  const g13: EarthPlatformDef = { x: 21685, y: groundY, blocks: 8, extendGroundFill: true }; // 21210..22160
+
+  // --- ZONE 5 (22160 .. 27000): Royal Keep, Golden Key Peak & Exit Gate ---
+  const g14: EarthPlatformDef = { x: 22918, y: groundY, blocks: 10, extendGroundFill: true }; // 22325..23511
+  const g15: EarthPlatformDef = { x: 24653, y: groundY, blocks: 8, extendGroundFill: true }; // 24178..25128
+  const g16: EarthPlatformDef = { x: 26146, y: groundY, blocks: 14, extendGroundFill: true }; // 25317..26975
+
+  const p5a: EarthPlatformDef = { x: 24560, y: 1945, blocks: 2 };
+  const p5b: EarthPlatformDef = { x: 24860, y: 1840, blocks: 2 };
+  const p5c: EarthPlatformDef = { x: 24760, y: 1420, blocks: 3 };
+  const p5d: EarthPlatformDef = { x: 24900, y: 1210, blocks: 2 };
+  const pKey: EarthPlatformDef = { x: 25280, y: 1120, blocks: 3 };
+  const p5desc1: EarthPlatformDef = { x: 25660, y: 1460, blocks: 2 };
+  const p5desc2: EarthPlatformDef = { x: 26000, y: 1800, blocks: 2 };
+
+  return {
+    id: 2,
+    name: '2-2 Древняя цитадель',
+    subtitle: 'Огромная крепость с башнями, потайными ходами, шипами и движущимися платформами!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_6' },
+    spawn: { x: 180, y: groundY },
+    spawnFacing: 1,
+    keyPos: { x: pKey.x, y: pKey.y - 58 },
+    doorPos: { x: 26720, y: groundY },
+    checkpoints: [
+      { x: 5000, y: groundY },
+      { x: 10200, y: p2cp.y },
+      { x: 15800, y: groundY },
+      { x: 21450, y: groundY },
+    ],
+    platforms: [
+      g1, g2, g3, g4, p1a, p1b,
+      g5, g6, g7, g8, p2a, p2b, p2c, p2d, p2e, p2f, p2g, p2h, p2i, p2cp, p2up1, p2up2,
+      p3a, p3b, p3s1, p3s2, p3s3, p3s4, p3c, p3d, p3e, g9,
+      g10, g11, p4b, p4c, p4d, g12, g13,
+      g14, g15, g16, p5a, p5b, p5c, p5d, pKey, p5desc1, p5desc2,
+    ],
+    solidWalls: [
+      // Left entrance stone wall
+      { x: 0, y: 1904, cols: 1, rows: 4 },
+      // Zone 1 Upper Aqueduct Vault (houses Star #1 behind Secret Wall #1)
+      { x: 3264, y: 1856, cols: 7, rows: 1 }, // 3264..3712, y=1856..1920
+      { x: 3264, y: 1664, cols: 7, rows: 1 }, // 3264..3712, y=1664..1728
+      { x: 3648, y: 1728, cols: 1, rows: 2 }, // right back wall
+      // Zone 2 Low Route Stone Fortress (walkable roof y=1904, secret tunnel underneath)
+      { x: 6784, y: 1904, cols: 6, rows: 2 }, // 6784..7168, y=1904..2032
+      // Zone 3 Sky Spire Summit Vault (houses Star #2 behind Secret Wall #2)
+      { x: 12800, y: 560, cols: 6, rows: 1 }, // 12800..13184, y=560..624
+      { x: 12800, y: 368, cols: 6, rows: 1 }, // 12800..13184, y=368..432
+      { x: 13120, y: 432, cols: 1, rows: 2 }, // right back wall
+      // Zone 4 3-Story Bastion floors & secret tunnel fortress
+      { x: 16512, y: 1904, cols: 10, rows: 1 }, // Bastion Floor 2 (16512..17152)
+      { x: 16640, y: 1648, cols: 8, rows: 1 }, // Bastion Floor 3 (16640..17152)
+      { x: 17920, y: 1904, cols: 6, rows: 2 }, // East Bastion fortress block (17920..18304)
+      // Zone 5 Royal Keep Secret Turret (houses Star #3 behind Secret Wall #3)
+      { x: 25536, y: 1120, cols: 5, rows: 1 }, // 25536..25856, y=1120..1184
+      { x: 25536, y: 928, cols: 5, rows: 1 }, // 25536..25856, y=928..992
+      { x: 25792, y: 992, cols: 1, rows: 2 }, // right back wall
+    ],
+    secretWalls: [
+      // Secret Passage #1: Left illusory wall of Zone 1 Aqueduct Vault (Star #1)
+      { x: 3264, y: 1728, cols: 1, rows: 2 },
+      // Secret Tunnel through Zone 2 low fortress
+      { x: 6784, y: 2032, cols: 1, rows: 2 },
+      { x: 7104, y: 2032, cols: 1, rows: 2 },
+      // Secret Passage #2: Left illusory wall of Zone 3 Sky Spire Summit Vault (Star #2)
+      { x: 12800, y: 432, cols: 1, rows: 2 },
+      // Secret Tunnel through Zone 4 East Bastion
+      { x: 17920, y: 2032, cols: 1, rows: 2 },
+      { x: 18240, y: 2032, cols: 1, rows: 2 },
+      // Secret Passage #3: Left illusory wall of Zone 5 Royal Keep Turret (Star #3)
+      { x: 25536, y: 992, cols: 1, rows: 2 },
+    ],
+    movingPlatforms: [
+      // Zone 1 Canyon bridge
+      { x: 2450, y: 2135, endX: 2710, endY: 2135, speed: 112 },
+      // Zone 2 Vertical elevator & high skybridge shuttle
+      { x: 6260, y: 1720, endX: 6260, endY: 1410, speed: 108 },
+      { x: 7520, y: 1310, endX: 7880, endY: 1180, speed: 116 },
+      // Zone 3 Hanging bridge sequence & Sky Spire vertical lift
+      { x: 10580, y: 1640, endX: 10960, endY: 1640, speed: 120 },
+      { x: 11600, y: 1580, endX: 11980, endY: 1460, speed: 122 },
+      { x: 12800, y: 1100, endX: 12800, endY: 790, speed: 115 },
+      { x: 12770, y: 1440, endX: 13170, endY: 1440, speed: 124 },
+      // Zone 4 Bastion high bridge & double canyon shuttle
+      { x: 17320, y: 1648, endX: 17720, endY: 1648, speed: 126 },
+      { x: 18890, y: 2130, endX: 19130, endY: 2030, speed: 122 },
+      { x: 19640, y: 2020, endX: 19780, endY: 2130, speed: 122 },
+      // Zone 5 Royal Keep approach bridge & vertical lift to Key Peak
+      { x: 23670, y: 2130, endX: 24030, endY: 2130, speed: 128 },
+      { x: 25130, y: 1810, endX: 25130, endY: 1450, speed: 124 },
+    ],
+    mushrooms: [
+      { x: 6140, y: groundY, bounceVy: -855 },
+      { x: 9920, y: groundY, bounceVy: -855 },
+      { x: 9780, y: p2up1.y, bounceVy: -855 },
+      { x: 12480, y: p3b.y, bounceVy: -860 },
+      { x: 12390, y: p3s3.y, bounceVy: -855 },
+      { x: 16360, y: groundY, bounceVy: -855 },
+      { x: 16560, y: 1904, bounceVy: -865 },
+      { x: 24360, y: groundY, bounceVy: -865 },
+      { x: 24650, y: p5c.y, bounceVy: -865 },
+    ],
+    // Mix of OLD enemies (Hedgehogs + Bats)
+    hedgehogs: [
+      hogOn(g1, 88, 520, 48),
+      hogOn(g2, 92, 340, 60),
+      hogOn(g4, 96, 260, 420),
+      hogOn(p2d, 98),
+      hogOn(p2f, 102),
+      hogOn(p2i, 96),
+      hogOn(p3a, 100),
+      hogOn(p3c, 104),
+      hogOn(g9, 104, 180, 460),
+      hogOn(p4c, 106),
+      hogOn(g12, 108, 320, 260),
+      hogOn(g14, 110, 300, 320),
+      hogOn(g16, 112, 360, 460),
+    ],
+    bats: [
+      batAt(2580, 1980, 200, 122, worldWidth, 24, 3.3),
+      batAt(3480, 1550, 210, 124, worldWidth, 22, 3.4),
+      batAt(6880, 1230, 220, 128, worldWidth, 24, 3.4),
+      batAt(7700, 1120, 220, 130, worldWidth, 26, 3.5),
+      batAt(9380, 1440, 210, 128, worldWidth, 22, 3.4),
+      batAt(10770, 1490, 210, 132, worldWidth, 24, 3.5),
+      batAt(12540, 960, 190, 134, worldWidth, 24, 3.5),
+      batAt(12960, 1300, 220, 134, worldWidth, 24, 3.5),
+      batAt(14300, 1660, 220, 132, worldWidth, 24, 3.5),
+      batAt(17520, 1510, 210, 136, worldWidth, 24, 3.6),
+      batAt(19380, 1840, 240, 138, worldWidth, 26, 3.6),
+      batAt(22900, 1980, 220, 138, worldWidth, 24, 3.6),
+      batAt(25280, 980, 200, 142, worldWidth, 24, 3.7),
+      batAt(26100, 1940, 240, 140, worldWidth, 24, 3.7),
+    ],
+    // Mix of NEW enemies (Armadillos + Echidnas — both drop 3-coin / heart like bats)
+    armadillos: [
+      { x: 1620, y: groundY, minX: 1420, maxX: 1840, speed: 64, walkDuration: 3.0, curlDuration: 2.2 },
+      { x: 3420, y: groundY, minX: 3180, maxX: 3680, speed: 66, walkDuration: 3.0, curlDuration: 2.2 },
+      { x: 5680, y: groundY, minX: 5400, maxX: 5980, speed: 68, walkDuration: 2.9, curlDuration: 2.2 },
+      { x: 7420, y: groundY, minX: 7220, maxX: 7560, speed: 68, walkDuration: 2.9, curlDuration: 2.3 },
+      { x: 8260, y: groundY, minX: 7900, maxX: 8620, speed: 70, walkDuration: 2.9, curlDuration: 2.2 },
+      { x: 9320, y: groundY, minX: 9020, maxX: 9660, speed: 70, walkDuration: 2.8, curlDuration: 2.2 },
+      { x: 15250, y: groundY, minX: 14960, maxX: 15540, speed: 72, walkDuration: 2.8, curlDuration: 2.2 },
+      { x: 16840, y: groundY, minX: 16560, maxX: 17260, speed: 72, walkDuration: 2.8, curlDuration: 2.3 },
+      { x: 18520, y: groundY, minX: 18350, maxX: 18670, speed: 72, walkDuration: 2.8, curlDuration: 2.2 },
+      { x: 20460, y: groundY, minX: 20120, maxX: 20880, speed: 74, walkDuration: 2.8, curlDuration: 2.2 },
+      { x: 22920, y: groundY, minX: 22580, maxX: 23340, speed: 74, walkDuration: 2.7, curlDuration: 2.2 },
+      { x: 24720, y: groundY, minX: 24500, maxX: 25040, speed: 74, walkDuration: 2.7, curlDuration: 2.2 },
+      { x: 25950, y: groundY, minX: 25520, maxX: 26340, speed: 76, walkDuration: 2.7, curlDuration: 2.2 },
+    ],
+    echidnas: [
+      { x: 4380, y: groundY, minX: 4080, maxX: 4680, speed: 58 },
+      { x: 6976, y: 1904, minX: 6820, maxX: 7130, speed: 58 },
+      { x: 7180, y: p2e.y, minX: 7050, maxX: 7310, speed: 60 },
+      { x: 12360, y: p3b.y, minX: 12170, maxX: 12550, speed: 60 },
+      { x: 12500, y: p3s3.y, minX: 12370, maxX: 12630, speed: 60 },
+      { x: 14540, y: p3e.y, minX: 14410, maxX: 14670, speed: 62 },
+      { x: 16880, y: 1904, minX: 16660, maxX: 17100, speed: 62 },
+      { x: 16900, y: 1648, minX: 16690, maxX: 17100, speed: 62 },
+      { x: 18112, y: 1904, minX: 17960, maxX: 18260, speed: 62 },
+      { x: 21800, y: groundY, minX: 21600, maxX: 22060, speed: 64 },
+      { x: 24760, y: p5c.y, minX: 24630, maxX: 24890, speed: 64 },
+      { x: 25280, y: pKey.y, minX: 25150, maxX: 25410, speed: 64 },
+    ],
+    retractableSpikes: [
+      // Zone 1
+      { x: 860, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.0 },
+      { x: 1010, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.7 },
+      { x: 2040, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.5 },
+      { x: 2180, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 2.0 },
+      { x: 4760, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.8 },
+      // Zone 2
+      { x: 6610, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.2 },
+      { x: 8040, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.4 },
+      { x: 8510, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.0 },
+      { x: 9680, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.9 },
+      // Zone 3
+      { x: 12620, y: p3s4.y, upDuration: 1.5, downDuration: 1.9, initialOffsetSec: 0.6 },
+      { x: 15060, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.3 },
+      { x: 15540, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.8 },
+      // Zone 4
+      { x: 16720, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.4 },
+      { x: 17120, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 2.0 },
+      { x: 17740, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.9 },
+      { x: 20080, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.1 },
+      { x: 20820, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.6 },
+      // Zone 5
+      { x: 22540, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.5 },
+      { x: 23280, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 2.1 },
+      { x: 24860, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.7 },
+      { x: 25620, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 0.2 },
+      { x: 26340, y: groundY, upDuration: 1.6, downDuration: 1.8, initialOffsetSec: 1.7 },
+    ],
+    rockDroppers: [],
+    stars: [
+      { x: 3500, y: 1800 }, // Star #1: Behind Secret Wall #1 in Zone 1 Upper Aqueduct Vault
+      { x: 13000, y: 505 }, // Star #2: Behind Secret Wall #2 at top of Zone 3 Sky Spire
+      { x: 25700, y: 1065 }, // Star #3: Behind Secret Wall #3 in Zone 5 Royal Keep Turret
+    ],
+  };
+}
+
+export const EP2_LEVEL_2: LevelDef = buildEp2Level2();
+
 export const LEVELS: LevelDef[] = [
   buildLevel1(),
   buildLevel2(),
@@ -1580,3 +1985,13 @@ export const LEVELS: LevelDef[] = [
   buildLevel14(),
   LEVEL_15_BOSS,
 ];
+
+export function getLevelDef(episodeIndex: number, levelIndex: number): LevelDef {
+  if (episodeIndex === 1 && levelIndex === 0) {
+    return EP2_LEVEL_1;
+  }
+  if (episodeIndex === 1 && levelIndex === 1) {
+    return EP2_LEVEL_2;
+  }
+  return LEVELS[levelIndex] ?? LEVELS[0];
+}

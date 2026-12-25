@@ -12,6 +12,7 @@ export interface GameEvents {
   'ui:open-selector': () => void;
   'ui:open-settings': () => void;
   'ui:open-stories': () => void;
+  'ui:open-dungeon': () => void;
   'ui:open-character': () => void;
   'ui:back-to-title': () => void;
   'ui:exit-to-selector': () => void;
@@ -35,6 +36,9 @@ export interface GameEvents {
   'ui:unlock-audio': () => void;
   'ui:fire-flame': () => void;
   'ui:cheat-delta': (kind: 'heart' | 'star' | 'coin', delta: number) => void;
+  'ui:dungeon-puzzle-delta': (delta: number) => void;
+  'ui:dungeon-puzzle-complete': () => void;
+  'hud:dungeon-open-board': () => void;
   'ui:chest-opened': (episodeIndex: number) => void;
   'ui:buy-flame-upgrade': (id: FlameUpgradeId) => void;
 }
