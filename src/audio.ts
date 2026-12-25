@@ -271,9 +271,117 @@ export class AudioManager {
     if (this.muted || !this.unlocked) return;
     const eff = this.getEffectiveSfxVolume(volume);
     if (eff <= 0.001) return;
+    if (key === 'sfx_step') {
+      this.playProceduralStep(eff, rate);
+      return;
+    }
+    if (key === 'sfx_land') {
+      this.playProceduralLand(eff, rate);
+      return;
+    }
+    if (key === 'sfx_stone_place') {
+      const ctx = this.getWebAudioContext();
+      if (ctx) {
+        playProceduralStonePlace(ctx, eff, rate);
+      }
+      return;
+    }
     if (this.scene.cache.audio.exists(key)) {
       this.scene.sound.play(key, { volume: eff, rate });
     }
+  }
+
+  private getWebAudioContext(): AudioContext | null {
+    const ctx = (this.scene.sound as unknown as { context?: AudioContext }).context;
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    if (ctx.state !== 'running') return null;
+    return ctx;
+  }
+
+  private playProceduralStep(volume: number, rate: number): void {
+    const ctx = this.getWebAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.062;
+
+    // Soft warm low-mid thump
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(185 * rate, now);
+    osc.frequency.exponentialRampToValueAtTime(78 * rate, now + dur);
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.linearRampToValueAtTime(volume * 0.42, now + 0.005);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+
+    // Subtle grassy brush tap (filtered noise)
+    const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.045));
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufLen);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(920 * rate, now);
+    filter.Q.setValueAtTime(1.4, now);
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(volume * 0.22, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+  }
+
+  private playProceduralLand(volume: number, rate: number): void {
+    const ctx = this.getWebAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.11;
+
+    // Soft cushiony landing thud
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145 * rate, now);
+    osc.frequency.exponentialRampToValueAtTime(48 * rate, now + dur);
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.linearRampToValueAtTime(volume * 0.58, now + 0.006);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+
+    // Gentle mossy earth pat
+    const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.075));
+    const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.5);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(640 * rate, now);
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(volume * 0.28, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
   }
 
   public isMuted(): boolean {
@@ -310,4 +418,78 @@ export class AudioManager {
       this.bgm = undefined;
     }
   }
+}
+
+/**
+ * Synthesizes a soft, pleasant, muffled deep stone slab thud when a puzzle piece locks into place.
+ */
+export function playProceduralStonePlace(ctx: AudioContext, volume: number, rate = 1.0): void {
+  const now = ctx.currentTime;
+  const pitchJitter = rate * (0.96 + Math.random() * 0.08);
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(Math.min(1, Math.max(0.001, volume * 0.85)), now);
+  master.connect(ctx.destination);
+
+  // 1. Deep resonant stone body thud (low-passed warm sine sweep)
+  const bodyDur = 0.24;
+  const bodyOsc = ctx.createOscillator();
+  const bodyFilter = ctx.createBiquadFilter();
+  const bodyGain = ctx.createGain();
+  bodyOsc.type = 'sine';
+  bodyOsc.frequency.setValueAtTime(92 * pitchJitter, now);
+  bodyOsc.frequency.exponentialRampToValueAtTime(40 * pitchJitter, now + bodyDur);
+  bodyFilter.type = 'lowpass';
+  bodyFilter.frequency.setValueAtTime(220, now);
+  bodyGain.gain.setValueAtTime(0.0001, now);
+  bodyGain.gain.linearRampToValueAtTime(0.68, now + 0.009);
+  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + bodyDur);
+  bodyOsc.connect(bodyFilter);
+  bodyFilter.connect(bodyGain);
+  bodyGain.connect(master);
+  bodyOsc.start(now);
+  bodyOsc.stop(now + bodyDur + 0.02);
+
+  // 2. Heavy slab settle harmonic (slightly delayed, warm triangle through lowpass)
+  const settleStart = now + 0.012;
+  const settleDur = 0.16;
+  const settleOsc = ctx.createOscillator();
+  const settleFilter = ctx.createBiquadFilter();
+  const settleGain = ctx.createGain();
+  settleOsc.type = 'triangle';
+  settleOsc.frequency.setValueAtTime(148 * pitchJitter, settleStart);
+  settleOsc.frequency.exponentialRampToValueAtTime(64 * pitchJitter, settleStart + settleDur);
+  settleFilter.type = 'lowpass';
+  settleFilter.frequency.setValueAtTime(260, settleStart);
+  settleGain.gain.setValueAtTime(0.0001, settleStart);
+  settleGain.gain.linearRampToValueAtTime(0.28, settleStart + 0.008);
+  settleGain.gain.exponentialRampToValueAtTime(0.0001, settleStart + settleDur);
+  settleOsc.connect(settleFilter);
+  settleFilter.connect(settleGain);
+  settleGain.connect(master);
+  settleOsc.start(settleStart);
+  settleOsc.stop(settleStart + settleDur + 0.02);
+
+  // 3. Muffled stone-on-stone contact texture (heavily low-passed noise)
+  const noiseDur = 0.13;
+  const bufLen = Math.max(1, Math.floor(ctx.sampleRate * noiseDur));
+  const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+  const data = noiseBuf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) {
+    const t = i / bufLen;
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.2);
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuf;
+  const noiseLp = ctx.createBiquadFilter();
+  noiseLp.type = 'lowpass';
+  noiseLp.frequency.setValueAtTime(320 * pitchJitter, now);
+  noiseLp.Q.setValueAtTime(1.1, now);
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.setValueAtTime(0.0001, now);
+  noiseGain.gain.linearRampToValueAtTime(0.32, now + 0.006);
+  noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + noiseDur);
+  noise.connect(noiseLp);
+  noiseLp.connect(noiseGain);
+  noiseGain.connect(master);
+  noise.start(now);
 }

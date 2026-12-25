@@ -1,3 +1,4 @@
+import { playProceduralStonePlace } from '../audio';
 import Phaser from 'phaser';
 import {
   BG_SAFE_HEIGHT,
@@ -1585,6 +1586,22 @@ export class HudScene extends Phaser.Scene {
     gameBus.emit('ui:unlock-audio');
     const eff = this.getScaledSfxVolume(volume);
     if (this.hudState.muted || eff <= 0.001) return;
+    if (key === 'sfx_stone_place') {
+      const ctx = (this.sound as unknown as { context?: AudioContext }).context;
+      if (ctx) {
+        if (ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+        if (ctx.state === 'running') {
+          try {
+            playProceduralStonePlace(ctx, eff);
+          } catch {
+            // Ignore audio synthesis errors before unlock
+          }
+        }
+      }
+      return;
+    }
     if (this.cache.audio.exists(key)) {
       try {
         this.sound.play(key, { volume: eff });

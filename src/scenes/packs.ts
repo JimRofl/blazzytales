@@ -79,7 +79,6 @@ export const packs = {
     this.load.image('puzzle_btn_arrow_left', 'assets/ui/puzzle_btn_arrow_left.webp');
     this.load.image('puzzle_btn_arrow_right', 'assets/ui/puzzle_btn_arrow_right.webp');
     this.load.image('puzzle_picture_complete', 'assets/ui/puzzle_picture_complete.webp');
-    this.load.audio('sfx_stone_place', 'assets/audio/sfx_stone_place.wav?v=14');
   },
   level(this: Phaser.Scene): void {
     // Pre-rendered ribbon lettering avoids device-specific canvas text rendering.
@@ -162,15 +161,13 @@ export const packs = {
     });
     this.load.audio('bgm_forest', 'assets/audio/bgm_forest.mp3');
     this.load.audio('bgm_boss', 'assets/audio/bgm_boss.mp3');
-    this.load.audio('sfx_rock_warn', 'assets/audio/sfx_rock_warn.wav?v=14');
-    this.load.audio('sfx_flame', 'assets/audio/sfx_flame.wav?v=14');
-    this.load.audio('sfx_checkpoint', 'assets/audio/sfx_checkpoint.wav?v=14');
-    this.load.audio('sfx_boss_charge', 'assets/audio/sfx_boss_charge.wav?v=14');
-    this.load.audio('sfx_boss_hit', 'assets/audio/sfx_boss_hit.wav?v=14');
-    this.load.audio('sfx_step', 'assets/audio/sfx_step.wav?v=14');
-    this.load.audio('sfx_land', 'assets/audio/sfx_land.wav?v=14');
-    this.load.audio('sfx_boss_victory', 'assets/audio/sfx_boss_victory.wav?v=14');
-    this.load.audio('sfx_level_fail', 'assets/audio/sfx_level_fail.wav?v=14');
+    this.load.audio('sfx_rock_warn', 'assets/audio/sfx_rock_warn.wav?v=15');
+    this.load.audio('sfx_flame', 'assets/audio/sfx_flame.wav?v=15');
+    this.load.audio('sfx_checkpoint', 'assets/audio/sfx_checkpoint.wav?v=15');
+    this.load.audio('sfx_boss_charge', 'assets/audio/sfx_boss_charge.wav?v=15');
+    this.load.audio('sfx_boss_hit', 'assets/audio/sfx_boss_hit.wav?v=15');
+    this.load.audio('sfx_boss_victory', 'assets/audio/sfx_boss_victory.wav?v=15');
+    this.load.audio('sfx_level_fail', 'assets/audio/sfx_level_fail.wav?v=15');
   },
 };
 

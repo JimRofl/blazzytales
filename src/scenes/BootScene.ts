@@ -201,18 +201,18 @@ export class BootScene extends Phaser.Scene {
     this.load.image('lc_star_gold', 'assets/ui/lc_star_gold.png');
     this.load.audio('bgm_menu', 'assets/audio/bgm_menu.mp3');
     // Shared by gameplay, story cutscenes, the dungeon and selector rewards.
-    this.load.audio('sfx_jump', 'assets/audio/sfx_jump.wav?v=14');
-    this.load.audio('sfx_bounce', 'assets/audio/sfx_bounce.wav?v=14');
-    this.load.audio('sfx_key', 'assets/audio/sfx_key.wav?v=14');
-    this.load.audio('sfx_door', 'assets/audio/sfx_door.wav?v=14');
-    this.load.audio('sfx_gem', 'assets/audio/sfx_gem.wav?v=14');
-    this.load.audio('sfx_hurt', 'assets/audio/sfx_hurt.wav?v=14');
-    this.load.audio('sfx_enemy_poof', 'assets/audio/sfx_enemy_poof.wav?v=14');
-    this.load.audio('sfx_level_complete', 'assets/audio/sfx_level_complete.wav?v=14');
-    this.load.audio('sfx_click', 'assets/audio/sfx_click.wav?v=14');
-    this.load.audio('sfx_star_place', 'assets/audio/sfx_star_place.wav?v=14');
-    this.load.audio('sfx_cash_register', 'assets/audio/sfx_cash_register.wav?v=14');
-    this.load.audio('sfx_warning', 'assets/audio/sfx_warning.wav?v=14');
+    this.load.audio('sfx_jump', 'assets/audio/sfx_jump.wav?v=15');
+    this.load.audio('sfx_bounce', 'assets/audio/sfx_bounce.wav?v=15');
+    this.load.audio('sfx_key', 'assets/audio/sfx_key.wav?v=15');
+    this.load.audio('sfx_door', 'assets/audio/sfx_door.wav?v=15');
+    this.load.audio('sfx_gem', 'assets/audio/sfx_gem.wav?v=15');
+    this.load.audio('sfx_hurt', 'assets/audio/sfx_hurt.wav?v=15');
+    this.load.audio('sfx_enemy_poof', 'assets/audio/sfx_enemy_poof.wav?v=15');
+    this.load.audio('sfx_level_complete', 'assets/audio/sfx_level_complete.wav?v=15');
+    this.load.audio('sfx_click', 'assets/audio/sfx_click.wav?v=15');
+    this.load.audio('sfx_star_place', 'assets/audio/sfx_star_place.wav?v=15');
+    this.load.audio('sfx_cash_register', 'assets/audio/sfx_cash_register.wav?v=15');
+    this.load.audio('sfx_warning', 'assets/audio/sfx_warning.wav?v=15');
   }
 
   public async create(): Promise<void> {
