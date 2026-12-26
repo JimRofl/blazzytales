@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getViewportSafeInsets } from '../display';
+import { computeSafeZoneCoverScale, getViewportSafeInsets } from '../display';
 import { getTranslations } from '../i18n';
 import type { HudState } from '../types';
 
@@ -7,13 +7,13 @@ export const DUNGEON_PUZZLE_COLS = 8;
 export const DUNGEON_PUZZLE_ROWS = 5;
 export const DUNGEON_PUZZLE_TOTAL = DUNGEON_PUZZLE_COLS * DUNGEON_PUZZLE_ROWS; // 40
 
-// Modal window (puzzle_win_complete.png) native 1920x1080 safe-zone geometry
+// Modal window native 1920x1080 safe-zone geometry (matches puzzle_field.png & puzzle_full.png)
 const WIN_W = 1920;
 const WIN_H = 1080;
 
-// Inner stone cavity & tightly cropped puzzle_picture_complete.png (1529x728) inside 1920x1080 window
-const BOARD_IN_WIN_X = 196;
-const BOARD_IN_WIN_Y = 72;
+// Exact bas-relief artwork rectangle inside 1920x1080 puzzle_full.png & puzzle_field.png
+const BOARD_IN_WIN_X = 195;
+const BOARD_IN_WIN_Y = 85;
 const BOARD_W = 1529;
 const BOARD_H = 728;
 const CELL_W = BOARD_W / DUNGEON_PUZZLE_COLS; // 191.125
@@ -24,38 +24,55 @@ const PIECE_TEX_H = Math.ceil(CELL_H) + PIECE_PAD * 2; // 234
 const PIECE_ORIGIN_X = (PIECE_PAD + CELL_W * 0.5) / PIECE_TEX_W;
 const PIECE_ORIGIN_Y = (PIECE_PAD + CELL_H * 0.5) / PIECE_TEX_H;
 
-// Bottom wooden piece tray inside 1920x1080 puzzle_win_complete.png
-const TRAY_IN_WIN_X = 184;
-const TRAY_IN_WIN_Y = 900;
-const TRAY_IN_WIN_W = 1552;
-const TRAY_IN_WIN_H = 130;
+// Bottom piece tray below puzzle_field.png stone frame (frame bottom is y=859)
+const TRAY_IN_WIN_X = 160;
+const TRAY_IN_WIN_Y = 890;
+const TRAY_IN_WIN_W = 1600;
+const TRAY_IN_WIN_H = 172;
 
-// Close button ("X") top-right, Hint button ("H") mirrored top-left, & scroll arrows inside 1920x1080 window
-const EXIT_BTN_IN_WIN_CX = 1842.5;
-const EXIT_BTN_IN_WIN_CY = 75;
-const EXIT_BTN_IN_WIN_SIZE = 82;
-const HINT_BTN_IN_WIN_CX = WIN_W - EXIT_BTN_IN_WIN_CX; // 77.5 (mirrored top-left)
-const HINT_BTN_IN_WIN_CY = EXIT_BTN_IN_WIN_CY; // 75
-const HINT_BTN_IN_WIN_SIZE = EXIT_BTN_IN_WIN_SIZE; // 82
-const ARROW_LEFT_IN_WIN_CX = 82;
-const ARROW_RIGHT_IN_WIN_CX = 1838;
-const ARROW_IN_WIN_CY = 965;
-const ARROW_IN_WIN_W = 88;
-const ARROW_IN_WIN_H = 122;
+// Close button top-right (selector_btn_back flipped), Hint button ("H") top-left, & scroll arrows inside 1920x1080 window
+const EXIT_BTN_IN_WIN_CX = 1845.5;
+const EXIT_BTN_IN_WIN_CY = 77.5;
+const EXIT_BTN_IN_WIN_SIZE = 114;
+const HINT_BTN_IN_WIN_CX = WIN_W - EXIT_BTN_IN_WIN_CX; // 74.5
+const HINT_BTN_IN_WIN_CY = EXIT_BTN_IN_WIN_CY; // 77.5
+const HINT_BTN_IN_WIN_SIZE = 94;
+const ARROW_LEFT_IN_WIN_CX = 80.5;
+const ARROW_RIGHT_IN_WIN_CX = 1840;
+const ARROW_IN_WIN_CY = 976;
+const ARROW_IN_WIN_W = 72;
+const ARROW_IN_WIN_H = 126;
 
-// Normalized bas-relief rectangle inside dungeon_puzzle_start.jpg (2688x1512) and dungeon_puzzle_finish.jpg (2560x1440)
-const BG_RELIEF_NORM_W = 1672 / 2560;
-const BG_RELIEF_NORM_H = 768 / 1440;
+// Normalized bas-relief & corridor opening inside 2560x1440 dungeon_puzzle_start / finish / corridor
 const BG_RELIEF_NORM_CX = 0.5;
-const BG_RELIEF_NORM_CY = 684 / 1440;
+const BG_RELIEF_NORM_CY = 542 / 1080; // 0.5019
+const SLAB_NORM_X0 = 488 / 1920;
+const SLAB_NORM_Y0 = 308 / 1080;
+const SLAB_NORM_W = 943 / 1920;
+const SLAB_NORM_H = 468 / 1080;
 
-// Unplaced piece brightness multiplier (+80% brightness)
-const UNPLACED_BRIGHTNESS_MULT = 1.8;
+// Unplaced piece brightness multiplier (+65% brightness for readability over dimmed backdrop)
+const UNPLACED_BRIGHTNESS_MULT = 1.65;
 
-const BOARD_CAVITY_TEX_KEY = 'dungeon_jp_board_cavities_v2';
+const BOARD_CAVITY_TEX_KEY = 'dungeon_jp_board_cavities_v3';
 const HINT_BTN_TEX_KEY = 'dungeon_jp_btn_hint_v1';
-const pieceTexKey = (id: number): string => `dungeon_jp_piece_v2_${id}`;
-const pieceBrightTexKey = (id: number): string => `dungeon_jp_piece_bright_v2_${id}`;
+const pieceTexKey = (id: number): string => `dungeon_jp_piece_v3_${id}`;
+const pieceBrightTexKey = (id: number): string => `dungeon_jp_piece_bright_v3_${id}`;
+
+const COMIC_PANEL_KEYS = [
+  'dungeon_comic_panel_1',
+  'dungeon_comic_panel_2',
+  'dungeon_comic_panel_3',
+] as const;
+
+// Normalized visual centers of each panel on the 1920x1080 comic sheet so zoom-in scales from each panel's own center
+const COMIC_PANEL_CENTERS = [
+  { ox: 0.2141, oy: 0.5 },
+  { ox: 0.513, oy: 0.5 },
+  { ox: 0.799, oy: 0.5 },
+] as const;
+
+type DungeonViewMode = 'overview' | 'assembling' | 'opening' | 'entering' | 'chamber' | 'comic';
 
 interface JigsawEdges {
   top: number; // 0 = flat, +1 = tab outward, -1 = slot inward
@@ -70,6 +87,17 @@ interface TorchGlow {
   baseScale: number;
   phase: number;
   speed: number;
+}
+
+interface FloatingMote {
+  img: Phaser.GameObjects.Image;
+  baseX: number;
+  minY: number;
+  maxY: number;
+  speedY: number;
+  swayAmp: number;
+  phase: number;
+  baseAlpha: number;
 }
 
 interface TrayItem {
@@ -111,12 +139,13 @@ export interface DungeonControllerCallbacks {
   playSfx: (key: string, volume?: number) => void;
   onPuzzleDelta: (delta: number) => void;
   onPuzzleComplete: () => void;
+  onDoorOpened: () => void;
+  onSwordClaimed: () => void;
   onBackToTitle: () => void;
 }
 
 // Deterministic interlocking jigsaw tab map for 8x5 = 40 pieces
 const PIECE_EDGES: JigsawEdges[] = (() => {
-  // Horizontal seams between row r and r+1 (4 rows of 8 seams)
   const hSeams: number[][] = [];
   for (let r = 0; r < DUNGEON_PUZZLE_ROWS - 1; r++) {
     const row: number[] = [];
@@ -126,7 +155,6 @@ const PIECE_EDGES: JigsawEdges[] = (() => {
     }
     hSeams.push(row);
   }
-  // Vertical seams between col c and c+1 (5 rows of 7 seams)
   const vSeams: number[][] = [];
   for (let r = 0; r < DUNGEON_PUZZLE_ROWS; r++) {
     const row: number[] = [];
@@ -151,11 +179,6 @@ const PIECE_EDGES: JigsawEdges[] = (() => {
   return edges;
 })();
 
-/**
- * Traces a classic interlocking jigsaw edge from (x0, y0) to (x1, y1).
- * `dir === 0` draws a straight edge; `+1` protrudes to the left-normal (outward when tracing CW),
- * `-1` indents inward.
- */
 function traceJigsawEdge(
   ctx: CanvasRenderingContext2D,
   x0: number,
@@ -174,7 +197,6 @@ function traceJigsawEdge(
   const len = Math.hypot(dx, dy);
   const ux = dx / len;
   const uy = dy / len;
-  // Outward normal for clockwise rectangle traversal (top: L->R => normal (0, -1))
   const nx = uy * dir;
   const ny = -ux * dir;
 
@@ -184,7 +206,6 @@ function traceJigsawEdge(
   ];
 
   const d = tabDepth;
-  // Smooth classic jigsaw knob profile (neck + round head)
   const [p1x, p1y] = pt(0.35, 0);
   const [c1x, c1y] = pt(0.42, 0);
   const [c2x, c2y] = pt(0.36, d * 0.45);
@@ -231,11 +252,23 @@ export class DungeonController {
 
   private root?: Phaser.GameObjects.Container;
   private torchGlows: TorchGlow[] = [];
+  private floatingMotes: FloatingMote[] = [];
   private animElapsed = 0;
 
   private hudState?: HudState;
   private vw = 1280;
   private vh = 720;
+
+  // Current Dungeon view stage
+  private viewMode: DungeonViewMode = 'overview';
+  private comicPanelIndex = 0;
+  private comicAutoTimer?: Phaser.Time.TimerEvent;
+  private comicTransitioning = false;
+  private chamberFadeInPending = false;
+  private overviewFadeInPending = false;
+  private activeMaskGfx: Phaser.GameObjects.Graphics[] = [];
+  private activeMasks: Phaser.Display.Masks.GeometryMask[] = [];
+  private activeTimers: Phaser.Time.TimerEvent[] = [];
 
   // Overview HUD refs (for live counter updates without rebuilding)
   private overviewPill?: {
@@ -250,7 +283,7 @@ export class DungeonController {
     pillCy: number;
   };
   private centerCounterText?: Phaser.GameObjects.Text;
-  private assembleBtn?: Phaser.GameObjects.Container;
+  private centerActionBtn?: Phaser.GameObjects.Container;
 
   // Tap (+10) / Hold (-10) state for puzzle counter icon
   private iconCheat: { pointerId: number; heldTriggered: boolean } | null = null;
@@ -258,7 +291,6 @@ export class DungeonController {
   private iconRepeatTimer?: Phaser.Time.TimerEvent;
 
   // Puzzle assembly mode state
-  private assembling = false;
   private completedTriggered = false;
   private placedSet = new Set<number>();
   private initialTrayOrder: number[] = [];
@@ -277,8 +309,6 @@ export class DungeonController {
   private looseBoardLayer?: Phaser.GameObjects.Container;
   private dragLayer?: Phaser.GameObjects.Container;
   private trayItemsContainer?: Phaser.GameObjects.Container;
-  private trayMaskGfx?: Phaser.GameObjects.Graphics;
-  private trayMask?: Phaser.Display.Masks.GeometryMask;
   private trayItems: TrayItem[] = [];
   private trayLeftX = 0;
   private trayTopY = 0;
@@ -287,16 +317,6 @@ export class DungeonController {
   private traySlotStep = 100;
   private trayPieceScale = 0.5;
   private trayCenterY = 0;
-  private assemblyCountText?: Phaser.GameObjects.Text;
-  private assemblyPill?: {
-    container: Phaser.GameObjects.Container;
-    pillBg: Phaser.GameObjects.NineSlice;
-    icon: Phaser.GameObjects.Image;
-    countText: Phaser.GameObjects.Text;
-    pillScale: number;
-    pillRightX: number;
-    pillCy: number;
-  };
 
   // Dragging state
   private dragging: {
@@ -324,6 +344,7 @@ export class DungeonController {
   private pointerUpListener?: (pointer: Phaser.Input.Pointer) => void;
   private gameOutListener?: () => void;
   private domCancelListener?: () => void;
+  private keyDownListener?: (event: KeyboardEvent) => void;
 
   constructor(
     scene: Phaser.Scene,
@@ -336,7 +357,7 @@ export class DungeonController {
   }
 
   public isAssembling(): boolean {
-    return this.assembling;
+    return this.viewMode === 'assembling';
   }
 
   public getPlacedCount(): number {
@@ -349,8 +370,8 @@ export class DungeonController {
 
   public openAssemblyBoard(): void {
     if (!this.hudState || this.hudState.dungeonPuzzleCompleted) return;
-    if (this.assembling) return;
-    this.assembling = true;
+    if (this.viewMode === 'assembling') return;
+    this.viewMode = 'assembling';
     this.completedTriggered = false;
     if (this.initialTrayOrder.length === 0 && this.placedSet.size === 0 && this.loosePieces.size === 0) {
       this.resetPuzzleBoardState();
@@ -359,11 +380,38 @@ export class DungeonController {
   }
 
   public closeAssemblyBoard(): void {
-    if (!this.assembling) return;
-    this.assembling = false;
+    if (this.viewMode !== 'assembling') return;
+    this.viewMode = 'overview';
     if (this.hudState) {
       this.render(this.hudState, this.vw, this.vh);
     }
+  }
+
+  public debugSetStage(stage: string): void {
+    if (!this.hudState) return;
+    this.completedTriggered = false;
+    this.chamberFadeInPending = false;
+    this.overviewFadeInPending = false;
+    if (stage === 'assembling') {
+      this.viewMode = 'assembling';
+      if (this.initialTrayOrder.length === 0 && this.placedSet.size === 0 && this.loosePieces.size === 0) {
+        this.resetPuzzleBoardState();
+      }
+    } else if (stage === 'chamber') {
+      this.viewMode = 'chamber';
+    } else if (stage === 'comic' || stage === 'comic1') {
+      this.viewMode = 'comic';
+      this.comicPanelIndex = 0;
+    } else if (stage === 'comic2') {
+      this.viewMode = 'comic';
+      this.comicPanelIndex = 1;
+    } else if (stage === 'comic3') {
+      this.viewMode = 'comic';
+      this.comicPanelIndex = 2;
+    } else {
+      this.viewMode = 'overview';
+    }
+    this.render(this.hudState, this.vw, this.vh);
   }
 
   private syncTrayOrderFromInitial(): void {
@@ -377,7 +425,6 @@ export class DungeonController {
     this.loosePieces.clear();
     this.returningPieceIds.clear();
     this.initialTrayOrder = Array.from({ length: DUNGEON_PUZZLE_TOTAL }, (_, i) => i);
-    // Fisher-Yates shuffle
     for (let i = this.initialTrayOrder.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       const tmp = this.initialTrayOrder[i];
@@ -390,23 +437,35 @@ export class DungeonController {
 
   public syncState(hudState: HudState): boolean {
     const prevCompleted = this.hudState?.dungeonPuzzleCompleted ?? false;
+    const prevDoorOpened = this.hudState?.dungeonDoorOpened ?? false;
+    const prevSwordClaimed = this.hudState?.dungeonSwordClaimed ?? false;
     const prevLang = this.hudState?.language;
     const prevCount = this.hudState?.dungeonPuzzles ?? 0;
     this.hudState = hudState;
 
     if (hudState.dungeonPuzzleCompleted && !prevCompleted) {
-      this.assembling = false;
+      this.viewMode = 'overview';
       this.resetPuzzleBoardState();
-      return false; // request full re-render
+      return false;
+    }
+    if (!hudState.dungeonPuzzleCompleted && prevCompleted) {
+      this.viewMode = 'overview';
+      this.resetPuzzleBoardState();
+      return false;
+    }
+    if (
+      (hudState.dungeonDoorOpened !== prevDoorOpened ||
+        hudState.dungeonSwordClaimed !== prevSwordClaimed) &&
+      this.viewMode === 'overview'
+    ) {
+      return false;
     }
     if (prevLang && prevLang !== hudState.language) {
-      return false; // re-render for new language
+      return false;
     }
-    if (this.assembling) {
-      // Keep active puzzle board intact
+    if (this.viewMode !== 'overview') {
       return true;
     }
-    // Overview mode: if threshold crossed 40, re-render to show/hide Assemble button cleanly
     const wasReady = prevCount >= DUNGEON_PUZZLE_TOTAL;
     const isReady = hudState.dungeonPuzzles >= DUNGEON_PUZZLE_TOTAL;
     if (wasReady !== isReady) {
@@ -416,16 +475,29 @@ export class DungeonController {
     return true;
   }
 
+  private clearActiveTimers(): void {
+    if (this.comicAutoTimer) {
+      this.comicAutoTimer.remove(false);
+      this.comicAutoTimer = undefined;
+    }
+    for (const timer of this.activeTimers) {
+      timer.remove(false);
+    }
+    this.activeTimers = [];
+  }
+
   public destroy(): void {
     this.cancelIconCheat();
+    this.clearActiveTimers();
     this.detachGlobalInput();
     this.dragging = null;
     this.returningPieceIds.clear();
     this.trayDragScroll = null;
     this.torchGlows = [];
+    this.floatingMotes = [];
     this.overviewPill = undefined;
     this.centerCounterText = undefined;
-    this.assembleBtn = undefined;
+    this.centerActionBtn = undefined;
     this.boardLayer = undefined;
     this.looseBoardLayer = undefined;
     for (const lp of this.loosePieces.values()) {
@@ -434,16 +506,15 @@ export class DungeonController {
     this.dragLayer = undefined;
     this.trayItemsContainer = undefined;
     this.trayItems = [];
-    this.assemblyCountText = undefined;
-    this.assemblyPill = undefined;
-    if (this.trayMask) {
-      this.trayMask.destroy();
-      this.trayMask = undefined;
+    this.comicTransitioning = false;
+    for (const m of this.activeMasks) {
+      m.destroy();
     }
-    if (this.trayMaskGfx?.active) {
-      this.trayMaskGfx.destroy();
+    this.activeMasks = [];
+    for (const g of this.activeMaskGfx) {
+      if (g.active) g.destroy();
     }
-    this.trayMaskGfx = undefined;
+    this.activeMaskGfx = [];
     if (this.root?.active) {
       this.root.destroy(true);
     }
@@ -451,8 +522,11 @@ export class DungeonController {
   }
 
   public resetSessionOnExit(): void {
-    this.assembling = false;
+    this.viewMode = 'overview';
     this.completedTriggered = false;
+    this.chamberFadeInPending = false;
+    this.overviewFadeInPending = false;
+    this.comicPanelIndex = 0;
     this.destroy();
   }
 
@@ -468,12 +542,27 @@ export class DungeonController {
       g.img.setScale(g.baseScale * (0.92 + flicker * 0.16));
     }
 
-    if (this.assembleBtn?.active && !this.assembling) {
-      const hovered = Boolean(this.assembleBtn.getData('hovered'));
-      const pressed = Boolean(this.assembleBtn.getData('pressed'));
-      if (!hovered && !pressed && !this.scene.tweens.isTweening(this.assembleBtn)) {
-        const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
-        this.assembleBtn.setScale(0.985 + pulse * 0.05);
+    for (const m of this.floatingMotes) {
+      if (!m.img.active) continue;
+      let ny = m.img.y - m.speedY * dt;
+      if (ny < m.minY) {
+        ny = m.maxY;
+      }
+      const nx = m.baseX + Math.sin(t * 1.6 + m.phase) * m.swayAmp;
+      const progress = (m.maxY - ny) / Math.max(1, m.maxY - m.minY);
+      const env = Math.sin(progress * Math.PI);
+      m.img.setPosition(nx, ny).setAlpha(m.baseAlpha * env);
+    }
+
+    if (
+      this.centerActionBtn?.active &&
+      (this.viewMode === 'overview' || this.viewMode === 'chamber')
+    ) {
+      const hovered = Boolean(this.centerActionBtn.getData('hovered'));
+      const pressed = Boolean(this.centerActionBtn.getData('pressed'));
+      if (!hovered && !pressed && !this.scene.tweens.isTweening(this.centerActionBtn)) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 3.1);
+        this.centerActionBtn.setScale(0.99 + pulse * 0.045);
       }
     }
   }
@@ -484,35 +573,48 @@ export class DungeonController {
     this.vh = vh;
     this.destroy();
 
-    if (hudState.dungeonPuzzleCompleted) {
-      this.assembling = false;
+    if (hudState.dungeonPuzzleCompleted && this.viewMode === 'assembling') {
+      this.viewMode = 'overview';
     }
 
     this.root = this.scene.add.container(0, 0);
     this.parent.add(this.root);
 
-    if (this.assembling) {
-      this.renderPuzzleAssembly(hudState, vw, vh);
-    } else {
-      this.renderOverview(hudState, vw, vh);
+    switch (this.viewMode) {
+      case 'assembling':
+        this.renderPuzzleAssembly(hudState, vw, vh);
+        break;
+      case 'opening':
+        this.renderDoorOpening(hudState, vw, vh);
+        break;
+      case 'entering':
+        this.renderEnterTransition(hudState, vw, vh);
+        break;
+      case 'chamber':
+        this.renderSwordChamber(hudState, vw, vh);
+        break;
+      case 'comic':
+        this.renderComicViewer(hudState, vw, vh);
+        break;
+      case 'overview':
+      default:
+        this.renderOverview(hudState, vw, vh);
+        break;
     }
 
     this.attachGlobalInput();
   }
 
-  private computeDungeonLayout(
+  // =========================================================================
+  // SHARED LAYOUT & STONE PILL UI HELPERS
+  // =========================================================================
+
+  private computeCoverLayout(
     vw: number,
     vh: number,
     imgW: number,
     imgH: number
   ): {
-    modalCx: number;
-    modalCy: number;
-    winScale: number;
-    winDispW: number;
-    winDispH: number;
-    winLeft: number;
-    winTop: number;
     bgX: number;
     bgY: number;
     bgScale: number;
@@ -520,6 +622,27 @@ export class DungeonController {
     dispH: number;
     reliefCx: number;
     reliefCy: number;
+  } {
+    const safeImgW = Math.max(1, imgW);
+    const safeImgH = Math.max(1, imgH);
+    const bgScale = computeSafeZoneCoverScale(vw, vh, safeImgW, safeImgH);
+    const dispW = safeImgW * bgScale;
+    const dispH = safeImgH * bgScale;
+    const bgX = vw * 0.5;
+    const bgY = vh * 0.5;
+    const reliefCx = bgX + (BG_RELIEF_NORM_CX - 0.5) * dispW;
+    const reliefCy = bgY + (BG_RELIEF_NORM_CY - 0.5) * dispH;
+    return { bgX, bgY, bgScale, dispW, dispH, reliefCx, reliefCy };
+  }
+
+  private computeModalLayout(vw: number, vh: number): {
+    modalCx: number;
+    modalCy: number;
+    winScale: number;
+    winDispW: number;
+    winDispH: number;
+    winLeft: number;
+    winTop: number;
   } {
     const insets = getViewportSafeInsets();
     const availW = Math.max(1, vw - insets.left - insets.right);
@@ -531,149 +654,154 @@ export class DungeonController {
     const winDispH = WIN_H * winScale;
     const winLeft = modalCx - winDispW * 0.5;
     const winTop = modalCy - winDispH * 0.5;
+    return { modalCx, modalCy, winScale, winDispW, winDispH, winLeft, winTop };
+  }
 
-    // Target center & size of the bas-relief cavity inside the 1920x1080 modal window
-    const targetReliefCx = winLeft + (BOARD_IN_WIN_X + BOARD_W * 0.5) * winScale;
-    const targetReliefCy = winTop + (BOARD_IN_WIN_Y + BOARD_H * 0.5) * winScale;
-    const targetReliefW = BOARD_W * winScale;
-    const targetReliefH = BOARD_H * winScale;
+  /**
+   * Builds the dark stone stadium pill matching Puzzle_win_example_01..05.jpg.
+   * When `onClick` is provided, behaves as an interactive button with hover/press feedback.
+   */
+  private makeStonePill(
+    x: number,
+    y: number,
+    label: string,
+    compact: boolean,
+    opts?: {
+      showPuzzleIcon?: boolean;
+      onClick?: () => void;
+    }
+  ): { container: Phaser.GameObjects.Container; text: Phaser.GameObjects.Text } {
+    const fontSize = compact ? 24 : 32;
+    const pillH = compact ? 58 : 74;
+    const iconSize = compact ? 32 : 42;
+    const padX = compact ? 34 : 48;
 
-    // Scale background so its bas-relief matches the modal board's exact size & position,
-    // while guaranteeing full viewport coverage (zero black bars) on every aspect ratio.
-    const safeImgW = Math.max(1, imgW);
-    const safeImgH = Math.max(1, imgH);
-    const scaleForW = targetReliefW / (safeImgW * BG_RELIEF_NORM_W);
-    const scaleForH = targetReliefH / (safeImgH * BG_RELIEF_NORM_H);
-    const idealBgScale = (scaleForW + scaleForH) * 0.5;
-    const minCoverScale = Math.max(vw / safeImgW, vh / safeImgH);
-    const bgScale = Math.max(idealBgScale, minCoverScale);
+    const text = this.scene.add
+      .text(0, 0, label, {
+        fontFamily: "'Baloo Cyrillic', sans-serif",
+        fontStyle: '400',
+        fontSize: `${fontSize}px`,
+        color: '#fffdf7',
+        stroke: '#16100b',
+        strokeThickness: 4,
+        padding: { x: 4, y: 2 },
+      })
+      .setOrigin(0.5, 0.5);
 
-    const dispW = safeImgW * bgScale;
-    const dispH = safeImgH * bgScale;
+    const iconGap = opts?.showPuzzleIcon ? (compact ? 12 : 16) : 0;
+    const contentW = text.width + (opts?.showPuzzleIcon ? iconSize + iconGap : 0);
+    const minW = compact ? 186 : 244;
+    const pillW = Math.max(minW, Math.ceil(contentW + padX * 2));
+    const rad = pillH * 0.5;
 
-    const idealBgX = targetReliefCx - (BG_RELIEF_NORM_CX - 0.5) * dispW;
-    const idealBgY = targetReliefCy - (BG_RELIEF_NORM_CY - 0.5) * dispH;
-    const bgX = Phaser.Math.Clamp(idealBgX, vw - dispW * 0.5, dispW * 0.5);
-    const bgY = Phaser.Math.Clamp(idealBgY, vh - dispH * 0.5, dispH * 0.5);
+    const container = this.scene.add.container(x, y);
+    const bgGfx = this.scene.add.graphics();
 
-    const reliefCx = bgX + (BG_RELIEF_NORM_CX - 0.5) * dispW;
-    const reliefCy = bgY + (BG_RELIEF_NORM_CY - 0.5) * dispH;
-
-    return {
-      modalCx,
-      modalCy,
-      winScale,
-      winDispW,
-      winDispH,
-      winLeft,
-      winTop,
-      bgX,
-      bgY,
-      bgScale,
-      dispW,
-      dispH,
-      reliefCx,
-      reliefCy,
+    const drawPill = (hovered: boolean): void => {
+      bgGfx.clear();
+      // Soft drop shadow
+      bgGfx.fillStyle(0x000000, 0.52);
+      bgGfx.fillRoundedRect(-pillW * 0.5, -pillH * 0.5 + 4, pillW, pillH, rad);
+      // Outer dark rim
+      bgGfx.fillStyle(0x130e0b, 0.94);
+      bgGfx.fillRoundedRect(-pillW * 0.5 - 2, -pillH * 0.5 - 2, pillW + 4, pillH + 4, rad + 2);
+      // Warm charcoal stone body
+      bgGfx.fillStyle(hovered ? 0x2c231c : 0x221b16, 0.92);
+      bgGfx.fillRoundedRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, rad);
+      // Subtle top inner sheen
+      bgGfx.fillStyle(0xffffff, hovered ? 0.09 : 0.05);
+      bgGfx.fillRoundedRect(
+        -pillW * 0.5 + 8,
+        -pillH * 0.5 + 4,
+        pillW - 16,
+        pillH * 0.42,
+        rad * 0.7
+      );
+      // Pale warm-stone / golden border matching the mockups
+      bgGfx.lineStyle(compact ? 3 : 3.5, hovered ? 0xffe082 : 0xb2a082, hovered ? 0.96 : 0.84);
+      bgGfx.strokeRoundedRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, rad);
     };
-  }
+    drawPill(false);
+    container.add(bgGfx);
 
-  private renderOverview(hudState: HudState, vw: number, vh: number): void {
-    const root = this.root!;
-    const cx = vw * 0.5;
-    const cy = vh * 0.5;
-    const compact = vw < 640 || vh < 480;
-    const t = getTranslations(hudState.language);
-
-    root.add(this.scene.add.rectangle(cx, cy, vw, vh, 0x0d0b0a, 1));
-
-    const bgKey = hudState.dungeonPuzzleCompleted ? 'dungeon_puzzle_finish' : 'dungeon_puzzle_start';
-    let reliefCx = cx;
-    let reliefCy = cy;
-    if (this.scene.textures.exists(bgKey)) {
-      const bgImg = this.scene.add.image(cx, cy, bgKey).setOrigin(0.5, 0.5);
-      const imgW = bgImg.width || 2560;
-      const imgH = bgImg.height || 1440;
-      const layout = this.computeDungeonLayout(vw, vh, imgW, imgH);
-      bgImg.setPosition(layout.bgX, layout.bgY).setScale(layout.bgScale);
-      root.add(bgImg);
-      this.addTorchGlows(root, layout.bgX, layout.bgY, layout.dispW, layout.dispH);
-      reliefCx = layout.reliefCx;
-      reliefCy = layout.reliefCy;
+    if (opts?.showPuzzleIcon && this.scene.textures.exists('dungeon_puzzle_icon')) {
+      const iconX = -contentW * 0.5 + iconSize * 0.5;
+      const textX = iconX + iconSize * 0.5 + iconGap + text.width * 0.5;
+      const icon = this.scene.add
+        .image(iconX, 0, 'dungeon_puzzle_icon')
+        .setDisplaySize(iconSize, iconSize);
+      text.setPosition(textX, 0);
+      container.add([icon, text]);
+    } else {
+      text.setPosition(0, 0);
+      container.add(text);
     }
 
-    // Top-right HUD: Puzzle Counter Pill + Exit Button
-    const metrics = this.callbacks.computeTopHudMetrics(vw, vh, compact);
-    const backBtn = this.callbacks.makeBackButton(vw, vh, compact, () => {
-      this.callbacks.playSfx('sfx_click', 0.5);
-      this.callbacks.onBackToTitle();
-    });
-    root.add(backBtn);
+    if (opts?.onClick) {
+      const onClick = opts.onClick;
+      container.setSize(Math.max(44, pillW), Math.max(44, pillH));
+      container.setInteractive({ useHandCursor: true });
+      container.setData('hovered', false);
+      container.setData('pressed', false);
 
-    this.buildOverviewPuzzlePill(root, metrics, hudState.dungeonPuzzles);
-
-    // Center of the ruined bas-relief (only when not yet completed)
-    if (!hudState.dungeonPuzzleCompleted) {
-      reliefCx = Phaser.Math.Clamp(reliefCx, vw * 0.25, vw * 0.75);
-      reliefCy = Phaser.Math.Clamp(reliefCy, vh * 0.3, vh * 0.62);
-      const ready = hudState.dungeonPuzzles >= DUNGEON_PUZZLE_TOTAL;
-
-      const badgeW = compact ? 156 : 196;
-      const badgeH = compact ? 52 : 64;
-      const badgeY = ready ? reliefCy - (compact ? 30 : 38) : reliefCy;
-
-      const badgeContainer = this.scene.add.container(reliefCx, badgeY);
-      const badgeBg = this.scene.add.graphics();
-      badgeBg.fillStyle(0x161210, 0.78);
-      badgeBg.fillRoundedRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH, badgeH * 0.5);
-      badgeBg.lineStyle(2.5, ready ? 0xffd54f : 0xc8b08a, ready ? 0.92 : 0.65);
-      badgeBg.strokeRoundedRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH, badgeH * 0.5);
-      badgeContainer.add(badgeBg);
-
-      const iconSize = compact ? 30 : 38;
-      if (this.scene.textures.exists('dungeon_puzzle_icon')) {
-        const miniIcon = this.scene.add
-          .image(-badgeW * 0.27, 0, 'dungeon_puzzle_icon')
-          .setDisplaySize(iconSize, iconSize);
-        badgeContainer.add(miniIcon);
-      }
-
-      const counterText = this.scene.add
-        .text(compact ? 16 : 20, 0, `${hudState.dungeonPuzzles}/${DUNGEON_PUZZLE_TOTAL}`, {
-          fontFamily: "'Baloo Cyrillic', sans-serif",
-          fontStyle: '400',
-          fontSize: `${compact ? 24 : 30}px`,
-          color: ready ? '#ffe478' : '#f7f1e1',
-          stroke: '#1b120b',
-          strokeThickness: 5,
-          padding: { x: 4, y: 2 },
-        })
-        .setOrigin(0.5, 0.5);
-      badgeContainer.add(counterText);
-      this.centerCounterText = counterText;
-      root.add(badgeContainer);
-
-      if (ready) {
-        const btnW = compact ? 168 : 214;
-        const btnH = Math.round(btnW * (160 / 431));
-        const btnY = badgeY + badgeH * 0.5 + btnH * 0.5 + (compact ? 12 : 16);
-        const assembleBtn = this.callbacks.makeGlossyButton(
-          'btn_menu_play',
-          btnW,
-          btnH,
-          t.dungeonAssemble,
-          () => {
-            this.callbacks.playSfx('sfx_click', 0.55);
-            this.openAssemblyBoard();
-          }
-        );
-        assembleBtn.setPosition(reliefCx, btnY);
-        this.assembleBtn = assembleBtn;
-        root.add(assembleBtn);
-      }
+      container.on('pointerover', () => {
+        container.setData('hovered', true);
+        drawPill(true);
+        this.scene.tweens.killTweensOf(container);
+        this.scene.tweens.add({
+          targets: container,
+          scaleX: 1.06,
+          scaleY: 1.06,
+          duration: 100,
+          ease: 'Quad.easeOut',
+        });
+      });
+      container.on('pointerdown', () => {
+        container.setData('pressed', true);
+        drawPill(true);
+        this.scene.tweens.killTweensOf(container);
+        this.scene.tweens.add({
+          targets: container,
+          scaleX: 0.94,
+          scaleY: 0.94,
+          duration: 65,
+          ease: 'Quad.easeOut',
+        });
+      });
+      container.on('pointerup', () => {
+        const wasPressed = Boolean(container.getData('pressed'));
+        container.setData('pressed', false);
+        this.scene.tweens.killTweensOf(container);
+        this.scene.tweens.add({
+          targets: container,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 100,
+          ease: 'Back.easeOut',
+        });
+        if (wasPressed) {
+          onClick();
+        }
+      });
+      container.on('pointerout', () => {
+        container.setData('hovered', false);
+        container.setData('pressed', false);
+        drawPill(false);
+        this.scene.tweens.killTweensOf(container);
+        this.scene.tweens.add({
+          targets: container,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 100,
+          ease: 'Quad.easeOut',
+        });
+      });
     }
+
+    return { container, text };
   }
 
-  private addTorchGlows(
+  private addCaveTorchGlows(
     root: Phaser.GameObjects.Container,
     cx: number,
     cy: number,
@@ -683,9 +811,39 @@ export class DungeonController {
     if (!this.scene.textures.exists('checkpoint_glow')) return;
     const normScale = dispW / 1920;
     const spots = [
-      { nx: 0.096, ny: 0.357, r: 148, alpha: 0.36 },
-      { nx: 0.904, ny: 0.359, r: 148, alpha: 0.36 },
+      { nx: 0.195, ny: 0.398, r: 145, alpha: 0.36 },
+      { nx: 0.805, ny: 0.398, r: 145, alpha: 0.36 },
     ];
+    this.spawnTorchGlows(root, cx, cy, dispW, dispH, normScale, spots);
+  }
+
+  private addChamberTorchGlows(
+    root: Phaser.GameObjects.Container,
+    cx: number,
+    cy: number,
+    dispW: number,
+    dispH: number
+  ): void {
+    if (!this.scene.textures.exists('checkpoint_glow')) return;
+    const normScale = dispW / 1920;
+    const spots = [
+      { nx: 0.039, ny: 0.316, r: 135, alpha: 0.36 },
+      { nx: 0.234, ny: 0.361, r: 112, alpha: 0.32 },
+      { nx: 0.769, ny: 0.361, r: 112, alpha: 0.32 },
+      { nx: 0.956, ny: 0.316, r: 135, alpha: 0.36 },
+    ];
+    this.spawnTorchGlows(root, cx, cy, dispW, dispH, normScale, spots);
+  }
+
+  private spawnTorchGlows(
+    root: Phaser.GameObjects.Container,
+    cx: number,
+    cy: number,
+    dispW: number,
+    dispH: number,
+    normScale: number,
+    spots: { nx: number; ny: number; r: number; alpha: number }[]
+  ): void {
     spots.forEach((spot, i) => {
       const gx = cx + (spot.nx - 0.5) * dispW;
       const gy = cy + (spot.ny - 0.5) * dispH;
@@ -701,11 +859,711 @@ export class DungeonController {
         img: glow,
         baseAlpha: spot.alpha,
         baseScale,
-        phase: i * 2.1,
-        speed: 3.4 + i * 0.6,
+        phase: i * 1.85,
+        speed: 3.3 + (i % 2) * 0.65,
       });
     });
   }
+
+  // =========================================================================
+  // STAGES 1, 2, 4, 5: OVERVIEW SCENE
+  // =========================================================================
+
+  private renderOverview(hudState: HudState, vw: number, vh: number): void {
+    const root = this.root!;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const compact = vw < 640 || vh < 480;
+    const t = getTranslations(hudState.language);
+
+    root.add(this.scene.add.rectangle(cx, cy, vw, vh, 0x0d0b0a, 1));
+
+    const bgKey = hudState.dungeonSwordClaimed
+      ? this.scene.textures.exists('dungeon_puzzle_closed')
+        ? 'dungeon_puzzle_closed'
+        : 'dungeon_puzzle_finish'
+      : !hudState.dungeonPuzzleCompleted
+        ? 'dungeon_puzzle_start'
+        : hudState.dungeonDoorOpened
+          ? 'dungeon_corridor'
+          : 'dungeon_puzzle_finish';
+
+    let reliefCx = cx;
+    let reliefCy = cy;
+    if (this.scene.textures.exists(bgKey)) {
+      const bgImg = this.scene.add.image(cx, cy, bgKey).setOrigin(0.5, 0.5);
+      const layout = this.computeCoverLayout(vw, vh, bgImg.width || 1920, bgImg.height || 1080);
+      bgImg.setPosition(layout.bgX, layout.bgY).setScale(layout.bgScale);
+      root.add(bgImg);
+      this.addCaveTorchGlows(root, layout.bgX, layout.bgY, layout.dispW, layout.dispH);
+      reliefCx = layout.reliefCx;
+      reliefCy = layout.reliefCy;
+    }
+
+    // Top-right HUD: Back button (+ Puzzle Counter Pill while collecting)
+    const metrics = this.callbacks.computeTopHudMetrics(vw, vh, compact);
+    const backBtn = this.callbacks.makeBackButton(vw, vh, compact, () => {
+      this.callbacks.playSfx('sfx_click', 0.5);
+      this.callbacks.onBackToTitle();
+    });
+    root.add(backBtn);
+
+    if (!hudState.dungeonPuzzleCompleted && !hudState.dungeonSwordClaimed) {
+      this.buildOverviewPuzzlePill(root, metrics, hudState.dungeonPuzzles);
+    }
+
+    const centerX = Phaser.Math.Clamp(reliefCx, vw * 0.25, vw * 0.75);
+    const centerY = Phaser.Math.Clamp(reliefCy, vh * 0.32, vh * 0.65);
+
+    if (hudState.dungeonSwordClaimed) {
+      // Final completed state: closed bas-relief cave with NO center button — only top-right exit
+    } else if (!hudState.dungeonPuzzleCompleted) {
+      const ready = hudState.dungeonPuzzles >= DUNGEON_PUZZLE_TOTAL;
+      if (!ready) {
+        // Stage 1: Broken bas-relief with 0/40 counter pill in center
+        const { container, text } = this.makeStonePill(
+          centerX,
+          centerY,
+          `${hudState.dungeonPuzzles}/${DUNGEON_PUZZLE_TOTAL}`,
+          compact,
+          { showPuzzleIcon: true }
+        );
+        this.centerCounterText = text;
+        root.add(container);
+      } else {
+        // Stage 2: 40/40 collected -> "Собрать" / "Assemble" button in center
+        const { container } = this.makeStonePill(centerX, centerY, t.dungeonAssemble, compact, {
+          onClick: () => {
+            this.callbacks.playSfx('sfx_click', 0.55);
+            this.openAssemblyBoard();
+          },
+        });
+        this.centerActionBtn = container;
+        root.add(container);
+      }
+    } else if (!hudState.dungeonDoorOpened) {
+      // Stage 4: Completed bas-relief with "Открыть" / "Open" button in center
+      const { container } = this.makeStonePill(centerX, centerY, t.dungeonOpen, compact, {
+        onClick: () => {
+          this.callbacks.playSfx('sfx_click', 0.55);
+          this.startOpenDoorAnimation();
+        },
+      });
+      this.centerActionBtn = container;
+      root.add(container);
+    } else {
+      // Stage 5: Open corridor with "Войти" / "Enter" button in center
+      const { container } = this.makeStonePill(centerX, centerY, t.dungeonEnter, compact, {
+        onClick: () => {
+          this.callbacks.playSfx('sfx_click', 0.55);
+          this.startEnterChamberTransition();
+        },
+      });
+      this.centerActionBtn = container;
+      root.add(container);
+    }
+
+    if (this.overviewFadeInPending) {
+      this.overviewFadeInPending = false;
+      const blackCurtain = this.scene.add.rectangle(cx, cy, vw, vh, 0x000000, 1).setOrigin(0.5, 0.5);
+      root.add(blackCurtain);
+      this.scene.tweens.add({
+        targets: blackCurtain,
+        alpha: 0,
+        duration: 460,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (blackCurtain.active) blackCurtain.destroy();
+        },
+      });
+    }
+  }
+
+  // =========================================================================
+  // STAGE 4 -> STAGE 5: BAS-RELIEF SLIDING UPWARD ANIMATION
+  // =========================================================================
+
+  private startOpenDoorAnimation(): void {
+    if (!this.hudState || this.viewMode === 'opening') return;
+    this.viewMode = 'opening';
+    this.render(this.hudState, this.vw, this.vh);
+  }
+
+  private renderDoorOpening(hudState: HudState, vw: number, vh: number): void {
+    const root = this.root!;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const compact = vw < 640 || vh < 480;
+
+    root.add(this.scene.add.rectangle(cx, cy, vw, vh, 0x0d0b0a, 1));
+
+    // Container for subtle heavy stone rumble shake
+    const worldBox = this.scene.add.container(0, 0);
+    root.add(worldBox);
+
+    const corridorImg = this.scene.add.image(cx, cy, 'dungeon_corridor').setOrigin(0.5, 0.5);
+    const layout = this.computeCoverLayout(vw, vh, corridorImg.width || 1920, corridorImg.height || 1080);
+    corridorImg.setPosition(layout.bgX, layout.bgY).setScale(layout.bgScale);
+    worldBox.add(corridorImg);
+
+    // Mask region corresponding to the exact inner opening below the carved stone lintel
+    const leftEdge = layout.bgX - layout.dispW * 0.5;
+    const topEdge = layout.bgY - layout.dispH * 0.5;
+    const maskX = leftEdge + SLAB_NORM_X0 * layout.dispW;
+    const maskY = topEdge + SLAB_NORM_Y0 * layout.dispH;
+    const maskW = SLAB_NORM_W * layout.dispW;
+    const maskH = SLAB_NORM_H * layout.dispH;
+
+    const maskGfx = this.scene.make.graphics({ x: 0, y: 0 }, false);
+    maskGfx.fillStyle(0xffffff, 1);
+    maskGfx.fillRect(maskX, maskY, maskW, maskH);
+    const geomMask = maskGfx.createGeometryMask();
+    this.activeMaskGfx.push(maskGfx);
+    this.activeMasks.push(geomMask);
+
+    // Sliding bas-relief slab (dungeon_puzzle_finish masked to the corridor opening)
+    const slabImg = this.scene.add
+      .image(layout.bgX, layout.bgY, 'dungeon_puzzle_finish')
+      .setOrigin(0.5, 0.5)
+      .setScale(layout.bgScale);
+    slabImg.setMask(geomMask);
+    worldBox.add(slabImg);
+
+    this.addCaveTorchGlows(worldBox, layout.bgX, layout.bgY, layout.dispW, layout.dispH);
+
+    // Top-right back button remains visible
+    const backBtn = this.callbacks.makeBackButton(vw, vh, compact, () => {
+      this.callbacks.playSfx('sfx_click', 0.5);
+      this.callbacks.onBackToTitle();
+    });
+    root.add(backBtn);
+
+    // Stone grinding SFX + dust puffs along bottom seam
+    this.callbacks.playSfx('sfx_door', 0.8);
+    this.spawnStoneDustBurst(worldBox, maskX, maskY + maskH, maskW);
+
+    // Subtle stone rumble vibration during the slide
+    const slideDuration = 1350;
+    this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: slideDuration,
+      ease: 'Linear',
+      onUpdate: (tw) => {
+        if (!worldBox.active) return;
+        const p = tw.getValue() ?? 0;
+        const env = Math.sin(p * Math.PI);
+        const amp = (compact ? 2.4 : 3.6) * env;
+        worldBox.setPosition(
+          Math.sin(p * 62) * amp,
+          Math.cos(p * 54) * amp * 0.7
+        );
+      },
+      onComplete: () => {
+        if (worldBox.active) worldBox.setPosition(0, 0);
+      },
+    });
+
+    // Smoothly slide the bas-relief upward behind the top stone lintel
+    this.scene.tweens.add({
+      targets: slabImg,
+      y: layout.bgY - maskH - 8,
+      duration: slideDuration,
+      ease: 'Cubic.easeInOut',
+      onComplete: () => {
+        if (!this.root?.active || this.viewMode !== 'opening') return;
+        this.callbacks.playSfx('sfx_rock_warn', 0.45);
+        this.viewMode = 'overview';
+        if (this.hudState) {
+          this.hudState = { ...this.hudState, dungeonDoorOpened: true };
+        }
+        this.callbacks.onDoorOpened();
+        if (this.hudState) {
+          this.render(this.hudState, this.vw, this.vh);
+          // Pop-in animation on the newly revealed "Войти" / "Enter" button
+          if (this.centerActionBtn?.active) {
+            this.centerActionBtn.setScale(0.75).setAlpha(0);
+            this.scene.tweens.add({
+              targets: this.centerActionBtn,
+              scaleX: 1,
+              scaleY: 1,
+              alpha: 1,
+              duration: 320,
+              ease: 'Back.easeOut',
+            });
+          }
+        }
+      },
+    });
+  }
+
+  private spawnStoneDustBurst(
+    container: Phaser.GameObjects.Container,
+    leftX: number,
+    bottomY: number,
+    width: number
+  ): void {
+    const texKey = this.scene.textures.exists('dust_px') ? 'dust_px' : 'sparkle_px';
+    if (!this.scene.textures.exists(texKey)) return;
+
+    const emitWave = (delayMs: number) => {
+      const timer = this.scene.time.delayedCall(delayMs, () => {
+        if (!container.active) return;
+        for (let i = 0; i < 14; i++) {
+          const px = leftX + Math.random() * width;
+          const py = bottomY + Phaser.Math.FloatBetween(-6, 8);
+          const puff = this.scene.add
+            .image(px, py, texKey)
+            .setTint(0xc7bca6)
+            .setAlpha(Phaser.Math.FloatBetween(0.32, 0.62))
+            .setScale(Phaser.Math.FloatBetween(1.1, 2.5));
+          container.add(puff);
+          this.scene.tweens.add({
+            targets: puff,
+            x: px + Phaser.Math.FloatBetween(-28, 28),
+            y: py + Phaser.Math.FloatBetween(-42, 16),
+            alpha: 0,
+            scaleX: puff.scaleX * 1.8,
+            scaleY: puff.scaleY * 1.8,
+            duration: Phaser.Math.Between(520, 920),
+            ease: 'Quad.easeOut',
+            onComplete: () => {
+              if (puff.active) puff.destroy();
+            },
+          });
+        }
+      });
+      this.activeTimers.push(timer);
+    };
+
+    emitWave(0);
+    emitWave(280);
+    emitWave(620);
+  }
+
+  // =========================================================================
+  // STAGE 5 -> STAGE 6: ZOOM INTO CORRIDOR + FADE TO BLACK
+  // =========================================================================
+
+  private startEnterChamberTransition(): void {
+    if (!this.hudState || this.viewMode === 'entering') return;
+    this.viewMode = 'entering';
+    this.render(this.hudState, this.vw, this.vh);
+  }
+
+  private renderEnterTransition(_hudState: HudState, vw: number, vh: number): void {
+    const root = this.root!;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+
+    root.add(this.scene.add.rectangle(cx, cy, vw, vh, 0x000000, 1));
+
+    const corridorImg = this.scene.add.image(0, 0, 'dungeon_corridor').setOrigin(0.5, 0.5);
+    const layout = this.computeCoverLayout(vw, vh, corridorImg.width || 1920, corridorImg.height || 1080);
+
+    // Pivot container at the dark corridor center so scaling zooms straight down the passage
+    const zoomContainer = this.scene.add.container(layout.reliefCx, layout.reliefCy);
+    corridorImg
+      .setPosition(layout.bgX - layout.reliefCx, layout.bgY - layout.reliefCy)
+      .setScale(layout.bgScale);
+    zoomContainer.add(corridorImg);
+    this.addCaveTorchGlows(
+      zoomContainer,
+      layout.bgX - layout.reliefCx,
+      layout.bgY - layout.reliefCy,
+      layout.dispW,
+      layout.dispH
+    );
+    root.add(zoomContainer);
+
+    const blackFade = this.scene.add.rectangle(cx, cy, vw, vh, 0x000000, 0).setOrigin(0.5, 0.5);
+    root.add(blackFade);
+
+    this.scene.tweens.add({
+      targets: zoomContainer,
+      scaleX: 1.95,
+      scaleY: 1.95,
+      duration: 760,
+      ease: 'Cubic.easeIn',
+    });
+
+    this.scene.tweens.add({
+      targets: blackFade,
+      alpha: 1,
+      duration: 680,
+      delay: 80,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        if (!this.root?.active || this.viewMode !== 'entering') return;
+        this.viewMode = 'chamber';
+        this.chamberFadeInPending = true;
+        if (this.hudState) {
+          this.render(this.hudState, this.vw, this.vh);
+        }
+      },
+    });
+  }
+
+  // =========================================================================
+  // STAGE 6: INNER SWORD CHAMBER
+  // =========================================================================
+
+  private renderSwordChamber(hudState: HudState, vw: number, vh: number): void {
+    const root = this.root!;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const compact = vw < 640 || vh < 480;
+    const t = getTranslations(hudState.language);
+
+    root.add(this.scene.add.rectangle(cx, cy, vw, vh, 0x09080b, 1));
+
+    let dispW = vw;
+    let dispH = vh;
+    let bgX = cx;
+    let bgY = cy;
+    if (this.scene.textures.exists('dungeon_chamber')) {
+      const bgImg = this.scene.add.image(cx, cy, 'dungeon_chamber').setOrigin(0.5, 0.5);
+      const layout = this.computeCoverLayout(vw, vh, bgImg.width || 1920, bgImg.height || 1080);
+      bgX = layout.bgX;
+      bgY = layout.bgY;
+      dispW = layout.dispW;
+      dispH = layout.dispH;
+      bgImg.setPosition(bgX, bgY).setScale(layout.bgScale);
+      root.add(bgImg);
+      this.addChamberTorchGlows(root, bgX, bgY, dispW, dispH);
+    }
+
+    // Subtle magical floating light motes drifting up the blue light beam behind the sword
+    this.addChamberLightMotes(root, bgX, bgY, dispW, dispH);
+
+    // Top-right Back button returns to the corridor (Stage 5)
+    const backBtn = this.callbacks.makeBackButton(vw, vh, compact, () => {
+      this.callbacks.playSfx('sfx_click', 0.5);
+      this.viewMode = 'overview';
+      if (this.hudState) {
+        this.render(this.hudState, this.vw, this.vh);
+      }
+    });
+    root.add(backBtn);
+
+    // "Забрать" / "Claim" pill button centered on the stone pedestal (matching Puzzle_win_example_05.jpg)
+    const btnX = Phaser.Math.Clamp(bgX, vw * 0.25, vw * 0.75);
+    const btnY = Phaser.Math.Clamp(bgY + (0.77 - 0.5) * dispH, vh * 0.58, vh - (compact ? 48 : 66));
+    const { container: claimBtn } = this.makeStonePill(btnX, btnY, t.dungeonClaim, compact, {
+      onClick: () => {
+        this.callbacks.playSfx('sfx_key', 0.65);
+        this.startComicSequence();
+      },
+    });
+    this.centerActionBtn = claimBtn;
+    root.add(claimBtn);
+
+    if (this.chamberFadeInPending) {
+      this.chamberFadeInPending = false;
+      const blackCurtain = this.scene.add.rectangle(cx, cy, vw, vh, 0x000000, 1).setOrigin(0.5, 0.5);
+      root.add(blackCurtain);
+      this.scene.tweens.add({
+        targets: blackCurtain,
+        alpha: 0,
+        duration: 560,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (blackCurtain.active) blackCurtain.destroy();
+        },
+      });
+    }
+  }
+
+  private addChamberLightMotes(
+    root: Phaser.GameObjects.Container,
+    cx: number,
+    cy: number,
+    dispW: number,
+    dispH: number
+  ): void {
+    const texKey = this.scene.textures.exists('sparkle_px') ? 'sparkle_px' : 'magic_star_4pt';
+    if (!this.scene.textures.exists(texKey)) return;
+    const beamHalfW = dispW * 0.11;
+    const minY = cy - dispH * 0.45;
+    const maxY = cy + dispH * 0.08;
+    for (let i = 0; i < 16; i++) {
+      const baseX = cx + Phaser.Math.FloatBetween(-beamHalfW, beamHalfW);
+      const startY = Phaser.Math.FloatBetween(minY, maxY);
+      const baseAlpha = Phaser.Math.FloatBetween(0.25, 0.65);
+      const img = this.scene.add
+        .image(baseX, startY, texKey)
+        .setTint(0xbbe6ff)
+        .setScale(Phaser.Math.FloatBetween(0.18, 0.42))
+        .setAlpha(baseAlpha)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      root.add(img);
+      this.floatingMotes.push({
+        img,
+        baseX,
+        minY,
+        maxY,
+        speedY: Phaser.Math.FloatBetween(18, 42),
+        swayAmp: Phaser.Math.FloatBetween(6, 18),
+        phase: Math.random() * Math.PI * 2,
+        baseAlpha,
+      });
+    }
+  }
+
+  // =========================================================================
+  // STAGE 7: 3-PANEL COMIC PLAYBACK (LEFT-TO-RIGHT SEQUENTIAL REVEAL)
+  // =========================================================================
+
+  private startComicSequence(): void {
+    if (!this.hudState) return;
+    this.viewMode = 'comic';
+    this.comicPanelIndex = 0;
+    this.comicTransitioning = false;
+    this.render(this.hudState, this.vw, this.vh);
+  }
+
+  private renderComicViewer(hudState: HudState, vw: number, vh: number): void {
+    const root = this.root!;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const compact = vw < 640 || vh < 480;
+    const t = getTranslations(hudState.language);
+    const insets = getViewportSafeInsets();
+
+    // Deep cinema backdrop
+    const backdrop = this.scene.add
+      .rectangle(cx, cy, vw, vh, 0x09080c, 1)
+      .setOrigin(0.5, 0.5)
+      .setInteractive({ useHandCursor: true });
+    root.add(backdrop);
+
+    // Subtle radial spotlight behind the comic sheet
+    if (this.scene.textures.exists('checkpoint_glow')) {
+      const spot = this.scene.add
+        .image(cx, cy - vh * 0.02, 'checkpoint_glow')
+        .setTint(0x5a4c3b)
+        .setAlpha(0.24)
+        .setScale(Math.max(vw, vh) / 240)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      root.add(spot);
+    }
+
+    // Fit 16:9 comic page inside safe viewport above the bottom indicator strip
+    const bottomY = vh - insets.bottom - (compact ? 20 : 28);
+    const dotsY = bottomY - (compact ? 22 : 28);
+    const topPad = insets.top + (compact ? 14 : 24);
+    const bottomReserved = vh - dotsY + (compact ? 18 : 24);
+    const availW = Math.max(220, vw - insets.left - insets.right - (compact ? 24 : 64));
+    const availH = Math.max(160, vh - topPad - bottomReserved);
+
+    const sampleTex = this.scene.textures.exists(COMIC_PANEL_KEYS[0])
+      ? this.scene.textures.get(COMIC_PANEL_KEYS[0]).getSourceImage()
+      : null;
+    const nativeW = sampleTex && 'width' in sampleTex && sampleTex.width > 0 ? sampleTex.width : 1920;
+    const nativeH = sampleTex && 'height' in sampleTex && sampleTex.height > 0 ? sampleTex.height : 1080;
+
+    const pageScale = Math.min(availW / nativeW, availH / nativeH);
+    const pageW = nativeW * pageScale;
+    const pageH = nativeH * pageScale;
+    const pageCx = insets.left + (vw - insets.left - insets.right) * 0.5;
+    const pageCy = topPad + availH * 0.5;
+
+    const pageContainer = this.scene.add.container(pageCx, pageCy);
+    root.add(pageContainer);
+
+    // Crisp white comic page backdrop with soft drop shadow (matches puzzle_comix.jpeg)
+    const pageGfx = this.scene.add.graphics();
+    const cornerR = compact ? 6 : 10;
+    pageGfx.fillStyle(0x000000, 0.55);
+    pageGfx.fillRoundedRect(-pageW * 0.5 + 4, -pageH * 0.5 + 8, pageW, pageH, cornerR);
+    pageGfx.fillStyle(0xffffff, 1);
+    pageGfx.fillRoundedRect(-pageW * 0.5, -pageH * 0.5, pageW, pageH, cornerR);
+    pageContainer.add(pageGfx);
+
+    // Pre-create all 3 full-canvas transparent panel layers aligned identically on the comic page,
+    // each pivoted on its own visual panel center so zoom-in scales cleanly in place
+    const panelRestPos = COMIC_PANEL_CENTERS.map(({ ox, oy }) => ({
+      x: (ox - 0.5) * pageW,
+      y: (oy - 0.5) * pageH,
+      ox,
+      oy,
+    }));
+    const panelImages: (Phaser.GameObjects.Image | undefined)[] = COMIC_PANEL_KEYS.map((texKey, i) => {
+      if (!this.scene.textures.exists(texKey)) return undefined;
+      const pivot = panelRestPos[i] ?? { x: 0, y: 0, ox: 0.5, oy: 0.5 };
+      const img = this.scene.add
+        .image(pivot.x, pivot.y, texKey)
+        .setOrigin(pivot.ox, pivot.oy)
+        .setScale(pageScale)
+        .setAlpha(0)
+        .setVisible(false);
+      pageContainer.add(img);
+      return img;
+    });
+
+    // Bottom progress dots (3 panels) + localized tap-to-continue hint
+    const dotSpacing = compact ? 18 : 22;
+    const dots: Phaser.GameObjects.Arc[] = [];
+    for (let i = 0; i < COMIC_PANEL_KEYS.length; i++) {
+      const dx = cx + (i - 1) * dotSpacing;
+      const dot = this.scene.add.circle(dx, dotsY, compact ? 4.5 : 5.5, 0x6f685e, 0.7);
+      root.add(dot);
+      dots.push(dot);
+    }
+
+    const hintText = this.scene.add
+      .text(cx, bottomY, t.dungeonComicHint, {
+        fontFamily: "'Baloo Cyrillic', sans-serif",
+        fontStyle: '400',
+        fontSize: `${compact ? 14 : 17}px`,
+        color: '#e7dec9',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setAlpha(0.82);
+    root.add(hintText);
+
+    const revealPanel = (idx: number, animateReveal: boolean): void => {
+      if (!pageContainer.active) return;
+      this.comicPanelIndex = idx;
+      if (this.comicAutoTimer) {
+        this.comicAutoTimer.remove(false);
+        this.comicAutoTimer = undefined;
+      }
+
+      // Update progress dots
+      dots.forEach((d, i) => {
+        if (!d.active) return;
+        if (i === idx) {
+          d.setFillStyle(0xffde75, 1).setScale(1.25);
+        } else if (i < idx) {
+          d.setFillStyle(0xc8b282, 0.85).setScale(1);
+        } else {
+          d.setFillStyle(0x5b554e, 0.6).setScale(1);
+        }
+      });
+
+      // Keep earlier panels (0..idx-1) cleanly visible on the left, hide later panels (idx+1..)
+      for (let i = 0; i < panelImages.length; i++) {
+        const img = panelImages[i];
+        if (!img || !img.active) continue;
+        const pivot = panelRestPos[i] ?? { x: 0, y: 0, ox: 0.5, oy: 0.5 };
+        this.scene.tweens.killTweensOf(img);
+        if (i < idx) {
+          img.setVisible(true).setAlpha(1).setPosition(pivot.x, pivot.y).setScale(pageScale);
+        } else if (i > idx) {
+          img.setVisible(false).setAlpha(0).setPosition(pivot.x, pivot.y).setScale(pageScale);
+        }
+      }
+
+      // Reveal panel `idx` by smoothly zooming/scaling in to its final size
+      const currentImg = panelImages[idx];
+      if (currentImg && currentImg.active) {
+        const pivot = panelRestPos[idx] ?? { x: 0, y: 0, ox: 0.5, oy: 0.5 };
+        pageContainer.bringToTop(currentImg);
+        if (animateReveal) {
+          const startScale = pageScale * 0.62;
+          currentImg
+            .setVisible(true)
+            .setAlpha(0)
+            .setPosition(pivot.x, pivot.y)
+            .setScale(startScale);
+          this.comicTransitioning = true;
+          this.scene.tweens.add({
+            targets: currentImg,
+            scaleX: pageScale,
+            scaleY: pageScale,
+            alpha: 1,
+            duration: 420,
+            ease: 'Back.easeOut',
+            easeParams: [1.15],
+            onComplete: () => {
+              if (currentImg.active) {
+                currentImg.setScale(pageScale).setAlpha(1);
+              }
+              this.comicTransitioning = false;
+            },
+          });
+        } else {
+          currentImg.setVisible(true).setAlpha(1).setPosition(pivot.x, pivot.y).setScale(pageScale);
+          this.comicTransitioning = false;
+        }
+      }
+
+      if (idx === 2) {
+        this.callbacks.playSfx('sfx_level_complete', 0.65);
+      } else {
+        this.callbacks.playSfx('sfx_click', 0.35);
+      }
+
+      // Auto-advance timer (can be skipped immediately by tap/click/Space/Enter)
+      const holdMs = idx === COMIC_PANEL_KEYS.length - 1 ? 4200 : 3400;
+      this.comicAutoTimer = this.scene.time.delayedCall(holdMs, () => {
+        advanceComic();
+      });
+    };
+
+    const advanceComic = (): void => {
+      if (this.comicTransitioning || this.viewMode !== 'comic' || !this.root?.active) return;
+      if (this.comicPanelIndex + 1 < COMIC_PANEL_KEYS.length) {
+        revealPanel(this.comicPanelIndex + 1, true);
+      } else {
+        // Finished all 3 panels -> fade out & return to closed bas-relief cave scene
+        this.comicTransitioning = true;
+        if (this.comicAutoTimer) {
+          this.comicAutoTimer.remove(false);
+          this.comicAutoTimer = undefined;
+        }
+        const fadeOut = this.scene.add.rectangle(cx, cy, vw, vh, 0x000000, 0).setOrigin(0.5, 0.5);
+        root.add(fadeOut);
+        this.scene.tweens.add({
+          targets: fadeOut,
+          alpha: 1,
+          duration: 420,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            if (!this.root?.active || this.viewMode !== 'comic') return;
+            this.viewMode = 'overview';
+            this.overviewFadeInPending = true;
+            this.comicPanelIndex = 0;
+            this.comicTransitioning = false;
+            if (this.hudState) {
+              this.hudState = {
+                ...this.hudState,
+                dungeonPuzzleCompleted: true,
+                dungeonDoorOpened: true,
+                dungeonSwordClaimed: true,
+              };
+            }
+            this.callbacks.onSwordClaimed();
+            if (this.hudState) {
+              this.render(this.hudState, this.vw, this.vh);
+            }
+          },
+        });
+      }
+    };
+
+    backdrop.on('pointerup', () => {
+      advanceComic();
+    });
+
+    this.keyDownListener = (event: KeyboardEvent) => {
+      if (this.viewMode !== 'comic') return;
+      if (event.code === 'Space' || event.code === 'Enter' || event.code === 'ArrowRight') {
+        event.preventDefault();
+        advanceComic();
+      }
+    };
+    window.addEventListener('keydown', this.keyDownListener);
+
+    revealPanel(Phaser.Math.Clamp(this.comicPanelIndex, 0, COMIC_PANEL_KEYS.length - 1), true);
+  }
+
+  // =========================================================================
+  // OVERVIEW PUZZLE COUNTER PILL (TOP-RIGHT)
+  // =========================================================================
 
   private buildOverviewPuzzlePill(
     root: Phaser.GameObjects.Container,
@@ -817,7 +1675,7 @@ export class DungeonController {
     }
 
     this.iconHoldTimer = this.scene.time.delayedCall(400, () => {
-      if (!this.iconCheat || this.iconCheat.pointerId !== pointerId || this.assembling) {
+      if (!this.iconCheat || this.iconCheat.pointerId !== pointerId || this.viewMode !== 'overview') {
         return;
       }
       this.iconCheat.heldTriggered = true;
@@ -832,7 +1690,7 @@ export class DungeonController {
           if (
             !this.iconCheat ||
             this.iconCheat.pointerId !== pointerId ||
-            this.assembling ||
+            this.viewMode !== 'overview' ||
             (activePtr && !activePtr.isDown)
           ) {
             this.cancelIconCheat();
@@ -865,7 +1723,7 @@ export class DungeonController {
   }
 
   // =========================================================================
-  // PUZZLE ASSEMBLY VIEW (40 interlocking jigsaw pieces)
+  // STAGE 3: 40-PIECE PUZZLE ASSEMBLY MODAL (puzzle_field.png + puzzle_full.png)
   // =========================================================================
 
   private ensureHintButtonTexture(): void {
@@ -892,7 +1750,6 @@ export class DungeonController {
       ctx.closePath();
     };
 
-    // Outer dark carved border
     drawRoundRect(pad, pad, size - pad * 2, size - pad * 2, r);
     const outerGrad = ctx.createLinearGradient(0, pad, 0, size - pad);
     outerGrad.addColorStop(0, '#c78c47');
@@ -904,7 +1761,6 @@ export class DungeonController {
     ctx.strokeStyle = '#2d1607';
     ctx.stroke();
 
-    // Inner recessed warm amber-wood face (matches rustic wooden plaque of puzzle_btn_exit.png)
     const inset = 28;
     drawRoundRect(inset, inset, size - inset * 2, size - inset * 2, 16);
     const innerGrad = ctx.createLinearGradient(0, inset, 0, size - inset);
@@ -917,7 +1773,6 @@ export class DungeonController {
     ctx.strokeStyle = 'rgba(255, 224, 168, 0.36)';
     ctx.stroke();
 
-    // Subtle horizontal wood grain streaks
     ctx.save();
     drawRoundRect(inset, inset, size - inset * 2, size - inset * 2, 16);
     ctx.clip();
@@ -931,17 +1786,14 @@ export class DungeonController {
     }
     ctx.restore();
 
-    // Bold pale carved wooden "H" letter matching the carved pale "X" style
     ctx.save();
     ctx.font = "400 138px 'Baloo Cyrillic', sans-serif";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    // Carved recess shadow
     ctx.lineWidth = 14;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#3d1c07';
     ctx.strokeText('H', size * 0.5, size * 0.525);
-    // Warm cream wood fill
     const letterGrad = ctx.createLinearGradient(0, size * 0.24, 0, size * 0.78);
     letterGrad.addColorStop(0, '#fff3d6');
     letterGrad.addColorStop(0.55, '#ead1a4');
@@ -966,9 +1818,13 @@ export class DungeonController {
     ) {
       return;
     }
-    const artKey = this.scene.textures.exists('puzzle_picture_complete')
-      ? 'puzzle_picture_complete'
-      : 'dungeon_puzzle_finish';
+
+    const useFullPng = this.scene.textures.exists('puzzle_full');
+    const artKey = useFullPng
+      ? 'puzzle_full'
+      : this.scene.textures.exists('puzzle_picture_complete')
+        ? 'puzzle_picture_complete'
+        : 'dungeon_puzzle_finish';
     if (!this.scene.textures.exists(artKey)) return;
     const srcImg = this.scene.textures.get(artKey).getSourceImage() as CanvasImageSource;
     if (!srcImg) return;
@@ -976,7 +1832,7 @@ export class DungeonController {
     const tabDepthH = CELL_H * 0.24;
     const tabDepthV = CELL_W * 0.16;
 
-    // 1. Subtle recessed jigsaw slot lines drawn transparently over the stone cavity of puzzle_win_complete.png
+    // 1. Subtle recessed jigsaw slot lines drawn transparently over the stone cavity of puzzle_field.png
     if (!this.scene.textures.exists(BOARD_CAVITY_TEX_KEY)) {
       const boardTex = this.scene.textures.createCanvas(BOARD_CAVITY_TEX_KEY, BOARD_W, BOARD_H);
       if (boardTex) {
@@ -992,7 +1848,7 @@ export class DungeonController {
             ctx.strokeStyle = 'rgba(245, 228, 194, 0.14)';
             ctx.lineWidth = 2.6;
             ctx.stroke();
-            ctx.strokeStyle = 'rgba(22, 16, 11, 0.34)';
+            ctx.strokeStyle = 'rgba(22, 16, 11, 0.36)';
             ctx.lineWidth = 1.4;
             ctx.stroke();
           }
@@ -1002,8 +1858,26 @@ export class DungeonController {
       }
     }
 
-    // 2. Individual 40 interlocking jigsaw piece textures sliced from cropped puzzle_picture_complete.png (1529x728)
-    //    Generate both natural (for placed pieces) and +80% brightened (for unplaced tray/loose/dragged pieces).
+    // Helper to draw the bas-relief sub-region cleanly for both 1920x1080 puzzle_full.png and cropped fallbacks
+    const drawReliefArt = (ctx: CanvasRenderingContext2D, dx: number, dy: number): void => {
+      if (useFullPng) {
+        ctx.drawImage(
+          srcImg,
+          BOARD_IN_WIN_X,
+          BOARD_IN_WIN_Y,
+          BOARD_W,
+          BOARD_H,
+          dx,
+          dy,
+          BOARD_W,
+          BOARD_H
+        );
+      } else {
+        ctx.drawImage(srcImg, dx, dy, BOARD_W, BOARD_H);
+      }
+    };
+
+    // 2. Individual 40 interlocking jigsaw piece textures sliced from puzzle_full.png
     for (let r = 0; r < DUNGEON_PUZZLE_ROWS; r++) {
       for (let c = 0; c < DUNGEON_PUZZLE_COLS; c++) {
         const id = r * DUNGEON_PUZZLE_COLS + c;
@@ -1020,7 +1894,7 @@ export class DungeonController {
             ctx.save();
             tracePiecePath(ctx, PIECE_PAD, PIECE_PAD, CELL_W, CELL_H, edges, tabDepthH, tabDepthV);
             ctx.clip();
-            ctx.drawImage(srcImg, PIECE_PAD - c * CELL_W, PIECE_PAD - r * CELL_H, BOARD_W, BOARD_H);
+            drawReliefArt(ctx, PIECE_PAD - c * CELL_W, PIECE_PAD - r * CELL_H);
             ctx.strokeStyle = 'rgba(255, 244, 216, 0.32)';
             ctx.lineWidth = 3.5;
             ctx.stroke();
@@ -1047,10 +1921,9 @@ export class DungeonController {
             ctx.save();
             tracePiecePath(ctx, PIECE_PAD, PIECE_PAD, CELL_W, CELL_H, edges, tabDepthH, tabDepthV);
             ctx.clip();
-            ctx.drawImage(srcImg, PIECE_PAD - c * CELL_W, PIECE_PAD - r * CELL_H, BOARD_W, BOARD_H);
+            drawReliefArt(ctx, PIECE_PAD - c * CELL_W, PIECE_PAD - r * CELL_H);
             ctx.restore();
 
-            // Apply deterministic +80% brightness boost directly on RGB channels (cross-browser safe)
             const imgData = ctx.getImageData(0, 0, PIECE_TEX_W, PIECE_TEX_H);
             const px = imgData.data;
             for (let i = 0; i < px.length; i += 4) {
@@ -1064,7 +1937,6 @@ export class DungeonController {
             }
             ctx.putImageData(imgData, 0, 0);
 
-            // Subtle warm bevel highlight & crisp dark outline so unplaced pieces stay sharp and readable
             ctx.save();
             tracePiecePath(ctx, PIECE_PAD, PIECE_PAD, CELL_W, CELL_H, edges, tabDepthH, tabDepthV);
             ctx.clip();
@@ -1098,45 +1970,44 @@ export class DungeonController {
 
     root.add(this.scene.add.rectangle(cx, cy, vw, vh, 0x0d0b0a, 1));
 
-    // 1. Initial Dungeon cave background behind the modal (aligned to 1920x1080 safe-zone bas-relief)
-    const bgKey = 'dungeon_puzzle_start';
-    let layout = this.computeDungeonLayout(vw, vh, 2688, 1512);
-    if (this.scene.textures.exists(bgKey)) {
-      const bgImg = this.scene.add.image(cx, cy, bgKey).setOrigin(0.5, 0.5);
-      const imgW = bgImg.width || 2688;
-      const imgH = bgImg.height || 1512;
-      layout = this.computeDungeonLayout(vw, vh, imgW, imgH);
-      bgImg.setPosition(layout.bgX, layout.bgY).setScale(layout.bgScale);
+    // 1. Dungeon cave background behind the dimmed modal
+    if (this.scene.textures.exists('dungeon_puzzle_start')) {
+      const bgImg = this.scene.add.image(cx, cy, 'dungeon_puzzle_start').setOrigin(0.5, 0.5);
+      const bgLayout = this.computeCoverLayout(vw, vh, bgImg.width || 1920, bgImg.height || 1080);
+      bgImg.setPosition(bgLayout.bgX, bgLayout.bgY).setScale(bgLayout.bgScale);
       root.add(bgImg);
-      this.addTorchGlows(root, layout.bgX, layout.bgY, layout.dispW, layout.dispH);
+      this.addCaveTorchGlows(root, bgLayout.bgX, bgLayout.bgY, bgLayout.dispW, bgLayout.dispH);
     }
 
-    // 2. Full-screen 50% transparent black backdrop behind the 1920x1080 modal window
+    // 2. Full-screen 66% black dimmed backdrop
     const backdrop = this.scene.add
-      .rectangle(cx, cy, vw, vh, 0x000000, 0.5)
+      .rectangle(cx, cy, vw, vh, 0x000000, 0.66)
       .setOrigin(0.5, 0.5)
       .setInteractive();
     root.add(backdrop);
 
-    // 3. 1920x1080 modal window scaled to fill the exact 1920x1080 safe zone across all aspect ratios
-    const { modalCx, modalCy, winScale, winDispW, winDispH, winLeft, winTop } = layout;
+    // 3. 1920x1080 puzzle_field.png stone frame scaled cleanly inside the safe viewport
+    const modal = this.computeModalLayout(vw, vh);
+    const { modalCx, modalCy, winScale, winDispW, winDispH, winLeft, winTop } = modal;
 
-    if (this.scene.textures.exists('puzzle_win_complete')) {
+    const frameTexKey = this.scene.textures.exists('puzzle_field')
+      ? 'puzzle_field'
+      : 'puzzle_win_complete';
+    if (this.scene.textures.exists(frameTexKey)) {
       const winImg = this.scene.add
-        .image(modalCx, modalCy, 'puzzle_win_complete')
+        .image(modalCx, modalCy, frameTexKey)
         .setOrigin(0.5, 0.5)
         .setDisplaySize(winDispW, winDispH);
       root.add(winImg);
     }
 
-    // 4. Inner stone board geometry mapped exactly to puzzle_win_complete.png
+    // 4. Inner stone board geometry mapped directly to puzzle_field.png / puzzle_full.png
     this.boardScale = winScale;
     this.boardX = winLeft + BOARD_IN_WIN_X * winScale;
     this.boardY = winTop + BOARD_IN_WIN_Y * winScale;
     this.boardW = BOARD_W * winScale;
     this.boardH = BOARD_H * winScale;
 
-    // Board layer: subtle jigsaw cavity lines + locked (snapped) pieces
     const boardLayer = this.scene.add.container(0, 0);
     this.boardLayer = boardLayer;
     root.add(boardLayer);
@@ -1153,7 +2024,6 @@ export class DungeonController {
       this.addPlacedPieceSprite(id, false);
     }
 
-    // Loose board layer: unlocked pieces dropped anywhere inside the board area (rendered above locked pieces)
     const looseBoardLayer = this.scene.add.container(0, 0);
     this.looseBoardLayer = looseBoardLayer;
     root.add(looseBoardLayer);
@@ -1161,14 +2031,13 @@ export class DungeonController {
       this.addLoosePieceSprite(lp);
     }
 
-    // 5. Bottom wooden piece tray mapped directly inside puzzle_win_complete.png's wooden trough
+    // 5. Bottom piece tray directly below puzzle_field.png stone frame
     this.trayLeftX = winLeft + TRAY_IN_WIN_X * winScale;
     this.trayTopY = winTop + TRAY_IN_WIN_Y * winScale;
     this.trayInnerW = TRAY_IN_WIN_W * winScale;
     this.trayH = TRAY_IN_WIN_H * winScale;
     this.trayCenterY = this.trayTopY + this.trayH * 0.5;
 
-    // Interactive background inside wooden tray for horizontal drag-scrolling
     const trayBgZone = this.scene.add
       .zone(this.trayLeftX + this.trayInnerW * 0.5, this.trayCenterY, this.trayInnerW, this.trayH)
       .setOrigin(0.5, 0.5)
@@ -1183,12 +2052,11 @@ export class DungeonController {
     });
     root.add(trayBgZone);
 
-    // Container holding unplaced puzzle pieces inside the wooden tray
     const trayItemsContainer = this.scene.add.container(0, 0);
     this.trayItemsContainer = trayItemsContainer;
     root.add(trayItemsContainer);
 
-    // 6. Left & right wooden scroll arrow buttons flanking the wooden tray
+    // 6. Left & right scroll arrow buttons flanking the bottom piece tray
     const arrowDispW = ARROW_IN_WIN_W * winScale;
     const arrowDispH = ARROW_IN_WIN_H * winScale;
     const arrowY = winTop + ARROW_IN_WIN_CY * winScale;
@@ -1208,7 +2076,7 @@ export class DungeonController {
     );
     root.add([leftArrowBtn, rightArrowBtn]);
 
-    // 7. Hint button ("H", top-left mirrored to "X") & Close button ("X", top-right) of the 1920x1080 window
+    // 7. Top-left "H" hint button & Top-right close button
     const hintBtn = this.makeModalHintButton(
       winLeft + HINT_BTN_IN_WIN_CX * winScale,
       winTop + HINT_BTN_IN_WIN_CY * winScale,
@@ -1221,16 +2089,14 @@ export class DungeonController {
     );
     root.add([hintBtn, exitBtn]);
 
-    // Populate tray pieces sized cleanly inside the wooden tray (matches puzzle_win_start_example.jpg)
-    const maxPieceH = this.trayH * 0.84;
-    const targetSlots = portrait ? 7 : compact ? 9 : 13;
+    const maxPieceH = this.trayH * 0.88;
+    const targetSlots = portrait ? 6 : compact ? 8 : 9;
     const slotW = this.trayInnerW / targetSlots;
-    const maxPieceW = Math.max(28, slotW * 0.94);
+    const maxPieceW = Math.max(32, slotW * 0.94);
     this.trayPieceScale = Math.min(maxPieceW / PIECE_TEX_W, maxPieceH / PIECE_TEX_H);
     this.traySlotStep = slotW;
     this.rebuildTrayItems();
 
-    // Drag layer on top of everything
     const dragLayer = this.scene.add.container(0, 0);
     this.dragLayer = dragLayer;
     root.add(dragLayer);
@@ -1286,7 +2152,7 @@ export class DungeonController {
   }
 
   public placeRandomHintPiece(): boolean {
-    if (!this.assembling || this.completedTriggered) return false;
+    if (this.viewMode !== 'assembling' || this.completedTriggered) return false;
     const unplaced: number[] = [];
     for (let id = 0; id < DUNGEON_PUZZLE_TOTAL; id++) {
       if (!this.placedSet.has(id)) {
@@ -1297,13 +2163,11 @@ export class DungeonController {
 
     const pieceId = unplaced[Math.floor(Math.random() * unplaced.length)];
 
-    // Cancel drag if the randomly chosen piece is currently being dragged
     if (this.dragging && this.dragging.id === pieceId) {
       if (this.dragging.img.active) this.dragging.img.destroy();
       this.dragging = null;
     }
 
-    // Determine starting screen position & scale for smooth flight into target slot
     let startX = this.trayLeftX + this.trayInnerW * 0.5;
     let startY = this.trayCenterY;
     let startScale = this.trayPieceScale;
@@ -1329,7 +2193,6 @@ export class DungeonController {
     this.placedSet.add(pieceId);
     this.syncTrayOrderFromInitial();
     this.rebuildTrayItems();
-    this.updateAssemblyCounter(this.trayOrder.length);
 
     const isFinalPiece = this.placedSet.size >= DUNGEON_PUZZLE_TOTAL;
     if (isFinalPiece) {
@@ -1355,7 +2218,7 @@ export class DungeonController {
         ease: 'Cubic.easeOut',
         onComplete: () => {
           if (flyImg.active) flyImg.destroy();
-          if (this.assembling && this.boardLayer?.active) {
+          if (this.viewMode === 'assembling' && this.boardLayer?.active) {
             this.addPlacedPieceSprite(pieceId, true);
             this.spawnSnapSparkles(target.x, target.y);
             this.callbacks.playSfx('sfx_stone_place', 0.85);
@@ -1379,11 +2242,20 @@ export class DungeonController {
 
   private makeModalCloseButton(x: number, y: number, displaySize: number): Phaser.GameObjects.Container {
     const c = this.scene.add.container(x, y);
-    if (this.scene.textures.exists('puzzle_btn_exit')) {
+    const hasGlassBack = this.scene.textures.exists('selector_btn_back');
+    const closeTexKey = hasGlassBack
+      ? 'selector_btn_back'
+      : this.scene.textures.exists('btn_exit2')
+        ? 'btn_exit2'
+        : 'puzzle_btn_exit';
+    if (this.scene.textures.exists(closeTexKey)) {
       const img = this.scene.add
-        .image(0, 0, 'puzzle_btn_exit')
+        .image(0, 0, closeTexKey)
         .setOrigin(0.5, 0.5)
         .setDisplaySize(displaySize, displaySize);
+      if (hasGlassBack) {
+        img.setFlipX(true);
+      }
       c.add(img);
     } else {
       const g = this.scene.add.graphics();
@@ -1391,7 +2263,7 @@ export class DungeonController {
       g.fillRoundedRect(-displaySize * 0.5, -displaySize * 0.5, displaySize, displaySize, 8);
       c.add(g);
     }
-    const hitSize = Math.max(44, Math.round(displaySize * 1.15));
+    const hitSize = Math.max(44, Math.round(displaySize * 1.05));
     c.setSize(hitSize, hitSize);
     c.setInteractive({ useHandCursor: true });
 
@@ -1416,10 +2288,6 @@ export class DungeonController {
     return c;
   }
 
-  private updateAssemblyCounter(_remaining: number): void {
-    // Remaining piece count is reflected directly by the pieces inside the wooden tray
-  }
-
   private makeTrayArrowButton(
     x: number,
     y: number,
@@ -1428,7 +2296,9 @@ export class DungeonController {
     dir: -1 | 1
   ): Phaser.GameObjects.Container {
     const c = this.scene.add.container(x, y);
-    const texKey = dir < 0 ? 'puzzle_btn_arrow_left' : 'puzzle_btn_arrow_right';
+    const preferredKey = dir < 0 ? 'selector_arrow_left' : 'selector_arrow_right';
+    const fallbackKey = dir < 0 ? 'puzzle_btn_arrow_left' : 'puzzle_btn_arrow_right';
+    const texKey = this.scene.textures.exists(preferredKey) ? preferredKey : fallbackKey;
     if (this.scene.textures.exists(texKey)) {
       const img = this.scene.add.image(0, 0, texKey).setOrigin(0.5, 0.5).setDisplaySize(w, h);
       c.add(img);
@@ -1449,7 +2319,7 @@ export class DungeonController {
       g.strokePath();
       c.add(g);
     }
-    c.setSize(Math.max(44, Math.round(w * 1.15)), Math.max(44, Math.round(h * 1.1)));
+    c.setSize(Math.max(44, Math.round(w * 1.35)), Math.max(44, Math.round(h * 1.1)));
     c.setInteractive({ useHandCursor: true });
 
     c.on('pointerover', () => {
@@ -1489,7 +2359,6 @@ export class DungeonController {
     this.trayMaxScrollX = Math.max(0, totalW - this.trayInnerW);
     this.trayScrollX = Phaser.Math.Clamp(this.trayScrollX, 0, this.trayMaxScrollX);
 
-    // Generous touch-friendly hit rectangle in unscaled texture coordinates
     const safeScale = Math.max(0.05, this.trayPieceScale);
     const hitW = Math.max(PIECE_TEX_W * 0.85, (this.traySlotStep * 0.96) / safeScale);
     const hitH = Math.max(PIECE_TEX_H, Math.max(48, this.trayH * 1.15) / safeScale);
@@ -1541,7 +2410,7 @@ export class DungeonController {
       img.setVisible(false);
       return;
     }
-    const halfW = (PIECE_TEX_W * this.trayPieceScale) * 0.5;
+    const halfW = PIECE_TEX_W * this.trayPieceScale * 0.5;
     const leftBound = this.trayLeftX + 2;
     const rightBound = this.trayLeftX + this.trayInnerW - 2;
     const inBounds = img.x - halfW * 0.65 >= leftBound && img.x + halfW * 0.65 <= rightBound;
@@ -1767,7 +2636,6 @@ export class DungeonController {
     const snapRadius = Math.max(cellDispW * 0.58, cellDispH * 0.7, 36);
 
     if (dist <= snapRadius) {
-      // Case 1: Close to its correct final slot -> snap & lock permanently!
       this.placedSet.add(pieceId);
       this.loosePieces.delete(pieceId);
       this.syncTrayOrderFromInitial();
@@ -1790,7 +2658,6 @@ export class DungeonController {
 
       this.callbacks.playSfx('sfx_stone_place', 0.85);
       this.rebuildTrayItems();
-      this.updateAssemblyCounter(this.trayOrder.length);
 
       if (this.placedSet.size >= DUNGEON_PUZZLE_TOTAL && !this.completedTriggered) {
         this.triggerPuzzleCompletion();
@@ -1799,7 +2666,6 @@ export class DungeonController {
     }
 
     if (this.isInsideBoard(dropX, dropY)) {
-      // Case 2: Dropped inside the puzzle board area -> leave piece freely on the board!
       const padX = Math.min(cellDispW * 0.35, this.boardW * 0.15);
       const padY = Math.min(cellDispH * 0.35, this.boardH * 0.15);
       const placeX = Phaser.Math.Clamp(dropX, this.boardX + padX, this.boardX + this.boardW - padX);
@@ -1807,7 +2673,6 @@ export class DungeonController {
       const normX = this.boardW > 0 ? (placeX - this.boardX) / this.boardW : 0.5;
       const normY = this.boardH > 0 ? (placeY - this.boardY) / this.boardH : 0.5;
 
-      // Re-insert into Map so the most recently dropped piece renders on top
       this.loosePieces.delete(pieceId);
       const lp: LooseBoardPiece = { id: pieceId, normX, normY };
       this.loosePieces.set(pieceId, lp);
@@ -1815,7 +2680,6 @@ export class DungeonController {
       if (drag.source === 'tray') {
         this.syncTrayOrderFromInitial();
         this.rebuildTrayItems();
-        this.updateAssemblyCounter(this.trayOrder.length);
       }
 
       this.scene.tweens.killTweensOf(drag.img);
@@ -1839,12 +2703,11 @@ export class DungeonController {
       return;
     }
 
-    // Case 3: Dropped outside the puzzle board area -> return to its original slot in the bottom tray!
+    // Dropped outside board -> return smoothly to bottom tray
     this.loosePieces.delete(pieceId);
     this.syncTrayOrderFromInitial();
     this.returningPieceIds.add(pieceId);
     this.rebuildTrayItems();
-    this.updateAssemblyCounter(this.trayOrder.length);
 
     const item = this.trayItems.find((it) => it.id === pieceId);
     const rawReturnX = item ? this.computeTrayItemX(item.slotIndex) : this.trayLeftX + this.trayInnerW * 0.5;
@@ -1908,7 +2771,6 @@ export class DungeonController {
     this.completedTriggered = true;
     this.callbacks.playSfx('sfx_level_complete', 0.72);
 
-    // Celebratory golden flash & sparkles across the restored bas-relief
     if (this.dragLayer?.active) {
       const flash = this.scene.add
         .rectangle(
@@ -1934,21 +2796,23 @@ export class DungeonController {
       for (let i = 0; i < 18; i++) {
         const sx = this.boardX + Math.random() * this.boardW;
         const sy = this.boardY + Math.random() * this.boardH;
-        this.scene.time.delayedCall(i * 32, () => {
+        const timer = this.scene.time.delayedCall(i * 32, () => {
           if (this.root?.active) {
             this.spawnSnapSparkles(sx, sy);
           }
         });
+        this.activeTimers.push(timer);
       }
     }
 
-    this.scene.time.delayedCall(920, () => {
+    const doneTimer = this.scene.time.delayedCall(920, () => {
       if (!this.root?.active) return;
-      this.assembling = false;
+      this.viewMode = 'overview';
       this.completedTriggered = false;
       this.resetPuzzleBoardState();
       this.callbacks.onPuzzleComplete();
     });
+    this.activeTimers.push(doneTimer);
   }
 
   // =========================================================================
@@ -1983,7 +2847,7 @@ export class DungeonController {
       if (this.iconCheat && this.iconCheat.pointerId === pointer.id) {
         const wasHeld = this.iconCheat.heldTriggered;
         this.cancelIconCheat();
-        if (!wasHeld && !this.assembling) {
+        if (!wasHeld && this.viewMode === 'overview') {
           this.callbacks.onPuzzleDelta(10);
           this.pulseOverviewIcon(true);
         }
@@ -1997,7 +2861,7 @@ export class DungeonController {
     };
 
     this.wheelListener = (_pointer, _objs, deltaX, deltaY) => {
-      if (!this.assembling) return;
+      if (this.viewMode !== 'assembling') return;
       const d = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
       if (Math.abs(d) > 0.5) {
         this.trayScrollX = Phaser.Math.Clamp(this.trayScrollX + d * 0.7, 0, this.trayMaxScrollX);
@@ -2048,6 +2912,10 @@ export class DungeonController {
     if (this.gameOutListener) {
       this.scene.input.off('gameout', this.gameOutListener);
       this.gameOutListener = undefined;
+    }
+    if (this.keyDownListener) {
+      window.removeEventListener('keydown', this.keyDownListener);
+      this.keyDownListener = undefined;
     }
     if (this.domCancelListener) {
       const canvas = this.scene.game?.canvas;

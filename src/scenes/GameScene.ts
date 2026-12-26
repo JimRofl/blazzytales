@@ -1334,6 +1334,23 @@ export class GameScene extends Phaser.Scene {
     gameBus.emit('hud:toast', this.t.dungeonCompletedToast, '#ffe478');
   };
 
+  private onUiDungeonDoorOpened = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.saveData.dungeonDoorOpened = true;
+    persistSaveData(this.saveData);
+    this.emitHudState();
+  };
+
+  private onUiDungeonSwordClaimed = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.saveData.dungeonSwordClaimed = true;
+    this.saveData.dungeonDoorOpened = true;
+    this.saveData.dungeonPuzzleCompleted = true;
+    persistSaveData(this.saveData);
+    this.emitHudState();
+    gameBus.emit('hud:toast', this.t.dungeonSwordClaimedToast, '#ffe478');
+  };
+
   private onUiOpenCharacter = (): void => {
     this.audio.unlockAndStartBgm();
     this.audio.playSfx('sfx_click', 0.55);
@@ -1605,6 +1622,8 @@ export class GameScene extends Phaser.Scene {
     gameBus.on('ui:cheat-delta', this.onUiCheatDelta);
     gameBus.on('ui:dungeon-puzzle-delta', this.onUiDungeonPuzzleDelta);
     gameBus.on('ui:dungeon-puzzle-complete', this.onUiDungeonPuzzleComplete);
+    gameBus.on('ui:dungeon-door-opened', this.onUiDungeonDoorOpened);
+    gameBus.on('ui:dungeon-sword-claimed', this.onUiDungeonSwordClaimed);
     gameBus.on('ui:chest-opened', this.onUiChestOpened);
     gameBus.on('ui:buy-flame-upgrade', this.onUiBuyFlameUpgrade);
   }
@@ -1640,6 +1659,8 @@ export class GameScene extends Phaser.Scene {
     gameBus.off('ui:cheat-delta', this.onUiCheatDelta);
     gameBus.off('ui:dungeon-puzzle-delta', this.onUiDungeonPuzzleDelta);
     gameBus.off('ui:dungeon-puzzle-complete', this.onUiDungeonPuzzleComplete);
+    gameBus.off('ui:dungeon-door-opened', this.onUiDungeonDoorOpened);
+    gameBus.off('ui:dungeon-sword-claimed', this.onUiDungeonSwordClaimed);
     gameBus.off('ui:chest-opened', this.onUiChestOpened);
     gameBus.off('ui:buy-flame-upgrade', this.onUiBuyFlameUpgrade);
   }
@@ -1672,22 +1693,31 @@ export class GameScene extends Phaser.Scene {
       this.audio.fadeOutBgm(1050);
       return;
     }
-    if (
-      this.screen === 'title' ||
-      this.screen === 'selector' ||
-      this.screen === 'settings' ||
-      this.screen === 'stories' ||
-      this.screen === 'dungeon' ||
-      this.screen === 'character'
-    ) {
-      this.audio.setBgmTrack('bgm_menu', 0.34);
+    if (this.screen === 'dungeon') {
+      this.audio.setBgmTrack('bgm_dungeon', 0.25, 420);
+      return;
+    }
+    if (this.screen === 'stories') {
+      this.audio.setBgmTrack('bgm_stories', 0.26, 420);
+      return;
+    }
+    if (this.screen === 'selector') {
+      this.audio.setBgmTrack('bgm_selector', 0.36, 360);
+      return;
+    }
+    if (this.screen === 'character') {
+      this.audio.setBgmTrack('bgm_character', 0.34, 380);
+      return;
+    }
+    if (this.screen === 'title' || this.screen === 'settings') {
+      this.audio.setBgmTrack('bgm_menu', 0.34, 380);
       return;
     }
     const level = this.getCurrentLevel();
     if (level.boss && this.boss && this.boss.engaged && this.boss.hp > 0) {
-      this.audio.setBgmTrack('bgm_boss', 0.42);
+      this.audio.setBgmTrack('bgm_boss', 0.42, 320);
     } else {
-      this.audio.setBgmTrack('bgm_forest', 0.34);
+      this.audio.setBgmTrack('bgm_forest', 0.34, 360);
     }
   }
 
@@ -1922,6 +1952,8 @@ export class GameScene extends Phaser.Scene {
       orbsUnlockedCheat: false,
       dungeonPuzzles: 0,
       dungeonPuzzleCompleted: false,
+      dungeonDoorOpened: false,
+      dungeonSwordClaimed: false,
       muted: this.saveData.muted,
       language: detectDeviceLanguage(),
       languageManual: false,
@@ -6455,6 +6487,8 @@ export class GameScene extends Phaser.Scene {
       orbsUnlockedCheat: Boolean(this.saveData.orbsUnlockedCheat),
       dungeonPuzzles: Math.max(0, Math.floor(this.saveData.dungeonPuzzles ?? 0)),
       dungeonPuzzleCompleted: Boolean(this.saveData.dungeonPuzzleCompleted),
+      dungeonDoorOpened: Boolean(this.saveData.dungeonDoorOpened),
+      dungeonSwordClaimed: Boolean(this.saveData.dungeonSwordClaimed),
       muted: this.audio?.isMuted() ?? false,
       musicVolume: this.audio?.getMusicVolume() ?? this.saveData.musicVolume ?? 0.15,
       sfxVolume: this.audio?.getSfxVolume() ?? this.saveData.sfxVolume ?? 0.15,
@@ -6509,6 +6543,8 @@ export class GameScene extends Phaser.Scene {
           orbsUnlockedCheat: Boolean(scene.saveData.orbsUnlockedCheat),
           dungeonPuzzles: Math.max(0, Math.floor(scene.saveData.dungeonPuzzles ?? 0)),
           dungeonPuzzleCompleted: Boolean(scene.saveData.dungeonPuzzleCompleted),
+          dungeonDoorOpened: Boolean(scene.saveData.dungeonDoorOpened),
+          dungeonSwordClaimed: Boolean(scene.saveData.dungeonSwordClaimed),
           musicVolume: scene.audio?.getMusicVolume() ?? scene.saveData.musicVolume ?? 0.15,
           sfxVolume: scene.audio?.getSfxVolume() ?? scene.saveData.sfxVolume ?? 0.15,
           levelStars: { ...epProg.levelStars },
@@ -6642,6 +6678,45 @@ export class GameScene extends Phaser.Scene {
         scene.saveData.dungeonPuzzleCompleted = true;
         persistSaveData(scene.saveData);
         scene.emitHudState();
+      },
+      setDungeonStage(stage: string) {
+        if (scene.screen !== 'dungeon') {
+          scene.openDungeon();
+        }
+        if (stage === 'locked') {
+          scene.saveData.dungeonPuzzles = 0;
+          scene.saveData.dungeonPuzzleCompleted = false;
+          scene.saveData.dungeonDoorOpened = false;
+          scene.saveData.dungeonSwordClaimed = false;
+        } else if (stage === 'ready') {
+          scene.saveData.dungeonPuzzles = 40;
+          scene.saveData.dungeonPuzzleCompleted = false;
+          scene.saveData.dungeonDoorOpened = false;
+          scene.saveData.dungeonSwordClaimed = false;
+        } else if (stage === 'assembling') {
+          scene.saveData.dungeonPuzzles = 40;
+          scene.saveData.dungeonPuzzleCompleted = false;
+          scene.saveData.dungeonDoorOpened = false;
+          scene.saveData.dungeonSwordClaimed = false;
+        } else if (stage === 'assembled') {
+          scene.saveData.dungeonPuzzles = 40;
+          scene.saveData.dungeonPuzzleCompleted = true;
+          scene.saveData.dungeonDoorOpened = false;
+          scene.saveData.dungeonSwordClaimed = false;
+        } else if (stage === 'corridor' || stage === 'chamber' || stage === 'comic' || stage === 'comic1' || stage === 'comic2' || stage === 'comic3') {
+          scene.saveData.dungeonPuzzles = 40;
+          scene.saveData.dungeonPuzzleCompleted = true;
+          scene.saveData.dungeonDoorOpened = true;
+          scene.saveData.dungeonSwordClaimed = false;
+        } else if (stage === 'claimed' || stage === 'closed') {
+          scene.saveData.dungeonPuzzles = 40;
+          scene.saveData.dungeonPuzzleCompleted = true;
+          scene.saveData.dungeonDoorOpened = true;
+          scene.saveData.dungeonSwordClaimed = true;
+        }
+        persistSaveData(scene.saveData);
+        scene.emitHudState();
+        gameBus.emit('hud:dungeon-set-stage', stage);
       },
       buyFlameUpgrade(id: FlameUpgradeId) {
         return scene.buyFlameUpgrade(id);

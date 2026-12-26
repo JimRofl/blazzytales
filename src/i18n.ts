@@ -109,7 +109,12 @@ export interface Translations {
   menuCharacter: string;
   menuPlay: string;
   dungeonAssemble: string;
+  dungeonOpen: string;
+  dungeonEnter: string;
+  dungeonClaim: string;
+  dungeonComicHint: string;
   dungeonCompletedToast: string;
+  dungeonSwordClaimedToast: string;
   episodeHeader: string;
   selectorOpenChest: string;
   selectorChestOpened: string;
@@ -222,7 +227,12 @@ const EN: Translations = {
   menuCharacter: 'Character',
   menuPlay: 'Play',
   dungeonAssemble: 'Assemble',
+  dungeonOpen: 'Open',
+  dungeonEnter: 'Enter',
+  dungeonClaim: 'Claim',
+  dungeonComicHint: 'Tap to continue',
   dungeonCompletedToast: 'Bas-relief restored!',
+  dungeonSwordClaimedToast: 'Dragon Sword claimed!',
   episodeHeader: '1: Dark Forest',
   selectorOpenChest: 'Open chest',
   selectorChestOpened: 'Chest opened!',
@@ -336,7 +346,12 @@ const RU: Translations = {
   menuCharacter: 'Персонаж',
   menuPlay: 'Играть',
   dungeonAssemble: 'Собрать',
+  dungeonOpen: 'Открыть',
+  dungeonEnter: 'Войти',
+  dungeonClaim: 'Забрать',
+  dungeonComicHint: 'Нажми, чтобы продолжить',
   dungeonCompletedToast: 'Барельеф восстановлен!',
+  dungeonSwordClaimedToast: 'Драконий меч получен!',
   episodeHeader: '1: Чернолесье',
   selectorOpenChest: 'Открыть сундук',
   selectorChestOpened: 'Сундук открыт!',

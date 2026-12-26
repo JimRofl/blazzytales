@@ -24,11 +24,19 @@ export type SfxKey =
   | 'sfx_warning'
   | 'sfx_stone_place';
 
-export type BgmKey = 'bgm_menu' | 'bgm_forest' | 'bgm_boss';
+export type BgmKey =
+  | 'bgm_menu'
+  | 'bgm_forest'
+  | 'bgm_boss'
+  | 'bgm_dungeon'
+  | 'bgm_stories'
+  | 'bgm_selector'
+  | 'bgm_character';
 
 export class AudioManager {
   private scene: Phaser.Scene;
   private bgm?: Phaser.Sound.BaseSound;
+  private outgoingBgm?: Phaser.Sound.BaseSound;
   private currentBgmKey: BgmKey = 'bgm_menu';
   private bgmBaseVolume = 0.34;
   private musicVolume = 0.15;
@@ -36,6 +44,7 @@ export class AudioManager {
   private muted = false;
   private unlocked = false;
   private bgmFadeTween?: Phaser.Tweens.Tween;
+  private outgoingBgmFadeTween?: Phaser.Tweens.Tween;
   private bgmFadedOut = false;
 
   constructor(
@@ -68,22 +77,42 @@ export class AudioManager {
     }
   }
 
-  private setRawBgmVolume(vol: number): void {
-    if (
-      this.bgm &&
-      'setVolume' in this.bgm &&
-      typeof (this.bgm as Phaser.Sound.WebAudioSound).setVolume === 'function'
-    ) {
-      (this.bgm as Phaser.Sound.WebAudioSound).setVolume(Phaser.Math.Clamp(vol, 0, 1));
+  private stopOutgoingBgm(): void {
+    if (this.outgoingBgmFadeTween) {
+      this.outgoingBgmFadeTween.stop();
+      this.outgoingBgmFadeTween = undefined;
+    }
+    if (this.outgoingBgm) {
+      this.outgoingBgm.stop();
+      this.outgoingBgm.destroy();
+      this.outgoingBgm = undefined;
     }
   }
 
-  private getRawBgmVolume(): number {
-    if (this.bgm && 'volume' in this.bgm) {
-      const v = (this.bgm as Phaser.Sound.WebAudioSound).volume;
+  private setSoundVolume(sound: Phaser.Sound.BaseSound | undefined, vol: number): void {
+    if (
+      sound &&
+      'setVolume' in sound &&
+      typeof (sound as Phaser.Sound.WebAudioSound).setVolume === 'function'
+    ) {
+      (sound as Phaser.Sound.WebAudioSound).setVolume(Phaser.Math.Clamp(vol, 0, 1));
+    }
+  }
+
+  private getSoundVolume(sound: Phaser.Sound.BaseSound | undefined, fallback: number): number {
+    if (sound && 'volume' in sound) {
+      const v = (sound as Phaser.Sound.WebAudioSound).volume;
       if (typeof v === 'number' && Number.isFinite(v)) return v;
     }
-    return this.getEffectiveBgmVolume();
+    return fallback;
+  }
+
+  private setRawBgmVolume(vol: number): void {
+    this.setSoundVolume(this.bgm, vol);
+  }
+
+  private getRawBgmVolume(): number {
+    return this.getSoundVolume(this.bgm, this.getEffectiveBgmVolume());
   }
 
   public getMusicVolume(): number {
@@ -98,6 +127,9 @@ export class AudioManager {
     this.musicVolume = Phaser.Math.Clamp(volume, 0, 1);
     if (this.muted && this.musicVolume > 0.001) {
       this.setMuted(false);
+    }
+    if (this.musicVolume <= 0.001) {
+      this.stopOutgoingBgm();
     }
     if (this.bgmFadedOut) return;
     this.cancelBgmFade();
@@ -176,7 +208,7 @@ export class AudioManager {
     }
   }
 
-  public setBgmTrack(key: BgmKey, volume = 0.34, fadeInMs = 320): void {
+  public setBgmTrack(key: BgmKey, volume = 0.34, fadeInMs = 360): void {
     const wasFadedOut = this.bgmFadedOut;
     this.bgmFadedOut = false;
     this.cancelBgmFade();
@@ -215,12 +247,45 @@ export class AudioManager {
       return;
     }
 
-    this.currentBgmKey = key;
+    this.stopOutgoingBgm();
     if (this.bgm) {
-      this.bgm.stop();
-      this.bgm.destroy();
+      const prevBgm = this.bgm;
       this.bgm = undefined;
+      const prevVol = this.getSoundVolume(prevBgm, 0);
+      const crossfadeOutMs = Math.min(300, fadeInMs);
+      if (
+        prevBgm.isPlaying &&
+        !this.muted &&
+        prevVol > 0.001 &&
+        crossfadeOutMs > 0 &&
+        this.scene.tweens
+      ) {
+        this.outgoingBgm = prevBgm;
+        this.outgoingBgmFadeTween = this.scene.tweens.addCounter({
+          from: prevVol,
+          to: 0,
+          duration: crossfadeOutMs,
+          ease: 'Sine.easeOut',
+          onUpdate: (tw) => {
+            if (this.outgoingBgm !== prevBgm) return;
+            this.setSoundVolume(prevBgm, tw.getValue() ?? 0);
+          },
+          onComplete: () => {
+            if (this.outgoingBgm === prevBgm) {
+              this.outgoingBgmFadeTween = undefined;
+              this.outgoingBgm = undefined;
+            }
+            prevBgm.stop();
+            prevBgm.destroy();
+          },
+        });
+      } else {
+        prevBgm.stop();
+        prevBgm.destroy();
+      }
     }
+
+    this.currentBgmKey = key;
     if (this.unlocked) {
       this.startCurrentBgm(fadeInMs);
     }
@@ -229,6 +294,7 @@ export class AudioManager {
   public fadeOutBgm(durationMs = 1000): void {
     this.bgmFadedOut = true;
     this.cancelBgmFade();
+    this.stopOutgoingBgm();
     if (!this.bgm || !this.bgm.isPlaying) {
       if (this.bgm) {
         this.setRawBgmVolume(0);
@@ -399,7 +465,9 @@ export class AudioManager {
   public setMuted(mute: boolean): void {
     this.muted = mute;
     this.scene.sound.mute = mute;
-    if (!mute && !this.bgmFadedOut && this.unlocked && this.bgm && !this.bgm.isPlaying) {
+    if (mute) {
+      this.stopOutgoingBgm();
+    } else if (!this.bgmFadedOut && this.unlocked && this.bgm && !this.bgm.isPlaying) {
       this.setRawBgmVolume(this.getEffectiveBgmVolume());
       this.bgm.play();
     }
@@ -412,6 +480,7 @@ export class AudioManager {
 
   public destroy(): void {
     this.cancelBgmFade();
+    this.stopOutgoingBgm();
     if (this.bgm) {
       this.bgm.stop();
       this.bgm.destroy();
@@ -427,8 +496,16 @@ export function playProceduralStonePlace(ctx: AudioContext, volume: number, rate
   const now = ctx.currentTime;
   const pitchJitter = rate * (0.96 + Math.random() * 0.08);
   const master = ctx.createGain();
-  master.gain.setValueAtTime(Math.min(1, Math.max(0.001, volume * 0.85)), now);
-  master.connect(ctx.destination);
+  // 3x louder than the previous 0.85 base gain (0.85 * 3 = 2.55)
+  master.gain.setValueAtTime(Math.min(3.0, Math.max(0.001, volume * 2.55)), now);
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.setValueAtTime(-3, now);
+  limiter.knee.setValueAtTime(6, now);
+  limiter.ratio.setValueAtTime(10, now);
+  limiter.attack.setValueAtTime(0.002, now);
+  limiter.release.setValueAtTime(0.08, now);
+  master.connect(limiter);
+  limiter.connect(ctx.destination);
 
   // 1. Deep resonant stone body thud (low-passed warm sine sweep)
   const bodyDur = 0.24;

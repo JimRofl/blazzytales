@@ -59,6 +59,8 @@ export const DEFAULT_SAVE: SaveData = {
   orbsUnlockedCheat: false,
   dungeonPuzzles: 0,
   dungeonPuzzleCompleted: false,
+  dungeonDoorOpened: false,
+  dungeonSwordClaimed: false,
   muted: false,
   musicVolume: 0.15,
   sfxVolume: 0.15,
@@ -248,6 +250,8 @@ function sanitizeSaveData(raw: Partial<SaveData> | null | undefined): SaveData {
       ? Math.max(0, Math.floor(src.dungeonPuzzles as number))
       : 0,
     dungeonPuzzleCompleted: Boolean(src.dungeonPuzzleCompleted),
+    dungeonDoorOpened: Boolean(src.dungeonDoorOpened),
+    dungeonSwordClaimed: Boolean(src.dungeonSwordClaimed),
     muted: Boolean(src.muted),
     musicVolume,
     sfxVolume,

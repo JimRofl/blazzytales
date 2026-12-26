@@ -71,6 +71,8 @@ export interface HudState {
   orbsUnlockedCheat: boolean;
   dungeonPuzzles: number;
   dungeonPuzzleCompleted: boolean;
+  dungeonDoorOpened: boolean;
+  dungeonSwordClaimed: boolean;
   muted: boolean;
   musicVolume: number;
   sfxVolume: number;
@@ -116,6 +118,8 @@ export interface GameHandle {
     orbsUnlockedCheat: boolean;
     dungeonPuzzles: number;
     dungeonPuzzleCompleted: boolean;
+    dungeonDoorOpened: boolean;
+    dungeonSwordClaimed: boolean;
     musicVolume: number;
     sfxVolume: number;
     levelStars: Record<string, number>;
@@ -147,6 +151,7 @@ export interface GameHandle {
   setDungeonPuzzles?(count: number): void;
   openDungeonPuzzleBoard?(): void;
   completeDungeonPuzzle?(): void;
+  setDungeonStage?(stage: string): void;
   buyFlameUpgrade?(id: FlameUpgradeId): boolean;
   setFlameStats?(stats: Partial<FlameStats>): FlameStats;
   triggerLevelComplete?(prevStars?: number, totalStars?: number): void;
@@ -167,6 +172,8 @@ export interface SaveData {
   orbsUnlockedCheat?: boolean;
   dungeonPuzzles?: number;
   dungeonPuzzleCompleted?: boolean;
+  dungeonDoorOpened?: boolean;
+  dungeonSwordClaimed?: boolean;
   muted: boolean;
   musicVolume: number;
   sfxVolume: number;

@@ -38,7 +38,10 @@ export interface GameEvents {
   'ui:cheat-delta': (kind: 'heart' | 'star' | 'coin', delta: number) => void;
   'ui:dungeon-puzzle-delta': (delta: number) => void;
   'ui:dungeon-puzzle-complete': () => void;
+  'ui:dungeon-door-opened': () => void;
+  'ui:dungeon-sword-claimed': () => void;
   'hud:dungeon-open-board': () => void;
+  'hud:dungeon-set-stage': (stage: string) => void;
   'ui:chest-opened': (episodeIndex: number) => void;
   'ui:buy-flame-upgrade': (id: FlameUpgradeId) => void;
 }

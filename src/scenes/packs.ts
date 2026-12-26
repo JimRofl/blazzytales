@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 
 export const packs = {
   selector(this: Phaser.Scene): void {
+    this.load.audio('bgm_selector', 'assets/audio/bgm_selector.mp3');
     this.load.image('selector_panel', 'assets/ui/selector_panel.png');
     this.load.image('selector_title_back', 'assets/ui/selector_title_back.png');
     this.load.image('selector_star_counter_back', 'assets/ui/selector_star_counter_back.png');
@@ -30,6 +31,7 @@ export const packs = {
     this.load.image('settings_bg', 'assets/backgrounds/settings_bg.webp');
   },
   character(this: Phaser.Scene): void {
+    this.load.audio('bgm_character', 'assets/audio/bgm_character.mp3');
     this.load.image('character_bg', 'assets/backgrounds/character_bg.webp');
     this.load.image('char_pedestal', 'assets/ui/char_pedestal.webp');
     this.load.image('char_dragon_boy', 'assets/ui/char_dragon_boy.webp');
@@ -59,6 +61,7 @@ export const packs = {
     this.load.image('char_empty_amulets', 'assets/ui/char_empty_amulets.webp');
   },
   stories(this: Phaser.Scene): void {
+    this.load.audio('bgm_stories', 'assets/audio/bgm_stories.mp3');
     const storiesAssets: Array<[string, string]> = [
       ['stories_bg', 'assets/backgrounds/stories_bg.webp'],
       ['stories_table', 'assets/backgrounds/stories_table.webp'],
@@ -71,14 +74,21 @@ export const packs = {
     for (const [key, path] of storiesAssets) this.load.image(key, path);
   },
   dungeon(this: Phaser.Scene): void {
-    this.load.image('dungeon_puzzle_start', 'assets/backgrounds/dungeon_puzzle_start.webp');
-    this.load.image('dungeon_puzzle_finish', 'assets/backgrounds/dungeon_puzzle_finish.webp');
+    this.load.audio('bgm_dungeon', 'assets/audio/bgm_dungeon.mp3');
+    this.load.image('dungeon_puzzle_start', 'assets/backgrounds/dungeon_puzzle_start.webp?v=16');
+    this.load.image('dungeon_puzzle_finish', 'assets/backgrounds/dungeon_puzzle_finish.webp?v=16');
+    this.load.image('dungeon_puzzle_closed', 'assets/backgrounds/dungeon_puzzle_closed.webp?v=16');
+    this.load.image('dungeon_corridor', 'assets/backgrounds/dungeon_corridor.webp?v=16');
+    this.load.image('dungeon_chamber', 'assets/backgrounds/dungeon_chamber.webp?v=16');
     this.load.image('dungeon_puzzle_icon', 'assets/ui/dungeon_puzzle_icon.png');
-    this.load.image('puzzle_win_complete', 'assets/ui/puzzle_win_complete.webp');
+    this.load.image('puzzle_field', 'assets/ui/puzzle_field.webp?v=16');
+    this.load.image('puzzle_full', 'assets/ui/puzzle_full.webp?v=16');
+    this.load.image('dungeon_comic_panel_1', 'assets/ui/dungeon_comic_panel_1.webp?v=16');
+    this.load.image('dungeon_comic_panel_2', 'assets/ui/dungeon_comic_panel_2.webp?v=16');
+    this.load.image('dungeon_comic_panel_3', 'assets/ui/dungeon_comic_panel_3.webp?v=16');
     this.load.image('puzzle_btn_exit', 'assets/ui/puzzle_btn_exit.webp');
     this.load.image('puzzle_btn_arrow_left', 'assets/ui/puzzle_btn_arrow_left.webp');
     this.load.image('puzzle_btn_arrow_right', 'assets/ui/puzzle_btn_arrow_right.webp');
-    this.load.image('puzzle_picture_complete', 'assets/ui/puzzle_picture_complete.webp');
   },
   level(this: Phaser.Scene): void {
     // Pre-rendered ribbon lettering avoids device-specific canvas text rendering.

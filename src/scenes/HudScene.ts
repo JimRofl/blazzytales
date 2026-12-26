@@ -1,4 +1,3 @@
-import { playProceduralStonePlace } from '../audio';
 import Phaser from 'phaser';
 import {
   BG_SAFE_HEIGHT,
@@ -19,6 +18,7 @@ import {
   buildCharacterUpgradePanel,
   type CharacterUpgradeTab,
 } from './CharacterUpgradePanel';
+import { playProceduralStonePlace } from '../audio';
 import { DungeonController } from './DungeonController';
 import { StoriesController } from './StoriesController';
 
@@ -394,6 +394,8 @@ export class HudScene extends Phaser.Scene {
     orbsUnlockedCheat: false,
     dungeonPuzzles: 0,
     dungeonPuzzleCompleted: false,
+    dungeonDoorOpened: false,
+    dungeonSwordClaimed: false,
     muted: false,
     musicVolume: 0.15,
     sfxVolume: 0.15,
@@ -693,6 +695,8 @@ export class HudScene extends Phaser.Scene {
       playSfx: (key, volume = 0.5) => this.playUiSfx(key, volume),
       onPuzzleDelta: (delta) => gameBus.emit('ui:dungeon-puzzle-delta', delta),
       onPuzzleComplete: () => gameBus.emit('ui:dungeon-puzzle-complete'),
+      onDoorOpened: () => gameBus.emit('ui:dungeon-door-opened'),
+      onSwordClaimed: () => gameBus.emit('ui:dungeon-sword-claimed'),
       onBackToTitle: () => gameBus.emit('ui:back-to-title'),
     });
 
@@ -721,6 +725,7 @@ export class HudScene extends Phaser.Scene {
     gameBus.on('hud:coin-fly', this.onCoinFly, this);
     gameBus.on('hud:level-intro', this.onLevelIntro, this);
     gameBus.on('hud:dungeon-open-board', this.onDungeonOpenBoard, this);
+    gameBus.on('hud:dungeon-set-stage', this.onDungeonSetStage, this);
 
     const canvas = this.game.canvas;
     if (canvas) {
@@ -750,6 +755,7 @@ export class HudScene extends Phaser.Scene {
       gameBus.off('hud:coin-fly', this.onCoinFly, this);
       gameBus.off('hud:level-intro', this.onLevelIntro, this);
       gameBus.off('hud:dungeon-open-board', this.onDungeonOpenBoard, this);
+      gameBus.off('hud:dungeon-set-stage', this.onDungeonSetStage, this);
       if (canvas) {
         canvas.removeEventListener('touchstart', this.onDomTouchStart);
         canvas.removeEventListener('touchmove', this.onDomTouchMove);
@@ -802,6 +808,12 @@ export class HudScene extends Phaser.Scene {
   private onDungeonOpenBoard = (): void => {
     if (this.hudState.screen === 'dungeon') {
       this.dungeonController?.openAssemblyBoard();
+    }
+  };
+
+  private onDungeonSetStage = (stage: string): void => {
+    if (this.hudState.screen === 'dungeon') {
+      this.dungeonController?.debugSetStage(stage);
     }
   };
 
@@ -4550,7 +4562,7 @@ export class HudScene extends Phaser.Scene {
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 1.03', {
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 1.09', {
           fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: `${verFontSize}px`,
@@ -4945,7 +4957,7 @@ export class HudScene extends Phaser.Scene {
         .setShadow(0, 2, 'rgba(62, 24, 4, 0.45)', 3, true, true);
       children.push(headerTitle);
 
-      // 6 Glossy Buttons arranged in a 2-row x 3-column grid inside the parchment area
+      // 6 Glossy Buttons arranged in a 3-row x 2-column grid (2 buttons per horizontal row) inside the parchment area
       const fullscreenLabel = this.isFullscreenActive()
         ? t.settingsFullscreenOn
         : t.settingsFullscreenOff;
@@ -4962,17 +4974,18 @@ export class HudScene extends Phaser.Scene {
           label: t.settingsUnlockAll,
           onClick: () => gameBus.emit('ui:unlock-all-levels'),
         },
+        // Row 2
         {
           tex: 'settings_btn_green',
           label: t.settingsCompleteAll,
           onClick: () => gameBus.emit('ui:complete-all-levels'),
         },
-        // Row 2
         {
           tex: 'settings_btn_green',
           label: t.settingsUnlockAllOrbs,
           onClick: () => gameBus.emit('ui:unlock-all-orbs'),
         },
+        // Row 3
         {
           tex: 'settings_btn_orange',
           label: t.settingsLanguageBtn,
@@ -4985,20 +4998,22 @@ export class HudScene extends Phaser.Scene {
         },
       ];
 
-      const cols = 3;
-      const gridW = frameW * 0.815;
-      const colGap = frameW * 0.026;
-      const btnW = (gridW - colGap * (cols - 1)) / cols;
-      const btnH = Math.min(btnW * 0.285, frameH * 0.175);
-      const row1Y = frameTop + frameH * 0.515;
-      const row2Y = frameTop + frameH * 0.725;
-      const rowYs = [row1Y, row2Y];
-      const startColX = frameCx - (btnW + colGap);
+      const cols = 2;
+      const rows = Math.ceil(btnDefs.length / cols);
+      const colGap = frameW * 0.042;
+      const maxGridW = frameW * 0.80;
+      const btnH = frameH * 0.152;
+      const btnW = Math.min((maxGridW - colGap * (cols - 1)) / cols, btnH * 4.75);
+      const rowGap = frameH * 0.025;
+      const rowStep = btnH + rowGap;
+      const gridCenterY = frameTop + frameH * 0.605;
+      const firstRowY = gridCenterY - ((rows - 1) * rowStep) * 0.5;
+      const startColX = frameCx - ((cols - 1) * (btnW + colGap)) * 0.5;
 
       const btnFontPx = this.computeUniformFontSize(
         btnDefs.map((b) => b.label),
-        btnW - Math.max(18, Math.round(btnW * 0.11)),
-        Math.round(btnH * 0.37),
+        btnW - Math.max(18, Math.round(btnW * 0.12)),
+        Math.round(btnH * 0.39),
         10,
         4
       );
@@ -5008,7 +5023,7 @@ export class HudScene extends Phaser.Scene {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
         const bx = startColX + col * (btnW + colGap);
-        const by = rowYs[row];
+        const by = firstRowY + row * rowStep;
         const texKey = this.textures.exists(def.tex) ? def.tex : 'btn_menu_settings';
         const btn = this.makeGlossyMenuButton(texKey, btnW, btnH, def.label, def.onClick);
         btn.setPosition(bx, by);
