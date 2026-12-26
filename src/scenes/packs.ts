@@ -74,6 +74,7 @@ export const packs = {
     for (const [key, path] of storiesAssets) this.load.image(key, path);
   },
   dungeon(this: Phaser.Scene): void {
+    this.load.audio('sfx_gate_grind', 'assets/audio/sfx_gate_grind.mp3');
     this.load.audio('bgm_dungeon', 'assets/audio/bgm_dungeon.mp3');
     this.load.image('dungeon_puzzle_start', 'assets/backgrounds/dungeon_puzzle_start.webp?v=16');
     this.load.image('dungeon_puzzle_finish', 'assets/backgrounds/dungeon_puzzle_finish.webp?v=16');

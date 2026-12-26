@@ -1,3 +1,4 @@
+import { drawGate, gateDuration, gateBounds, prepareGate } from './gateAnimation';
 import Phaser from 'phaser';
 import { computeSafeZoneCoverScale, getViewportSafeInsets } from '../display';
 import { getTranslations } from '../i18n';
@@ -46,10 +47,6 @@ const ARROW_IN_WIN_H = 126;
 // Normalized bas-relief & corridor opening inside 2560x1440 dungeon_puzzle_start / finish / corridor
 const BG_RELIEF_NORM_CX = 0.5;
 const BG_RELIEF_NORM_CY = 542 / 1080; // 0.5019
-const SLAB_NORM_X0 = 488 / 1920;
-const SLAB_NORM_Y0 = 308 / 1080;
-const SLAB_NORM_W = 943 / 1920;
-const SLAB_NORM_H = 468 / 1080;
 
 // Unplaced piece brightness multiplier (+65% brightness for readability over dimmed backdrop)
 const UNPLACED_BRIGHTNESS_MULT = 1.65;
@@ -266,8 +263,10 @@ export class DungeonController {
   private comicTransitioning = false;
   private chamberFadeInPending = false;
   private overviewFadeInPending = false;
-  private activeMaskGfx: Phaser.GameObjects.Graphics[] = [];
-  private activeMasks: Phaser.Display.Masks.GeometryMask[] = [];
+  private gateFrame?: (time: number) => void;
+  private gateTime = 0;
+  private gateTick = 0;
+  private gateTexture?: Phaser.Textures.CanvasTexture;
   private activeTimers: Phaser.Time.TimerEvent[] = [];
 
   // Overview HUD refs (for live counter updates without rebuilding)
@@ -507,21 +506,17 @@ export class DungeonController {
     this.trayItemsContainer = undefined;
     this.trayItems = [];
     this.comicTransitioning = false;
-    for (const m of this.activeMasks) {
-      m.destroy();
-    }
-    this.activeMasks = [];
-    for (const g of this.activeMaskGfx) {
-      if (g.active) g.destroy();
-    }
-    this.activeMaskGfx = [];
-    if (this.root?.active) {
-      this.root.destroy(true);
+    this.gateFrame = undefined;
+    if (this.root?.active) this.root.destroy(true);
+    if (this.gateTexture) {
+      this.scene.textures.remove(this.gateTexture.key);
+      this.gateTexture = undefined;
     }
     this.root = undefined;
   }
 
   public resetSessionOnExit(): void {
+    if (this.viewMode === 'opening') this.scene.sound.stopByKey('sfx_gate_grind');
     this.viewMode = 'overview';
     this.completedTriggered = false;
     this.chamberFadeInPending = false;
@@ -531,6 +526,29 @@ export class DungeonController {
   }
 
   public update(dt: number): void {
+    if (this.viewMode === 'opening' && this.gateFrame) {
+      const previous = this.gateTime;
+      // Phaser smooths frame deltas on slow devices. Use the audio clock instead.
+      const now = performance.now();
+      const sound = this.scene.sound.get('sfx_gate_grind');
+      const seek = (sound as Phaser.Sound.WebAudioSound | null)?.seek;
+      this.gateTime = sound?.isPlaying && typeof seek === 'number' && Number.isFinite(seek)
+        ? Math.max(previous, seek)
+        : previous + (now - this.gateTick) / 1000;
+      this.gateTick = now;
+      if (this.gateTime >= gateDuration) {
+        this.viewMode = 'overview';
+        this.callbacks.onDoorOpened();
+        if (this.centerActionBtn?.active) {
+          this.scene.tweens.add({
+            targets: this.centerActionBtn.setScale(0.75).setAlpha(0),
+            scaleX: 1, scaleY: 1, alpha: 1, duration: 320, ease: 'Back.easeOut',
+          });
+        }
+        return;
+      }
+      if (Math.floor(previous * 30) !== Math.floor(this.gateTime * 30)) this.gateFrame(this.gateTime);
+    }
     this.animElapsed += dt;
     const t = this.animElapsed;
 
@@ -585,7 +603,7 @@ export class DungeonController {
         this.renderPuzzleAssembly(hudState, vw, vh);
         break;
       case 'opening':
-        this.renderDoorOpening(hudState, vw, vh);
+        this.renderDoorOpening(vw, vh);
         break;
       case 'entering':
         this.renderEnterTransition(hudState, vw, vh);
@@ -945,7 +963,6 @@ export class DungeonController {
       // Stage 4: Completed bas-relief with "Открыть" / "Open" button in center
       const { container } = this.makeStonePill(centerX, centerY, t.dungeonOpen, compact, {
         onClick: () => {
-          this.callbacks.playSfx('sfx_click', 0.55);
           this.startOpenDoorAnimation();
         },
       });
@@ -985,163 +1002,51 @@ export class DungeonController {
 
   private startOpenDoorAnimation(): void {
     if (!this.hudState || this.viewMode === 'opening') return;
+    this.gateTick = performance.now();
+    this.gateTime = 0;
     this.viewMode = 'opening';
+    this.callbacks.playSfx('sfx_gate_grind', 0.94);
     this.render(this.hudState, this.vw, this.vh);
   }
 
-  private renderDoorOpening(hudState: HudState, vw: number, vh: number): void {
+  private renderDoorOpening(vw: number, vh: number): void {
     const root = this.root!;
-    const cx = vw * 0.5;
-    const cy = vh * 0.5;
-    const compact = vw < 640 || vh < 480;
+    const layout = this.computeCoverLayout(vw, vh, 2560, 1440);
+    const { bgX, bgY, bgScale, dispW, dispH } = layout;
+    const closed = this.scene.textures.get('dungeon_puzzle_finish').getSourceImage() as CanvasImageSource;
+    const open = this.scene.textures.get('dungeon_corridor').getSourceImage() as CanvasImageSource;
+    const background = this.scene.add.image(bgX, bgY, 'dungeon_corridor').setScale(bgScale);
+    const exterior = this.scene.add.image(bgX, bgY, 'dungeon_puzzle_finish').setScale(bgScale);
+    root.add([background, exterior]);
 
-    root.add(this.scene.add.rectangle(cx, cy, vw, vh, 0x0d0b0a, 1));
-
-    // Container for subtle heavy stone rumble shake
-    const worldBox = this.scene.add.container(0, 0);
-    root.add(worldBox);
-
-    const corridorImg = this.scene.add.image(cx, cy, 'dungeon_corridor').setOrigin(0.5, 0.5);
-    const layout = this.computeCoverLayout(vw, vh, corridorImg.width || 1920, corridorImg.height || 1080);
-    corridorImg.setPosition(layout.bgX, layout.bgY).setScale(layout.bgScale);
-    worldBox.add(corridorImg);
-
-    // Mask region corresponding to the exact inner opening below the carved stone lintel
-    const leftEdge = layout.bgX - layout.dispW * 0.5;
-    const topEdge = layout.bgY - layout.dispH * 0.5;
-    const maskX = leftEdge + SLAB_NORM_X0 * layout.dispW;
-    const maskY = topEdge + SLAB_NORM_Y0 * layout.dispH;
-    const maskW = SLAB_NORM_W * layout.dispW;
-    const maskH = SLAB_NORM_H * layout.dispH;
-
-    const maskGfx = this.scene.make.graphics({ x: 0, y: 0 }, false);
-    maskGfx.fillStyle(0xffffff, 1);
-    maskGfx.fillRect(maskX, maskY, maskW, maskH);
-    const geomMask = maskGfx.createGeometryMask();
-    this.activeMaskGfx.push(maskGfx);
-    this.activeMasks.push(geomMask);
-
-    // Sliding bas-relief slab (dungeon_puzzle_finish masked to the corridor opening)
-    const slabImg = this.scene.add
-      .image(layout.bgX, layout.bgY, 'dungeon_puzzle_finish')
-      .setOrigin(0.5, 0.5)
-      .setScale(layout.bgScale);
-    slabImg.setMask(geomMask);
-    worldBox.add(slabImg);
-
-    this.addCaveTorchGlows(worldBox, layout.bgX, layout.bgY, layout.dispW, layout.dispH);
-
-    // Top-right back button remains visible
-    const backBtn = this.callbacks.makeBackButton(vw, vh, compact, () => {
+    const plate = document.createElement('canvas');
+    plate.width = 2560;
+    plate.height = 1440;
+    prepareGate(plate.getContext('2d')!, closed);
+    const { x, y, width, height } = gateBounds;
+    const scale = Math.min(1, bgScale * (window.devicePixelRatio || 1));
+    const texture = this.scene.textures.createCanvas('gate-in-motion', Math.ceil(width*scale), Math.ceil(height*scale))!;
+    this.gateTexture = texture;
+    const patch = this.scene.add.image(bgX - dispW/2 + x*bgScale, bgY - dispH/2 + y*bgScale, texture.key)
+      .setOrigin(0).setDisplaySize(width*bgScale, height*bgScale);
+    root.add(patch);
+    const ctx = texture.getContext();
+    ctx.scale(texture.width/width, texture.height/height);
+    ctx.translate(-x, -y);
+    this.gateFrame = (time) => {
+      const p = Math.max(0, Math.min(1, (time - 0.29) / 0.46));
+      exterior.setAlpha(1 - p*p*(3-2*p));
+      drawGate(ctx, time, closed, open, plate);
+      texture.refresh();
+    };
+    this.gateFrame(this.gateTime);
+    this.addCaveTorchGlows(root, bgX, bgY, dispW, dispH);
+    root.add(this.callbacks.makeBackButton(vw, vh, vw < 640 || vh < 480, () => {
       this.callbacks.playSfx('sfx_click', 0.5);
       this.callbacks.onBackToTitle();
-    });
-    root.add(backBtn);
-
-    // Stone grinding SFX + dust puffs along bottom seam
-    this.callbacks.playSfx('sfx_door', 0.8);
-    this.spawnStoneDustBurst(worldBox, maskX, maskY + maskH, maskW);
-
-    // Subtle stone rumble vibration during the slide
-    const slideDuration = 1350;
-    this.scene.tweens.addCounter({
-      from: 0,
-      to: 1,
-      duration: slideDuration,
-      ease: 'Linear',
-      onUpdate: (tw) => {
-        if (!worldBox.active) return;
-        const p = tw.getValue() ?? 0;
-        const env = Math.sin(p * Math.PI);
-        const amp = (compact ? 2.4 : 3.6) * env;
-        worldBox.setPosition(
-          Math.sin(p * 62) * amp,
-          Math.cos(p * 54) * amp * 0.7
-        );
-      },
-      onComplete: () => {
-        if (worldBox.active) worldBox.setPosition(0, 0);
-      },
-    });
-
-    // Smoothly slide the bas-relief upward behind the top stone lintel
-    this.scene.tweens.add({
-      targets: slabImg,
-      y: layout.bgY - maskH - 8,
-      duration: slideDuration,
-      ease: 'Cubic.easeInOut',
-      onComplete: () => {
-        if (!this.root?.active || this.viewMode !== 'opening') return;
-        this.callbacks.playSfx('sfx_rock_warn', 0.45);
-        this.viewMode = 'overview';
-        if (this.hudState) {
-          this.hudState = { ...this.hudState, dungeonDoorOpened: true };
-        }
-        this.callbacks.onDoorOpened();
-        if (this.hudState) {
-          this.render(this.hudState, this.vw, this.vh);
-          // Pop-in animation on the newly revealed "Войти" / "Enter" button
-          if (this.centerActionBtn?.active) {
-            this.centerActionBtn.setScale(0.75).setAlpha(0);
-            this.scene.tweens.add({
-              targets: this.centerActionBtn,
-              scaleX: 1,
-              scaleY: 1,
-              alpha: 1,
-              duration: 320,
-              ease: 'Back.easeOut',
-            });
-          }
-        }
-      },
-    });
+    }));
   }
 
-  private spawnStoneDustBurst(
-    container: Phaser.GameObjects.Container,
-    leftX: number,
-    bottomY: number,
-    width: number
-  ): void {
-    const texKey = this.scene.textures.exists('dust_px') ? 'dust_px' : 'sparkle_px';
-    if (!this.scene.textures.exists(texKey)) return;
-
-    const emitWave = (delayMs: number) => {
-      const timer = this.scene.time.delayedCall(delayMs, () => {
-        if (!container.active) return;
-        for (let i = 0; i < 14; i++) {
-          const px = leftX + Math.random() * width;
-          const py = bottomY + Phaser.Math.FloatBetween(-6, 8);
-          const puff = this.scene.add
-            .image(px, py, texKey)
-            .setTint(0xc7bca6)
-            .setAlpha(Phaser.Math.FloatBetween(0.32, 0.62))
-            .setScale(Phaser.Math.FloatBetween(1.1, 2.5));
-          container.add(puff);
-          this.scene.tweens.add({
-            targets: puff,
-            x: px + Phaser.Math.FloatBetween(-28, 28),
-            y: py + Phaser.Math.FloatBetween(-42, 16),
-            alpha: 0,
-            scaleX: puff.scaleX * 1.8,
-            scaleY: puff.scaleY * 1.8,
-            duration: Phaser.Math.Between(520, 920),
-            ease: 'Quad.easeOut',
-            onComplete: () => {
-              if (puff.active) puff.destroy();
-            },
-          });
-        }
-      });
-      this.activeTimers.push(timer);
-    };
-
-    emitWave(0);
-    emitWave(280);
-    emitWave(620);
-  }
-
-  // =========================================================================
   // STAGE 5 -> STAGE 6: ZOOM INTO CORRIDOR + FADE TO BLACK
   // =========================================================================
 
