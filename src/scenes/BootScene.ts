@@ -150,7 +150,7 @@ export class BootScene extends Phaser.Scene {
     });
 
     // Title background
-    this.load.image('title_bg_nologo', 'assets/backgrounds/title_bg_nologo.webp');
+    this.load.image('title_bg_nologo', 'assets/backgrounds/title_bg_nologo.webp?v=18');
 
     // Menu & Selector UI assets
     this.load.image('title_logo', 'assets/ui/title_logo.webp');

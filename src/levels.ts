@@ -4,6 +4,38 @@ export interface EarthPlatformDef {
   blocks: number; // number of 120px earth blocks wide
   isStartPlatform?: boolean;
   extendGroundFill?: boolean; // draws solid earth/stone sub-ground down to world bottom
+  style?: 'earth' | 'ruin' | 'wood';
+  widthPx?: number; // optional explicit width for wood/branch one-way platforms
+}
+
+export interface SuspensionBridgeDef {
+  x: number; // center X
+  y: number; // top walkable plank surface Y
+  width: number; // total horizontal span in px
+}
+
+export interface ClimbRopeDef {
+  x: number; // center X
+  topY: number; // top anchor Y
+  bottomY: number; // bottom tip Y
+}
+
+export interface ThornPitDef {
+  x: number; // left X
+  y: number; // bottom base Y of the thorns
+  width: number; // horizontal span in px
+}
+
+export interface SceneryPropDef {
+  key: string;
+  x: number;
+  y: number;
+  scale: number;
+  depth?: number;
+  originX?: number;
+  originY?: number;
+  flipX?: boolean;
+  alpha?: number;
 }
 
 export interface SolidWallDef {
@@ -58,6 +90,7 @@ export interface MushroomDef {
   x: number;
   y: number; // bottom stem Y (sits on top of platform Y)
   bounceVy?: number;
+  style?: 'classic' | 'glow';
 }
 
 export interface HedgehogDef {
@@ -125,6 +158,11 @@ export interface LevelDef {
   doorPos: PointDef; // bottom-center resting on platform top
   checkpoints: PointDef[];
   platforms: EarthPlatformDef[];
+  suspensionBridges?: SuspensionBridgeDef[];
+  climbRopes?: ClimbRopeDef[];
+  thornPits?: ThornPitDef[];
+  sceneryProps?: SceneryPropDef[];
+  coins?: PointDef[];
   solidWalls?: SolidWallDef[];
   secretWalls?: SecretWallDef[];
   movingPlatforms: MovingPlatformDef[];
@@ -1968,6 +2006,289 @@ function buildEp2Level2(): LevelDef {
 
 export const EP2_LEVEL_2: LevelDef = buildEp2Level2();
 
+function coinArc(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  count: number,
+  arcLift = 42
+): PointDef[] {
+  const pts: PointDef[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = count <= 1 ? 0.5 : i / (count - 1);
+    const x = Math.round(x1 + (x2 - x1) * t);
+    const base = y1 + (y2 - y1) * t;
+    const lift = Math.sin(t * Math.PI) * arcLift;
+    pts.push({ x, y: Math.round(base - lift) });
+  }
+  return pts;
+}
+
+// EPISODE 2, LEVEL 3: Forest Ruins — Multi-layered mossy stone ruins, suspension bridges,
+// wooden scaffolding & waterfall aqueduct, climbable hollow tree with upper branch,
+// glowing mushroom bounce pads, thorny bramble pit, coin arcs, and Episode 2 enemies.
+function buildEp2Level3(): LevelDef {
+  const worldWidth = 3400;
+  const worldHeight = 1440;
+
+  // --- SECTION 1: Ancient Shrine Start & Lower/Upper Left Ruins ---
+  const pStart: EarthPlatformDef = {
+    x: 260,
+    y: 1080,
+    blocks: 4,
+    style: 'ruin',
+    extendGroundFill: true,
+  }; // 21..499
+  const pMidLow: EarthPlatformDef = {
+    x: 1010,
+    y: 1080,
+    blocks: 3,
+    style: 'ruin',
+    extendGroundFill: true,
+  }; // 830..1190
+  const pMidStep: EarthPlatformDef = {
+    x: 1125,
+    y: 975,
+    blocks: 1,
+    style: 'wood',
+    widthPx: 128,
+  };
+  const pMidUpper: EarthPlatformDef = {
+    x: 990,
+    y: 870,
+    blocks: 2,
+    style: 'ruin',
+  }; // 869..1111
+  const pTopLeft: EarthPlatformDef = {
+    x: 315,
+    y: 845,
+    blocks: 3,
+    style: 'ruin',
+  }; // 135..495
+  const pTempleTop: EarthPlatformDef = {
+    x: 175,
+    y: 740,
+    blocks: 2,
+    style: 'ruin',
+  }; // 54..296
+
+  // --- SECTION 2: Wooden Scaffolding, Aqueduct & Waterfall Crossing ---
+  const pScafLow: EarthPlatformDef = {
+    x: 1365,
+    y: 945,
+    blocks: 2,
+    style: 'wood',
+    widthPx: 220,
+  }; // 1255..1475
+  const pScafMid: EarthPlatformDef = {
+    x: 1410,
+    y: 845,
+    blocks: 1,
+    style: 'wood',
+    widthPx: 140,
+  };
+  const pScafHigh: EarthPlatformDef = {
+    x: 1455,
+    y: 745,
+    blocks: 2,
+    style: 'wood',
+    widthPx: 230,
+  }; // 1340..1570
+  const pAquaDeck: EarthPlatformDef = {
+    x: 1785,
+    y: 735,
+    blocks: 3,
+    style: 'ruin',
+  }; // 1605..1965 (Midway Checkpoint!)
+  const pAquaStar: EarthPlatformDef = {
+    x: 1835,
+    y: 535,
+    blocks: 2,
+    style: 'wood',
+    widthPx: 185,
+  }; // Star #2 high waterfall overlook
+  const pFloat: EarthPlatformDef = {
+    x: 1740,
+    y: 980,
+    blocks: 2,
+    style: 'ruin',
+  }; // Floating mossy stone block in front of waterfall (1619..1861)
+  const pWaterBranch: EarthPlatformDef = {
+    x: 2155,
+    y: 845,
+    blocks: 1,
+    style: 'wood',
+    widthPx: 155,
+  }; // Connects upper aqueduct to right cliff
+
+  // --- SECTION 3: Massive Hollow Tree, Climbable Rope, Upper Branch & Exit Portal ---
+  const pRightCliff: EarthPlatformDef = {
+    x: 2790,
+    y: 1040,
+    blocks: 9,
+    style: 'ruin',
+    extendGroundFill: true,
+  }; // 2256..3324
+  const pTreeLeft: EarthPlatformDef = {
+    x: 2475,
+    y: 915,
+    blocks: 1,
+    style: 'wood',
+    widthPx: 150,
+  };
+  // One-way wooden platforms inside the hollow tree trunk
+  const pHollow1: EarthPlatformDef = {
+    x: 2685,
+    y: 930,
+    blocks: 1,
+    style: 'wood',
+    widthPx: 150,
+  };
+  const pHollow2: EarthPlatformDef = {
+    x: 2665,
+    y: 815,
+    blocks: 1,
+    style: 'wood',
+    widthPx: 150,
+  };
+  const pHollow3: EarthPlatformDef = {
+    x: 2695,
+    y: 700,
+    blocks: 1,
+    style: 'wood',
+    widthPx: 155,
+  };
+  // Upper-right mossy tree branch (secret Star #3 area!)
+  const pTreeBranch: EarthPlatformDef = {
+    x: 2940,
+    y: 650,
+    blocks: 2,
+    style: 'ruin',
+  }; // 2819..3061
+  // High ruin perch for the Golden Key
+  const pKeyPerch: EarthPlatformDef = {
+    x: 3210,
+    y: 745,
+    blocks: 2,
+    style: 'ruin',
+  }; // 3089..3331
+
+  const coins: PointDef[] = [
+    // Arc over Lower Suspension Bridge #1
+    ...coinArc(555, 1020, 760, 1020, 4, 38),
+    // Arc over Upper Suspension Bridge #2 (leading to Star #1)
+    ...coinArc(565, 795, 815, 795, 5, 44),
+    // Arc from Central Ruin across to Wooden Scaffolding
+    ...coinArc(1135, 790, 1345, 710, 4, 46),
+    // Cascading arc down from Scaffolding to Floating Waterfall Stone
+    ...coinArc(1490, 885, 1735, 920, 4, 42),
+    // Arc across the waterfall moving platform to the Right Cliff
+    ...coinArc(1920, 895, 2245, 955, 4, 48),
+    // Arc from Upper Tree Branch to Golden Key Perch
+    ...coinArc(3025, 595, 3165, 665, 4, 46),
+  ];
+
+  return {
+    id: 3,
+    name: '2-3 Лесные руины',
+    subtitle: 'Древние руины у водопада: подвесные мосты, дупло великого дерева и шипастая пропасть!',
+    worldWidth,
+    worldHeight,
+    background: { type: 'image', key: 'bg_level_2_3' },
+    spawn: { x: 165, y: pStart.y },
+    spawnFacing: 1,
+    keyPos: { x: 3225, y: pKeyPerch.y - 58 },
+    doorPos: { x: 3225, y: pRightCliff.y },
+    checkpoints: [{ x: 1735, y: pAquaDeck.y }],
+    platforms: [
+      pStart,
+      pMidLow,
+      pMidStep,
+      pMidUpper,
+      pTopLeft,
+      pTempleTop,
+      pScafLow,
+      pScafMid,
+      pScafHigh,
+      pAquaDeck,
+      pAquaStar,
+      pFloat,
+      pWaterBranch,
+      pRightCliff,
+      pTreeLeft,
+      pHollow1,
+      pHollow2,
+      pHollow3,
+      pTreeBranch,
+      pKeyPerch,
+    ],
+    suspensionBridges: [
+      // Lower wooden suspension bridge connecting start shrine to central ruin
+      { x: 665, y: 1086, width: 345 },
+      // Upper wooden suspension bridge connecting central ruin to upper-left temple
+      { x: 682, y: 858, width: 382 },
+    ],
+    climbRopes: [
+      // Wooden scaffolding climbable rope
+      { x: 1350, topY: 745, bottomY: 945 },
+      // Massive hollow tree interior climbable vine/rope
+      { x: 2682, topY: 645, bottomY: 1020 },
+    ],
+    thornPits: [
+      // Lower chasm thorny purple brambles beneath bridges and waterfall
+      { x: 475, y: worldHeight - 18, width: 390 },
+      { x: 1170, y: worldHeight - 18, width: 1110 },
+    ],
+    sceneryProps: [
+      // Glowing amber stone lantern shrine at start (left lower)
+      { key: 'ruin_arch_decor', x: 165, y: pStart.y + 8, scale: 0.44, depth: 4.5, originY: 1 },
+      // Carved stone ruin archway on central cliff
+      { key: 'ruin_arch_decor', x: 960, y: pMidLow.y + 8, scale: 0.42, depth: 4.5, originY: 1, flipX: true },
+      // Upper-left temple shrine archway behind Star #1
+      { key: 'ruin_arch_decor', x: 155, y: pTempleTop.y + 8, scale: 0.38, depth: 4.5, originY: 1 },
+      // Massive ancient hollow tree trunk on right cliff
+      { key: 'hollow_tree', x: 2690, y: pRightCliff.y + 18, scale: 0.92, depth: 4.3, originY: 1 },
+    ],
+    coins,
+    movingPlatforms: [
+      // Mossy log shuttle carrying player across the waterfall mist to the right cliff
+      { x: 1965, y: 970, endX: 2145, endY: 930, speed: 95 },
+    ],
+    mushrooms: [
+      // Glowing amber-and-turquoise mushroom bounce pads
+      { x: 1152, y: pMidLow.y, bounceVy: -855, style: 'glow' },
+      { x: 1915, y: pAquaDeck.y, bounceVy: -855, style: 'glow' },
+      { x: 3060, y: pRightCliff.y, bounceVy: -865, style: 'glow' },
+    ],
+    hedgehogs: [
+      hogOn(pMidLow, 84, 34, 96),
+      hogOn(pRightCliff, 92, 620, 220),
+    ],
+    bats: [
+      batAt(1560, 625, 195, 112, worldWidth, 22, 3.3),
+      batAt(2930, 540, 175, 118, worldWidth, 20, 3.4),
+    ],
+    armadillos: [
+      { x: 325, y: pTopLeft.y, minX: 175, maxX: 460, speed: 66, walkDuration: 3.0, curlDuration: 2.2 },
+      { x: 2495, y: pRightCliff.y, minX: 2310, maxX: 2645, speed: 70, walkDuration: 2.9, curlDuration: 2.2 },
+    ],
+    echidnas: [
+      { x: 1795, y: pAquaDeck.y, minX: 1645, maxX: 1865, speed: 58 },
+      { x: 3190, y: pKeyPerch.y, minX: 3115, maxX: 3295, speed: 58 },
+    ],
+    retractableSpikes: [],
+    rockDroppers: [],
+    stars: [
+      { x: 155, y: pTempleTop.y - 54 }, // Star #1: Upper-left ancient stone temple
+      { x: 1835, y: pAquaStar.y - 54 }, // Star #2: High aqueduct overlook above the waterfall
+      { x: 2965, y: pTreeBranch.y - 54 }, // Star #3: Upper-right branch of the massive hollow tree
+    ],
+  };
+}
+
+export const EP2_LEVEL_3: LevelDef = buildEp2Level3();
+
 export const LEVELS: LevelDef[] = [
   buildLevel1(),
   buildLevel2(),
@@ -1992,6 +2313,9 @@ export function getLevelDef(episodeIndex: number, levelIndex: number): LevelDef 
   }
   if (episodeIndex === 1 && levelIndex === 1) {
     return EP2_LEVEL_2;
+  }
+  if (episodeIndex === 1 && levelIndex === 2) {
+    return EP2_LEVEL_3;
   }
   return LEVELS[levelIndex] ?? LEVELS[0];
 }

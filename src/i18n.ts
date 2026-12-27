@@ -216,6 +216,38 @@ export interface Translations {
   toastRespawnStart: string;
   popupArmor: string;
   popupSecret: string;
+  selectorEditorBtn: string;
+  editorTitle: string;
+  editorCustomLevelName: string;
+  editorPlayBtn: string;
+  editorBgBtn: string;
+  editorSaveBtn: string;
+  editorClearBtn: string;
+  editorPanBtn: string;
+  editorPanHint: string;
+  editorReturnBtn: string;
+  editorReplayBtn: string;
+  editorSavedToast: string;
+  editorClearedToast: string;
+  editorMaxStarsToast: string;
+  editorNeedSpawn: string;
+  editorNeedKey: string;
+  editorNeedDoor: string;
+  editorToolEarth: string;
+  editorToolMoving: string;
+  editorToolMushroom: string;
+  editorToolSpike: string;
+  editorToolRock: string;
+  editorToolCheckpoint: string;
+  editorToolSpawn: string;
+  editorToolKey: string;
+  editorToolDoor: string;
+  editorToolStar: string;
+  editorToolHedgehog: string;
+  editorToolBat: string;
+  editorToolArmadillo: string;
+  editorToolEchidna: string;
+  editorToolEraser: string;
 }
 
 const EN: Translations = {
@@ -335,6 +367,38 @@ const EN: Translations = {
   toastRespawnStart: 'Oops! Try again!',
   popupArmor: 'ARMOR!',
   popupSecret: 'Secret!',
+  selectorEditorBtn: 'Editor',
+  editorTitle: 'Level Editor',
+  editorCustomLevelName: 'Custom Level',
+  editorPlayBtn: 'Test',
+  editorBgBtn: 'BG',
+  editorSaveBtn: 'Save',
+  editorClearBtn: 'Clear',
+  editorPanBtn: 'Pan',
+  editorPanHint: 'Drag to pan camera',
+  editorReturnBtn: 'Editor',
+  editorReplayBtn: 'Replay',
+  editorSavedToast: 'Level saved!',
+  editorClearedToast: 'Workspace cleared!',
+  editorMaxStarsToast: 'Max 3 stars — oldest moved',
+  editorNeedSpawn: 'Place Dragon spawn first!',
+  editorNeedKey: 'Place the golden key!',
+  editorNeedDoor: 'Place the exit door!',
+  editorToolEarth: 'Earth Block',
+  editorToolMoving: 'Moving Platform',
+  editorToolMushroom: 'Bouncing Mushroom',
+  editorToolSpike: 'Retractable Spikes',
+  editorToolRock: 'Falling Rock',
+  editorToolCheckpoint: 'Checkpoint Flag',
+  editorToolSpawn: 'Dragon Spawn (1)',
+  editorToolKey: 'Golden Key (1)',
+  editorToolDoor: 'Exit Door (1)',
+  editorToolStar: 'Star (max 3)',
+  editorToolHedgehog: 'Hedgehog',
+  editorToolBat: 'Bat',
+  editorToolArmadillo: 'Armadillo',
+  editorToolEchidna: 'Echidna',
+  editorToolEraser: 'Eraser',
 };
 
 const RU: Translations = {
@@ -455,6 +519,38 @@ const RU: Translations = {
   toastRespawnStart: 'Ой! Попробуй ещё раз!',
   popupArmor: 'БРОНЯ!',
   popupSecret: 'Секрет!',
+  selectorEditorBtn: 'Редактор',
+  editorTitle: 'Конструктор уровней',
+  editorCustomLevelName: 'Свой уровень',
+  editorPlayBtn: 'Играть',
+  editorBgBtn: 'Фон',
+  editorSaveBtn: 'Сохранить',
+  editorClearBtn: 'Очистить',
+  editorPanBtn: 'Камера',
+  editorPanHint: 'Тяни для прокрутки',
+  editorReturnBtn: 'Редактор',
+  editorReplayBtn: 'Заново',
+  editorSavedToast: 'Уровень сохранён!',
+  editorClearedToast: 'Поле очищено!',
+  editorMaxStarsToast: 'Максимум 3 звезды — старая заменена',
+  editorNeedSpawn: 'Поставь старт дракона!',
+  editorNeedKey: 'Поставь золотой ключ!',
+  editorNeedDoor: 'Поставь выходную дверь!',
+  editorToolEarth: 'Блок земли',
+  editorToolMoving: 'Движущаяся платформа',
+  editorToolMushroom: 'Прыгучий гриб',
+  editorToolSpike: 'Выдвижные шипы',
+  editorToolRock: 'Падающий камень',
+  editorToolCheckpoint: 'Флажок сохранения',
+  editorToolSpawn: 'Старт дракона (1)',
+  editorToolKey: 'Золотой ключ (1)',
+  editorToolDoor: 'Выходная дверь (1)',
+  editorToolStar: 'Звезда (до 3)',
+  editorToolHedgehog: 'Ёжик',
+  editorToolBat: 'Летучая мышь',
+  editorToolArmadillo: 'Броненосец',
+  editorToolEchidna: 'Ехидна',
+  editorToolEraser: 'Ластик',
 };
 
 export function getTranslations(lang: Language): Translations {
@@ -464,6 +560,7 @@ export function getTranslations(lang: Language): Translations {
 const EPISODE_LEVEL_SUBTITLES: Record<string, { en: string; ru: string }> = {
   '2-1': { en: 'Stone Labyrinth', ru: 'Каменный лабиринт' },
   '2-2': { en: 'Ancient Citadel', ru: 'Древняя цитадель' },
+  '2-3': { en: 'Forest Ruins', ru: 'Лесные руины' },
 };
 
 export function getLevelName(levelId: number, lang: Language, episodeNum = 1): string {

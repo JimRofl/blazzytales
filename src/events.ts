@@ -1,4 +1,5 @@
 import EventEmitter from 'eventemitter3';
+import type { LevelDef } from './levels';
 import type { FlameUpgradeId, HudState } from './types';
 
 export interface GameEvents {
@@ -10,6 +11,9 @@ export interface GameEvents {
   'hud:level-intro': (levelId: number, episodeNum?: number) => void;
   'ui:start': () => void;
   'ui:open-selector': () => void;
+  'ui:open-editor': () => void;
+  'ui:test-custom-level': (level: LevelDef) => void;
+  'ui:return-to-editor': () => void;
   'ui:open-settings': () => void;
   'ui:open-stories': () => void;
   'ui:open-dungeon': () => void;

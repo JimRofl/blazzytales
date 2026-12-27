@@ -84,9 +84,10 @@ export const packs = {
     this.load.image('dungeon_puzzle_icon', 'assets/ui/dungeon_puzzle_icon.png');
     this.load.image('puzzle_field', 'assets/ui/puzzle_field.webp?v=16');
     this.load.image('puzzle_full', 'assets/ui/puzzle_full.webp?v=16');
-    this.load.image('dungeon_comic_panel_1', 'assets/ui/dungeon_comic_panel_1.webp?v=16');
-    this.load.image('dungeon_comic_panel_2', 'assets/ui/dungeon_comic_panel_2.webp?v=16');
-    this.load.image('dungeon_comic_panel_3', 'assets/ui/dungeon_comic_panel_3.webp?v=16');
+    this.load.image('dungeon_comic_panel_1', 'assets/ui/dungeon_comic_panel_1.webp?v=18');
+    this.load.image('dungeon_comic_panel_2', 'assets/ui/dungeon_comic_panel_2.webp?v=18');
+    this.load.image('dungeon_comic_panel_3', 'assets/ui/dungeon_comic_panel_3.webp?v=18');
+    this.load.image('dungeon_comic_panel_4', 'assets/ui/dungeon_comic_panel_4.webp?v=18');
     this.load.image('puzzle_btn_exit', 'assets/ui/puzzle_btn_exit.webp');
     this.load.image('puzzle_btn_arrow_left', 'assets/ui/puzzle_btn_arrow_left.webp');
     this.load.image('puzzle_btn_arrow_right', 'assets/ui/puzzle_btn_arrow_right.webp');
@@ -111,6 +112,14 @@ export const packs = {
     this.load.image('lf_ribbon', 'assets/ui/lf_ribbon.png');
     this.load.image('lf_hearts_empty', 'assets/ui/lf_hearts_empty.png');
     this.load.image('lf_btn_restart', 'assets/ui/lf_btn_restart.png');
+    this.load.image('ruin_stone_block', 'assets/sprites/ruin_stone_block.webp');
+    this.load.image('suspension_bridge', 'assets/sprites/suspension_bridge.png');
+    this.load.image('wood_platform', 'assets/sprites/wood_platform.png');
+    this.load.image('hollow_tree', 'assets/sprites/hollow_tree.webp');
+    this.load.image('thorn_bramble', 'assets/sprites/thorn_bramble.png');
+    this.load.image('ruin_arch_decor', 'assets/sprites/ruin_arch_decor.webp');
+    this.load.image('glow_mushroom_pad', 'assets/sprites/glow_mushroom_pad.png');
+    this.load.image('bg_level_2_3', 'assets/backgrounds/bg_level_2_3.webp');
     this.load.image('bg_level_1', 'assets/backgrounds/bg_level_1.webp');
     this.load.image('dragon_boy_idle', 'assets/sprites/dragon_boy_idle.png');
     this.load.image('dragon_boy_happy', 'assets/sprites/dragon_boy_happy.png');

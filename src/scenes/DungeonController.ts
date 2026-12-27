@@ -53,6 +53,20 @@ const UNPLACED_BRIGHTNESS_MULT = 1.65;
 
 const BOARD_CAVITY_TEX_KEY = 'dungeon_jp_board_cavities_v3';
 const HINT_BTN_TEX_KEY = 'dungeon_jp_btn_hint_v1';
+const TORCH_FLAME_OUTER_TEX_KEY = 'dungeon_torch_flame_outer_v2';
+const TORCH_FLAME_INNER_TEX_KEY = 'dungeon_torch_flame_inner_v2';
+const TORCH_FLAME_WISP_TEX_KEY = 'dungeon_torch_wisp_v2';
+const TORCH_GLOW_TEX_KEY = 'dungeon_torch_glow_v2';
+const TORCH_EMBER_TEX_KEY = 'dungeon_torch_ember_v2';
+const DRAGON_EYE_SPECS = [
+  { nx: 0.165, ny: 0.342, normR: 0.0085 },
+  { nx: 0.336, ny: 0.372, normR: 0.0062 },
+  { nx: 0.6665, ny: 0.3708, normR: 0.0062 },
+  { nx: 0.835, ny: 0.343, normR: 0.0085 },
+] as const;
+const dragonEyeGlowTexKey = (idx: number): string => `dungeon_eye_contour_glow_v3_${idx}`;
+const dragonEyeEmberTexKey = (idx: number): string => `dungeon_eye_contour_ember_v3_${idx}`;
+const SWORD_GLINT_TEX_KEY = 'dungeon_sword_glint_v1';
 const pieceTexKey = (id: number): string => `dungeon_jp_piece_v3_${id}`;
 const pieceBrightTexKey = (id: number): string => `dungeon_jp_piece_bright_v3_${id}`;
 
@@ -60,13 +74,15 @@ const COMIC_PANEL_KEYS = [
   'dungeon_comic_panel_1',
   'dungeon_comic_panel_2',
   'dungeon_comic_panel_3',
+  'dungeon_comic_panel_4',
 ] as const;
 
-// Normalized visual centers of each panel on the 1920x1080 comic sheet so zoom-in scales from each panel's own center
+// Normalized visual centers of each panel on the 1920x1080 4-panel comic sheet so zoom-in scales from each panel's own center
 const COMIC_PANEL_CENTERS = [
-  { ox: 0.2141, oy: 0.5 },
-  { ox: 0.513, oy: 0.5 },
-  { ox: 0.799, oy: 0.5 },
+  { ox: 0.3334, oy: 0.2724 },
+  { ox: 0.1831, oy: 0.7446 },
+  { ox: 0.4915, oy: 0.7264 },
+  { ox: 0.8151, oy: 0.513 },
 ] as const;
 
 type DungeonViewMode = 'overview' | 'assembling' | 'opening' | 'entering' | 'chamber' | 'comic';
@@ -84,6 +100,71 @@ interface TorchGlow {
   baseScale: number;
   phase: number;
   speed: number;
+}
+
+interface TorchFlame {
+  img: Phaser.GameObjects.Image;
+  baseX: number;
+  baseY: number;
+  baseScaleX: number;
+  baseScaleY: number;
+  baseAlpha: number;
+  baseAngle: number;
+  phase: number;
+  speed: number;
+  swayDeg: number;
+  isWisp?: boolean;
+  wispAge?: number;
+  wispLife?: number;
+  wispRise?: number;
+  wispDrift?: number;
+}
+
+interface TorchEmber {
+  img: Phaser.GameObjects.Image;
+  originX: number;
+  originY: number;
+  age: number;
+  life: number;
+  riseDist: number;
+  driftX: number;
+  swayAmp: number;
+  phase: number;
+  baseScale: number;
+  baseAlpha: number;
+}
+
+interface DragonEyeEffect {
+  ember: Phaser.GameObjects.Image;
+  glow: Phaser.GameObjects.Image;
+  phase: number;
+  speed: number;
+}
+
+interface SwordSparkle {
+  img: Phaser.GameObjects.Image;
+  baseScale: number;
+  bladeT: number; // 0..1 normalized position along the blade for glint synchronization
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  rotSpeed: number;
+  cooldown: number;
+}
+
+interface SwordGlintState {
+  glintImg: Phaser.GameObjects.Image;
+  auraImg?: Phaser.GameObjects.Image;
+  auraBaseScale: number;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  cooldown: number;
+  lastProgress: number;
 }
 
 interface FloatingMote {
@@ -249,6 +330,11 @@ export class DungeonController {
 
   private root?: Phaser.GameObjects.Container;
   private torchGlows: TorchGlow[] = [];
+  private torchFlames: TorchFlame[] = [];
+  private torchEmbers: TorchEmber[] = [];
+  private dragonEyes: DragonEyeEffect[] = [];
+  private swordSparkles: SwordSparkle[] = [];
+  private swordGlint?: SwordGlintState;
   private floatingMotes: FloatingMote[] = [];
   private animElapsed = 0;
 
@@ -297,6 +383,7 @@ export class DungeonController {
   private trayOrder: number[] = [];
   private trayScrollX = 0;
   private trayMaxScrollX = 0;
+  private trayScrollVelocity = 0;
 
   // Puzzle assembly display refs
   private boardX = 0;
@@ -327,10 +414,24 @@ export class DungeonController {
     grabOffsetY: number;
   } | null = null;
   private returningPieceIds = new Set<number>();
+  private pendingTrayGesture: {
+    id: number;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startScrollX: number;
+    startTime: number;
+    wasTouch: boolean;
+    pointer: Phaser.Input.Pointer;
+  } | null = null;
+  private trayHoldTimer?: Phaser.Time.TimerEvent;
   private trayDragScroll: {
     pointerId: number;
     startX: number;
     startScrollX: number;
+    lastX: number;
+    lastTime: number;
+    velocityX: number;
   } | null = null;
 
   private wheelListener?: (
@@ -407,6 +508,9 @@ export class DungeonController {
     } else if (stage === 'comic3') {
       this.viewMode = 'comic';
       this.comicPanelIndex = 2;
+    } else if (stage === 'comic4') {
+      this.viewMode = 'comic';
+      this.comicPanelIndex = 3;
     } else {
       this.viewMode = 'overview';
     }
@@ -474,7 +578,16 @@ export class DungeonController {
     return true;
   }
 
+  private cancelPendingTrayGesture(): void {
+    if (this.trayHoldTimer) {
+      this.trayHoldTimer.remove(false);
+      this.trayHoldTimer = undefined;
+    }
+    this.pendingTrayGesture = null;
+  }
+
   private clearActiveTimers(): void {
+    this.cancelPendingTrayGesture();
     if (this.comicAutoTimer) {
       this.comicAutoTimer.remove(false);
       this.comicAutoTimer = undefined;
@@ -492,7 +605,13 @@ export class DungeonController {
     this.dragging = null;
     this.returningPieceIds.clear();
     this.trayDragScroll = null;
+    this.trayScrollVelocity = 0;
     this.torchGlows = [];
+    this.torchFlames = [];
+    this.torchEmbers = [];
+    this.dragonEyes = [];
+    this.swordSparkles = [];
+    this.swordGlint = undefined;
     this.floatingMotes = [];
     this.overviewPill = undefined;
     this.centerCounterText = undefined;
@@ -555,9 +674,154 @@ export class DungeonController {
     for (const g of this.torchGlows) {
       if (!g.img.active) continue;
       const flicker =
-        0.5 + 0.32 * Math.sin(t * g.speed + g.phase) + 0.18 * Math.sin(t * g.speed * 1.9 + g.phase * 1.4);
-      g.img.setAlpha(g.baseAlpha * (0.72 + flicker * 0.45));
-      g.img.setScale(g.baseScale * (0.92 + flicker * 0.16));
+        0.5 +
+        0.3 * Math.sin(t * g.speed + g.phase) +
+        0.15 * Math.sin(t * g.speed * 1.93 + g.phase * 1.4) +
+        0.08 * Math.cos(t * g.speed * 3.1 + g.phase * 0.6);
+      g.img.setAlpha(g.baseAlpha * (0.76 + flicker * 0.42));
+      g.img.setScale(g.baseScale * (0.93 + flicker * 0.14));
+    }
+
+    // Animated organic dancing torch flames & rising flame wisps
+    for (const f of this.torchFlames) {
+      if (!f.img.active) continue;
+      if (f.isWisp && f.wispLife && f.wispRise !== undefined && f.wispDrift !== undefined) {
+        f.wispAge = ((f.wispAge ?? 0) + dt) % f.wispLife;
+        const p = f.wispAge / f.wispLife;
+        const env = p < 0.2 ? p / 0.2 : Math.pow(1 - (p - 0.2) / 0.8, 1.5);
+        const curl = Math.sin(t * f.speed + f.phase + p * 5.2);
+        const wx = f.baseX + f.wispDrift * p + curl * 4.5 * p;
+        const wy = f.baseY - f.wispRise * p;
+        const sx = f.baseScaleX * (0.7 + 0.45 * Math.sin(p * Math.PI)) * (1 - 0.4 * p);
+        const sy = f.baseScaleY * (0.65 + 0.65 * p);
+        f.img
+          .setPosition(wx, wy)
+          .setScale(sx, sy)
+          .setAngle(f.baseAngle + curl * f.swayDeg)
+          .setAlpha(f.baseAlpha * env);
+        continue;
+      }
+
+      const w1 = Math.sin(t * f.speed + f.phase);
+      const w2 = Math.sin(t * f.speed * 1.73 + f.phase * 1.5);
+      const w3 = Math.cos(t * f.speed * 2.89 + f.phase * 0.8);
+      const stretchY = 1 + 0.14 * w1 + 0.09 * w2 + 0.04 * w3;
+      const breatheX = 1 - 0.06 * w1 + 0.06 * w3;
+      const sway = f.baseAngle + (w2 * 0.62 + w3 * 0.38) * f.swayDeg;
+      const alphaPulse = 0.82 + 0.18 * (0.5 + 0.5 * w1) + 0.06 * w3;
+      f.img
+        .setPosition(f.baseX + w2 * 1.4, f.baseY - Math.max(0, w1) * 1.2)
+        .setScale(f.baseScaleX * breatheX, f.baseScaleY * stretchY)
+        .setAngle(sway)
+        .setAlpha(Math.min(1, f.baseAlpha * alphaPulse));
+    }
+
+    // Rising glowing fire embers & sparks from torches
+    for (const e of this.torchEmbers) {
+      if (!e.img.active) continue;
+      e.age += dt;
+      if (e.age >= e.life) {
+        e.age %= e.life;
+        e.phase = Math.random() * Math.PI * 2;
+      }
+      const p = e.age / e.life;
+      const easedRise = 1 - Math.pow(1 - p, 1.35);
+      const ny = e.originY - e.riseDist * easedRise;
+      const nx = e.originX + e.driftX * p + Math.sin(t * 4.6 + e.phase + p * 3.0) * e.swayAmp * p;
+      const env = p < 0.12 ? p / 0.12 : Math.pow(1 - (p - 0.12) / 0.88, 1.45);
+      const twinkle = 0.72 + 0.28 * Math.sin(t * 14.0 + e.phase * 3.1);
+      const sc = e.baseScale * (1.1 - 0.6 * p);
+      e.img.setPosition(nx, ny).setScale(sc).setAlpha(e.baseAlpha * env * twinkle);
+    }
+
+    // Crisp contour-contained pulsing ember/molten-gold glow strictly inside the dragon eyes
+    for (const eye of this.dragonEyes) {
+      if (!eye.ember.active || !eye.glow.active) continue;
+      const breath = 0.5 + 0.5 * Math.sin(t * eye.speed + eye.phase);
+      const shimmer = 0.5 + 0.5 * Math.sin(t * eye.speed * 2.7 + eye.phase * 1.9);
+      // Low phase: smoldering deep amber ember; High phase: luminous molten-gold eye flare
+      const intensity = Phaser.Math.Clamp(breath * 0.85 + shimmer * 0.15, 0, 1);
+      eye.ember.setAlpha((1 - intensity) * 0.58);
+      eye.glow.setAlpha(0.18 + intensity * 0.78);
+    }
+
+    // Periodic diagonal glint running along the sword blade
+    const glint = this.swordGlint;
+    if (glint && glint.glintImg.active) {
+      if (glint.auraImg?.active) {
+        const auraPulse = 0.5 + 0.5 * Math.sin(t * 2.1);
+        glint.auraImg
+          .setAlpha(0.18 + auraPulse * 0.16)
+          .setScale(glint.auraBaseScale * (0.96 + auraPulse * 0.08));
+      }
+      if (glint.active) {
+        glint.elapsed += dt;
+        const rawP = Phaser.Math.Clamp(glint.elapsed / glint.duration, 0, 1);
+        const easedP = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+        const gx = Phaser.Math.Linear(glint.startX, glint.endX, easedP);
+        const gy = Phaser.Math.Linear(glint.startY, glint.endY, easedP);
+        const env = Math.sin(rawP * Math.PI);
+        glint.glintImg.setVisible(true).setPosition(gx, gy).setAlpha(0.95 * env);
+
+        // Trigger sword sparkles as the glint sweeps past them
+        for (const sp of this.swordSparkles) {
+          if (!sp.active && sp.bladeT >= glint.lastProgress && sp.bladeT <= easedP) {
+            sp.active = true;
+            sp.elapsed = 0;
+            sp.cooldown = Phaser.Math.FloatBetween(1.6, 3.4);
+          }
+        }
+        glint.lastProgress = easedP;
+
+        if (glint.elapsed >= glint.duration) {
+          glint.active = false;
+          glint.elapsed = 0;
+          glint.lastProgress = -1;
+          glint.cooldown = Phaser.Math.FloatBetween(2.1, 3.6);
+          glint.glintImg.setVisible(false);
+        }
+      } else {
+        if (glint.glintImg.visible) {
+          glint.glintImg.setVisible(false);
+        }
+        glint.cooldown -= dt;
+        if (glint.cooldown <= 0) {
+          glint.active = true;
+          glint.elapsed = 0;
+          glint.lastProgress = -0.05;
+        }
+      }
+    }
+
+    // Sparkling stars flashing along the sword blade
+    for (const sp of this.swordSparkles) {
+      if (!sp.img.active) continue;
+      if (sp.active) {
+        sp.elapsed += dt;
+        const u = Phaser.Math.Clamp(sp.elapsed / sp.duration, 0, 1);
+        const env =
+          u < 0.25
+            ? Math.sin((u / 0.25) * Math.PI * 0.5)
+            : Math.pow(Math.cos(((u - 0.25) / 0.75) * Math.PI * 0.5), 1.5);
+        sp.img
+          .setVisible(true)
+          .setAlpha(env * 0.98)
+          .setScale(sp.baseScale * (0.22 + env * 1.02))
+          .setAngle(sp.img.angle + sp.rotSpeed * dt);
+        if (sp.elapsed >= sp.duration) {
+          sp.active = false;
+          sp.elapsed = 0;
+          sp.img.setVisible(false);
+          sp.cooldown = Phaser.Math.FloatBetween(1.4, 3.6);
+        }
+      } else {
+        sp.cooldown -= dt;
+        if (sp.cooldown <= 0) {
+          sp.active = true;
+          sp.elapsed = 0;
+          sp.img.setAngle(Phaser.Math.FloatBetween(-25, 25));
+        }
+      }
     }
 
     for (const m of this.floatingMotes) {
@@ -570,6 +834,29 @@ export class DungeonController {
       const progress = (m.maxY - ny) / Math.max(1, m.maxY - m.minY);
       const env = Math.sin(progress * Math.PI);
       m.img.setPosition(nx, ny).setAlpha(m.baseAlpha * env);
+    }
+
+    // Smooth inertial momentum glide after swiping the puzzle tray
+    if (
+      this.viewMode === 'assembling' &&
+      !this.trayDragScroll &&
+      Math.abs(this.trayScrollVelocity) > 4
+    ) {
+      const nextScroll = Phaser.Math.Clamp(
+        this.trayScrollX + this.trayScrollVelocity * dt,
+        0,
+        this.trayMaxScrollX
+      );
+      if (Math.abs(nextScroll - this.trayScrollX) < 0.05) {
+        this.trayScrollVelocity = 0;
+      } else {
+        this.trayScrollX = nextScroll;
+        this.layoutTrayItemPositions(false);
+        this.trayScrollVelocity *= Math.pow(0.06, dt);
+        if (Math.abs(this.trayScrollVelocity) <= 4) {
+          this.trayScrollVelocity = 0;
+        }
+      }
     }
 
     if (
@@ -842,15 +1129,53 @@ export class DungeonController {
     dispW: number,
     dispH: number
   ): void {
-    if (!this.scene.textures.exists('checkpoint_glow')) return;
+    const glowKey = this.scene.textures.exists(TORCH_GLOW_TEX_KEY)
+      ? TORCH_GLOW_TEX_KEY
+      : 'checkpoint_glow';
+    if (!this.scene.textures.exists(glowKey)) return;
     const normScale = dispW / 1920;
-    const spots = [
-      { nx: 0.039, ny: 0.316, r: 135, alpha: 0.36 },
-      { nx: 0.234, ny: 0.361, r: 112, alpha: 0.32 },
-      { nx: 0.769, ny: 0.361, r: 112, alpha: 0.32 },
-      { nx: 0.956, ny: 0.316, r: 135, alpha: 0.36 },
+    const torches = [
+      { nx: 0.036, ny: 0.312, r: 215, alpha: 0.44, coreR: 112, coreAlpha: 0.56 },
+      { nx: 0.233, ny: 0.365, r: 168, alpha: 0.38, coreR: 86, coreAlpha: 0.48 },
+      { nx: 0.768, ny: 0.365, r: 168, alpha: 0.38, coreR: 86, coreAlpha: 0.48 },
+      { nx: 0.961, ny: 0.312, r: 215, alpha: 0.44, coreR: 112, coreAlpha: 0.56 },
     ];
-    this.spawnTorchGlows(root, cx, cy, dispW, dispH, normScale, spots);
+    torches.forEach((s, idx) => {
+      const x = cx + (s.nx - 0.5) * dispW;
+      const y = cy + (s.ny - 0.5) * dispH;
+      // Wide warm firelight spill on surrounding stone & dragon statues
+      const wideScale = (s.r * 2 * normScale) / 256;
+      const wideImg = this.scene.add
+        .image(x, y, glowKey)
+        .setScale(wideScale)
+        .setAlpha(s.alpha)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      root.add(wideImg);
+      this.torchGlows.push({
+        img: wideImg,
+        baseAlpha: s.alpha,
+        baseScale: wideScale,
+        phase: idx * 1.75,
+        speed: 3.4 + (idx % 2) * 0.7,
+      });
+
+      // Tight hot amber inner glow around the flame heart
+      const coreScale = (s.coreR * 2 * normScale) / 256;
+      const coreImg = this.scene.add
+        .image(x, y + 6 * normScale, glowKey)
+        .setTint(0xffcf6b)
+        .setScale(coreScale)
+        .setAlpha(s.coreAlpha)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      root.add(coreImg);
+      this.torchGlows.push({
+        img: coreImg,
+        baseAlpha: s.coreAlpha,
+        baseScale: coreScale,
+        phase: idx * 1.75 + 0.9,
+        speed: 5.6 + (idx % 2) * 0.9,
+      });
+    });
   }
 
   private spawnTorchGlows(
@@ -987,8 +1312,9 @@ export class DungeonController {
       this.scene.tweens.add({
         targets: blackCurtain,
         alpha: 0,
-        duration: 460,
-        ease: 'Quad.easeOut',
+        duration: 1250,
+        delay: 160,
+        ease: 'Sine.easeInOut',
         onComplete: () => {
           if (blackCurtain.active) blackCurtain.destroy();
         },
@@ -1088,15 +1414,15 @@ export class DungeonController {
       targets: zoomContainer,
       scaleX: 1.95,
       scaleY: 1.95,
-      duration: 760,
-      ease: 'Cubic.easeIn',
+      duration: 1520,
+      ease: 'Sine.easeInOut',
     });
 
     this.scene.tweens.add({
       targets: blackFade,
       alpha: 1,
-      duration: 680,
-      delay: 80,
+      duration: 1240,
+      delay: 280,
       ease: 'Quad.easeIn',
       onComplete: () => {
         if (!this.root?.active || this.viewMode !== 'entering') return;
@@ -1113,7 +1439,349 @@ export class DungeonController {
   // STAGE 6: INNER SWORD CHAMBER
   // =========================================================================
 
+  private ensureChamberFxTextures(): void {
+    // 1. Warm multi-stop radial torch firelight glow (256x256 POT)
+    if (!this.scene.textures.exists(TORCH_GLOW_TEX_KEY)) {
+      const size = 256;
+      const tex = this.scene.textures.createCanvas(TORCH_GLOW_TEX_KEY, size, size);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, size, size);
+        const cx = size * 0.5;
+        const cy = size * 0.5;
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, size * 0.49);
+        grad.addColorStop(0, 'rgba(255, 224, 138, 0.92)');
+        grad.addColorStop(0.22, 'rgba(255, 152, 42, 0.62)');
+        grad.addColorStop(0.52, 'rgba(228, 78, 14, 0.28)');
+        grad.addColorStop(0.78, 'rgba(165, 36, 4, 0.09)');
+        grad.addColorStop(1, 'rgba(120, 20, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // 2. Sculpted organic S-curved outer torch flame silhouette (128x192)
+    if (!this.scene.textures.exists(TORCH_FLAME_OUTER_TEX_KEY)) {
+      const w = 128;
+      const h = 192;
+      const tex = this.scene.textures.createCanvas(TORCH_FLAME_OUTER_TEX_KEY, w, h);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+
+        // Soft outer heat haze behind the flame body
+        const haze = ctx.createRadialGradient(w * 0.5, h * 0.68, 8, w * 0.5, h * 0.58, h * 0.44);
+        haze.addColorStop(0, 'rgba(255, 140, 28, 0.55)');
+        haze.addColorStop(0.55, 'rgba(232, 62, 10, 0.24)');
+        haze.addColorStop(1, 'rgba(180, 24, 0, 0)');
+        ctx.fillStyle = haze;
+        ctx.fillRect(0, 0, w, h);
+
+        // Main sinuous outer flame tongue with delicate side licks
+        ctx.beginPath();
+        ctx.moveTo(w * 0.52, 8);
+        ctx.bezierCurveTo(w * 0.61, h * 0.2, w * 0.72, h * 0.34, w * 0.68, h * 0.48);
+        ctx.quadraticCurveTo(w * 0.82, h * 0.44, w * 0.85, h * 0.58);
+        ctx.bezierCurveTo(w * 0.88, h * 0.74, w * 0.74, h * 0.9, w * 0.5, h * 0.94);
+        ctx.bezierCurveTo(w * 0.26, h * 0.9, w * 0.14, h * 0.74, w * 0.17, h * 0.56);
+        ctx.quadraticCurveTo(w * 0.2, h * 0.43, w * 0.32, h * 0.47);
+        ctx.bezierCurveTo(w * 0.28, h * 0.31, w * 0.42, h * 0.19, w * 0.52, 8);
+        ctx.closePath();
+
+        const outerGrad = ctx.createLinearGradient(w * 0.5, 10, w * 0.5, h * 0.94);
+        outerGrad.addColorStop(0, 'rgba(255, 76, 12, 0.15)');
+        outerGrad.addColorStop(0.22, 'rgba(255, 108, 20, 0.82)');
+        outerGrad.addColorStop(0.55, 'rgba(255, 168, 38, 0.95)');
+        outerGrad.addColorStop(0.82, 'rgba(255, 224, 108, 0.98)');
+        outerGrad.addColorStop(1, 'rgba(255, 190, 62, 0)');
+        ctx.fillStyle = outerGrad;
+        ctx.fill();
+
+        // Secondary licking tip highlight
+        ctx.beginPath();
+        ctx.moveTo(w * 0.52, 18);
+        ctx.bezierCurveTo(w * 0.62, h * 0.32, w * 0.75, h * 0.58, w * 0.66, h * 0.82);
+        ctx.quadraticCurveTo(w * 0.5, h * 0.92, w * 0.34, h * 0.82);
+        ctx.bezierCurveTo(w * 0.26, h * 0.58, w * 0.4, h * 0.32, w * 0.52, 18);
+        ctx.closePath();
+        const midGrad = ctx.createRadialGradient(w * 0.5, h * 0.72, 6, w * 0.5, h * 0.55, h * 0.42);
+        midGrad.addColorStop(0, 'rgba(255, 246, 184, 0.95)');
+        midGrad.addColorStop(0.45, 'rgba(255, 188, 56, 0.72)');
+        midGrad.addColorStop(0.85, 'rgba(255, 96, 18, 0.28)');
+        midGrad.addColorStop(1, 'rgba(235, 52, 8, 0)');
+        ctx.fillStyle = midGrad;
+        ctx.fill();
+
+        ctx.restore();
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // 3. Incandescent inner golden-white flame tongue (128x192)
+    if (!this.scene.textures.exists(TORCH_FLAME_INNER_TEX_KEY)) {
+      const w = 128;
+      const h = 192;
+      const tex = this.scene.textures.createCanvas(TORCH_FLAME_INNER_TEX_KEY, w, h);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+
+        ctx.beginPath();
+        ctx.moveTo(w * 0.48, h * 0.16);
+        ctx.bezierCurveTo(w * 0.6, h * 0.34, w * 0.7, h * 0.62, w * 0.6, h * 0.86);
+        ctx.quadraticCurveTo(w * 0.5, h * 0.94, w * 0.4, h * 0.86);
+        ctx.bezierCurveTo(w * 0.3, h * 0.62, w * 0.38, h * 0.34, w * 0.48, h * 0.16);
+        ctx.closePath();
+        const innerGrad = ctx.createRadialGradient(w * 0.5, h * 0.74, 4, w * 0.5, h * 0.58, h * 0.38);
+        innerGrad.addColorStop(0, 'rgba(255, 255, 248, 1)');
+        innerGrad.addColorStop(0.38, 'rgba(255, 240, 152, 0.95)');
+        innerGrad.addColorStop(0.75, 'rgba(255, 174, 44, 0.52)');
+        innerGrad.addColorStop(1, 'rgba(255, 118, 22, 0)');
+        ctx.fillStyle = innerGrad;
+        ctx.fill();
+
+        // Luminous incandescent heart right above the torch bowl
+        const heart = ctx.createRadialGradient(w * 0.5, h * 0.76, 1, w * 0.5, h * 0.76, 22);
+        heart.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        heart.addColorStop(0.5, 'rgba(255, 248, 200, 0.85)');
+        heart.addColorStop(1, 'rgba(255, 210, 96, 0)');
+        ctx.fillStyle = heart;
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.76, 18, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // 4. Delicate detached rising flame wisp (64x128)
+    if (!this.scene.textures.exists(TORCH_FLAME_WISP_TEX_KEY)) {
+      const w = 64;
+      const h = 128;
+      const tex = this.scene.textures.createCanvas(TORCH_FLAME_WISP_TEX_KEY, w, h);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(w * 0.52, 8);
+        ctx.bezierCurveTo(w * 0.76, h * 0.34, w * 0.36, h * 0.62, w * 0.58, h * 0.92);
+        ctx.bezierCurveTo(w * 0.34, h * 0.72, w * 0.22, h * 0.42, w * 0.52, 8);
+        ctx.closePath();
+        const wispGrad = ctx.createLinearGradient(w * 0.5, 8, w * 0.5, h * 0.92);
+        wispGrad.addColorStop(0, 'rgba(255, 120, 24, 0)');
+        wispGrad.addColorStop(0.35, 'rgba(255, 178, 52, 0.82)');
+        wispGrad.addColorStop(0.7, 'rgba(255, 232, 128, 0.75)');
+        wispGrad.addColorStop(1, 'rgba(255, 130, 26, 0)');
+        ctx.fillStyle = wispGrad;
+        ctx.fill();
+        ctx.restore();
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // 5. Crisp glowing fire ember spark dot (32x32)
+    if (!this.scene.textures.exists(TORCH_EMBER_TEX_KEY)) {
+      const size = 32;
+      const tex = this.scene.textures.createCanvas(TORCH_EMBER_TEX_KEY, size, size);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, size, size);
+        const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+        grad.addColorStop(0, 'rgba(255, 255, 240, 1)');
+        grad.addColorStop(0.32, 'rgba(255, 212, 88, 0.92)');
+        grad.addColorStop(0.65, 'rgba(255, 108, 22, 0.42)');
+        grad.addColorStop(1, 'rgba(220, 48, 6, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // 6. Exact contour-bounded stone dragon eye ember & molten-gold glow masks sampled 1:1 from dungeon_chamber
+    if (this.scene.textures.exists('dungeon_chamber')) {
+      const chamberSrc = this.scene.textures.get('dungeon_chamber').getSourceImage() as
+        | (CanvasImageSource & { width?: number; height?: number })
+        | null;
+      const srcW = chamberSrc && typeof chamberSrc.width === 'number' && chamberSrc.width > 0 ? chamberSrc.width : 0;
+      const srcH = chamberSrc && typeof chamberSrc.height === 'number' && chamberSrc.height > 0 ? chamberSrc.height : 0;
+
+      if (chamberSrc && srcW > 0 && srcH > 0) {
+        DRAGON_EYE_SPECS.forEach((spec, idx) => {
+          const glowKey = dragonEyeGlowTexKey(idx);
+          const emberKey = dragonEyeEmberTexKey(idx);
+          if (this.scene.textures.exists(glowKey) && this.scene.textures.exists(emberKey)) return;
+
+          const cropR = Math.max(14, Math.round(spec.normR * srcW * 1.65));
+          const cropSize = cropR * 2;
+          const srcCx = Math.round(spec.nx * srcW);
+          const srcCy = Math.round(spec.ny * srcH);
+          const srcX0 = Phaser.Math.Clamp(srcCx - cropR, 0, Math.max(0, srcW - cropSize));
+          const srcY0 = Phaser.Math.Clamp(srcCy - cropR, 0, Math.max(0, srcH - cropSize));
+
+          const tmpCanvas = document.createElement('canvas');
+          tmpCanvas.width = cropSize;
+          tmpCanvas.height = cropSize;
+          const tmpCtx = tmpCanvas.getContext('2d');
+          if (!tmpCtx) return;
+          tmpCtx.drawImage(chamberSrc, srcX0, srcY0, cropSize, cropSize, 0, 0, cropSize, cropSize);
+          const srcData = tmpCtx.getImageData(0, 0, cropSize, cropSize).data;
+
+          const total = cropSize * cropSize;
+          const cand = new Float32Array(total);
+          let bestSeed = -1;
+          let bestScore = -1;
+          const maxDist = cropR * 0.86;
+          const seedMaxDist = cropR * 0.55;
+
+          for (let y = 0; y < cropSize; y++) {
+            const dy = y - cropR;
+            for (let x = 0; x < cropSize; x++) {
+              const dx = x - cropR;
+              const dist = Math.hypot(dx, dy);
+              if (dist > maxDist) continue;
+              const pIdx = y * cropSize + x;
+              const off = pIdx * 4;
+              const r = srcData[off];
+              const g = srcData[off + 1];
+              const b = srcData[off + 2];
+
+              const coreAlpha =
+                Phaser.Math.Clamp((r - 218) / 30, 0, 1) *
+                Phaser.Math.Clamp((g - 192) / 36, 0, 1) *
+                Phaser.Math.Clamp((r - b - 14) / 28, 0, 1);
+              const edgeAlpha =
+                Phaser.Math.Clamp((r - 202) / 36, 0, 1) *
+                Phaser.Math.Clamp((g - 138) / 46, 0, 1) *
+                Phaser.Math.Clamp((r - b - 72) / 42, 0, 1);
+              const whiteHotAlpha =
+                Phaser.Math.Clamp((r - 242) / 12, 0, 1) *
+                Phaser.Math.Clamp((g - 232) / 18, 0, 1) *
+                Phaser.Math.Clamp((b - 188) / 40, 0, 1);
+              const a = Math.max(coreAlpha, edgeAlpha, whiteHotAlpha);
+              cand[pIdx] = a;
+
+              if (dist <= seedMaxDist && a > 0.45) {
+                const score = r + g - b * 0.55 - dist * 4;
+                if (score > bestScore) {
+                  bestScore = score;
+                  bestSeed = pIdx;
+                }
+              }
+            }
+          }
+
+          // Connected-component flood fill from the eye interior center so stray brow highlights are excluded
+          const visited = new Uint8Array(total);
+          if (bestSeed >= 0) {
+            const queue: number[] = [bestSeed];
+            visited[bestSeed] = 1;
+            let head = 0;
+            while (head < queue.length) {
+              const cur = queue[head++];
+              const cxPx = cur % cropSize;
+              const cyPx = Math.floor(cur / cropSize);
+              const neighbors = [
+                cxPx > 0 ? cur - 1 : -1,
+                cxPx + 1 < cropSize ? cur + 1 : -1,
+                cyPx > 0 ? cur - cropSize : -1,
+                cyPx + 1 < cropSize ? cur + cropSize : -1,
+              ];
+              for (const nb of neighbors) {
+                if (nb >= 0 && !visited[nb] && cand[nb] > 0.08) {
+                  visited[nb] = 1;
+                  queue.push(nb);
+                }
+              }
+            }
+          }
+
+          const glowTex = this.scene.textures.createCanvas(glowKey, cropSize, cropSize);
+          const emberTex = this.scene.textures.createCanvas(emberKey, cropSize, cropSize);
+          if (glowTex && emberTex) {
+            const gCtx = glowTex.getContext();
+            const eCtx = emberTex.getContext();
+            const gImg = gCtx.createImageData(cropSize, cropSize);
+            const eImg = eCtx.createImageData(cropSize, cropSize);
+            const gd = gImg.data;
+            const ed = eImg.data;
+
+            for (let i = 0; i < total; i++) {
+              if (!visited[i]) continue;
+              const a = cand[i];
+              const off = i * 4;
+              // Luminous molten-gold / incandescent-white strictly inside eye contour
+              gd[off] = 255;
+              gd[off + 1] = Math.round(212 + 43 * a);
+              gd[off + 2] = Math.round(78 + 132 * a);
+              gd[off + 3] = Math.round(a * 255);
+              // Smoldering deep amber-orange shadow mask for breathing contrast strictly inside eye contour
+              ed[off] = 110;
+              ed[off + 1] = 28;
+              ed[off + 2] = 4;
+              ed[off + 3] = Math.round(a * 255);
+            }
+
+            gCtx.putImageData(gImg, 0, 0);
+            glowTex.refresh();
+            glowTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+
+            eCtx.putImageData(eImg, 0, 0);
+            emberTex.refresh();
+            emberTex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+          }
+        });
+      }
+    }
+
+    if (!this.scene.textures.exists(SWORD_GLINT_TEX_KEY)) {
+      const w = 128;
+      const h = 64;
+      const tex = this.scene.textures.createCanvas(SWORD_GLINT_TEX_KEY, w, h);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, w, h);
+        // Compact elliptical diagonal specular gleam that fits cleanly within the sword blade width
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.5);
+        ctx.scale(1.0, 0.42);
+        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 56);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        grad.addColorStop(0.28, 'rgba(225, 246, 255, 0.85)');
+        grad.addColorStop(0.62, 'rgba(255, 242, 196, 0.32)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 56, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp bright metallic center streak along the blade bevel
+        ctx.rotate(-0.35);
+        const streak = ctx.createLinearGradient(-26, 0, 26, 0);
+        streak.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        streak.addColorStop(0.5, 'rgba(255, 255, 255, 0.95)');
+        streak.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = streak;
+        ctx.fillRect(-26, -18, 52, 36);
+        ctx.restore();
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+  }
+
   private renderSwordChamber(hudState: HudState, vw: number, vh: number): void {
+    this.ensureChamberFxTextures();
     const root = this.root!;
     const cx = vw * 0.5;
     const cy = vh * 0.5;
@@ -1136,6 +1804,9 @@ export class DungeonController {
       bgImg.setPosition(bgX, bgY).setScale(layout.bgScale);
       root.add(bgImg);
       this.addChamberTorchGlows(root, bgX, bgY, dispW, dispH);
+      this.addChamberTorchFireAndEmbers(root, bgX, bgY, dispW, dispH);
+      this.addChamberDragonEyes(root, bgX, bgY, dispW, dispH);
+      this.addChamberSwordEffects(root, bgX, bgY, dispW, dispH);
     }
 
     // Subtle magical floating light motes drifting up the blue light beam behind the sword
@@ -1170,11 +1841,352 @@ export class DungeonController {
       this.scene.tweens.add({
         targets: blackCurtain,
         alpha: 0,
-        duration: 560,
-        ease: 'Quad.easeOut',
+        duration: 1350,
+        delay: 160,
+        ease: 'Sine.easeInOut',
         onComplete: () => {
           if (blackCurtain.active) blackCurtain.destroy();
         },
+      });
+    }
+  }
+
+  private addChamberTorchFireAndEmbers(
+    root: Phaser.GameObjects.Container,
+    cx: number,
+    cy: number,
+    dispW: number,
+    dispH: number
+  ): void {
+    const normScale = dispW / 1920;
+    const hasOuterTex = this.scene.textures.exists(TORCH_FLAME_OUTER_TEX_KEY);
+    const hasInnerTex = this.scene.textures.exists(TORCH_FLAME_INNER_TEX_KEY);
+    const hasWispTex = this.scene.textures.exists(TORCH_FLAME_WISP_TEX_KEY);
+    const emberTexKey = this.scene.textures.exists(TORCH_EMBER_TEX_KEY)
+      ? TORCH_EMBER_TEX_KEY
+      : this.scene.textures.exists('sparkle_px')
+        ? 'sparkle_px'
+        : 'magic_star_4pt';
+    const hasEmberTex = this.scene.textures.exists(emberTexKey);
+
+    const torches = [
+      { nx: 0.036, ny: 0.352, size: 1.08 },
+      { nx: 0.233, ny: 0.398, size: 0.78 },
+      { nx: 0.768, ny: 0.398, size: 0.78 },
+      { nx: 0.961, ny: 0.352, size: 1.08 },
+    ];
+
+    torches.forEach((torch, tIdx) => {
+      const tx = cx + (torch.nx - 0.5) * dispW;
+      const ty = cy + (torch.ny - 0.5) * dispH;
+      const s = torch.size * normScale;
+
+      if (hasOuterTex && hasInnerTex) {
+        // Multi-layered organic flame: counter-swaying outer licks, vibrant amber body, incandescent core
+        const layers = [
+          {
+            tex: TORCH_FLAME_OUTER_TEX_KEY,
+            dx: -2 * s,
+            dy: 2 * s,
+            sx: 0.56 * s,
+            sy: 0.64 * s,
+            tint: 0xff5a12,
+            alpha: 0.66,
+            baseAngle: -4,
+            speed: 5.8,
+            sway: 9.5,
+            flipX: false,
+          },
+          {
+            tex: TORCH_FLAME_OUTER_TEX_KEY,
+            dx: 2.5 * s,
+            dy: 1 * s,
+            sx: 0.5 * s,
+            sy: 0.58 * s,
+            tint: 0xff8c1a,
+            alpha: 0.72,
+            baseAngle: 4,
+            speed: 7.4,
+            sway: 10.5,
+            flipX: true,
+          },
+          {
+            tex: TORCH_FLAME_INNER_TEX_KEY,
+            dx: 0,
+            dy: 3 * s,
+            sx: 0.44 * s,
+            sy: 0.52 * s,
+            tint: 0xffdf68,
+            alpha: 0.86,
+            baseAngle: 0,
+            speed: 9.4,
+            sway: 7.0,
+            flipX: tIdx % 2 === 1,
+          },
+          {
+            tex: TORCH_FLAME_INNER_TEX_KEY,
+            dx: 0,
+            dy: 6 * s,
+            sx: 0.28 * s,
+            sy: 0.34 * s,
+            tint: 0xfffbe0,
+            alpha: 0.92,
+            baseAngle: 0,
+            speed: 11.8,
+            sway: 4.5,
+            flipX: false,
+          },
+        ];
+
+        layers.forEach((layer, lIdx) => {
+          const img = this.scene.add
+            .image(tx + layer.dx, ty + layer.dy, layer.tex)
+            .setOrigin(0.5, 0.88)
+            .setFlipX(layer.flipX)
+            .setTint(layer.tint)
+            .setScale(layer.sx, layer.sy)
+            .setAngle(layer.baseAngle)
+            .setAlpha(layer.alpha)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          root.add(img);
+          this.torchFlames.push({
+            img,
+            baseX: tx + layer.dx,
+            baseY: ty + layer.dy,
+            baseScaleX: layer.sx,
+            baseScaleY: layer.sy,
+            baseAlpha: layer.alpha,
+            baseAngle: layer.baseAngle,
+            phase: tIdx * 1.9 + lIdx * 1.75,
+            speed: layer.speed + (tIdx % 2) * 0.65,
+            swayDeg: layer.sway,
+          });
+        });
+      }
+
+      // Delicate curling flame wisps licking upward from the flame tips
+      if (hasWispTex) {
+        for (let w = 0; w < 2; w++) {
+          const wispLife = Phaser.Math.FloatBetween(0.72, 1.05);
+          const wx = tx + (w === 0 ? -4 : 4) * s;
+          const wy = ty - 38 * s;
+          const wsx = (w === 0 ? 0.34 : 0.28) * s;
+          const wsy = (w === 0 ? 0.42 : 0.36) * s;
+          const img = this.scene.add
+            .image(wx, wy, TORCH_FLAME_WISP_TEX_KEY)
+            .setOrigin(0.5, 0.7)
+            .setFlipX(w === 1)
+            .setTint(w === 0 ? 0xffae34 : 0xff7c1e)
+            .setScale(wsx, wsy)
+            .setAlpha(0)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          root.add(img);
+          this.torchFlames.push({
+            img,
+            baseX: wx,
+            baseY: wy,
+            baseScaleX: wsx,
+            baseScaleY: wsy,
+            baseAlpha: 0.68,
+            baseAngle: w === 0 ? -6 : 6,
+            phase: tIdx * 2.3 + w * Math.PI,
+            speed: 8.2 + w * 1.6,
+            swayDeg: 14,
+            isWisp: true,
+            wispAge: (w * 0.5 + (tIdx * 0.23) % 1) * wispLife,
+            wispLife,
+            wispRise: Phaser.Math.FloatBetween(38, 58) * s,
+            wispDrift: (w === 0 ? -1 : 1) * Phaser.Math.FloatBetween(5, 13) * s,
+          });
+        }
+      }
+
+      // Vivid rising glowing embers & fine fire sparks
+      if (hasEmberTex) {
+        const emberCount = 11;
+        for (let i = 0; i < emberCount; i++) {
+          const life = Phaser.Math.FloatBetween(1.15, 2.45);
+          const originX = tx + Phaser.Math.FloatBetween(-12, 12) * s;
+          const originY = ty - Phaser.Math.FloatBetween(22, 54) * s;
+          const baseScale = Phaser.Math.FloatBetween(0.14, 0.3) * s;
+          const tint =
+            i % 4 === 0 ? 0xfff8cf : i % 4 === 1 ? 0xffd058 : i % 4 === 2 ? 0xff8c24 : 0xff5412;
+          const img = this.scene.add
+            .image(originX, originY, emberTexKey)
+            .setTint(tint)
+            .setScale(baseScale)
+            .setAlpha(0)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          root.add(img);
+          this.torchEmbers.push({
+            img,
+            originX,
+            originY,
+            age: Math.random() * life,
+            life,
+            riseDist: Phaser.Math.FloatBetween(95, 185) * s,
+            driftX: Phaser.Math.FloatBetween(-26, 26) * s,
+            swayAmp: Phaser.Math.FloatBetween(8, 22) * s,
+            phase: Math.random() * Math.PI * 2,
+            baseScale,
+            baseAlpha: Phaser.Math.FloatBetween(0.68, 0.98),
+          });
+        }
+      }
+    });
+  }
+
+  private addChamberDragonEyes(
+    root: Phaser.GameObjects.Container,
+    cx: number,
+    cy: number,
+    dispW: number,
+    dispH: number
+  ): void {
+    if (!this.scene.textures.exists('dungeon_chamber')) return;
+    const chamberSrc = this.scene.textures.get('dungeon_chamber').getSourceImage() as
+      | (CanvasImageSource & { width?: number; height?: number })
+      | null;
+    const srcW = chamberSrc && typeof chamberSrc.width === 'number' && chamberSrc.width > 0 ? chamberSrc.width : 0;
+    const srcH = chamberSrc && typeof chamberSrc.height === 'number' && chamberSrc.height > 0 ? chamberSrc.height : 0;
+    if (srcW <= 0 || srcH <= 0) return;
+
+    const scaleX = dispW / srcW;
+    const scaleY = dispH / srcH;
+
+    DRAGON_EYE_SPECS.forEach((spec, idx) => {
+      const glowKey = dragonEyeGlowTexKey(idx);
+      const emberKey = dragonEyeEmberTexKey(idx);
+      if (!this.scene.textures.exists(glowKey) || !this.scene.textures.exists(emberKey)) return;
+
+      const cropR = Math.max(14, Math.round(spec.normR * srcW * 1.65));
+      const cropSize = cropR * 2;
+      const srcCx = Math.round(spec.nx * srcW);
+      const srcCy = Math.round(spec.ny * srcH);
+      const srcX0 = Phaser.Math.Clamp(srcCx - cropR, 0, Math.max(0, srcW - cropSize));
+      const srcY0 = Phaser.Math.Clamp(srcCy - cropR, 0, Math.max(0, srcH - cropSize));
+
+      const exactNormCx = (srcX0 + cropSize * 0.5) / srcW;
+      const exactNormCy = (srcY0 + cropSize * 0.5) / srcH;
+      const ex = cx + (exactNormCx - 0.5) * dispW;
+      const ey = cy + (exactNormCy - 0.5) * dispH;
+      const eyeDispW = cropSize * scaleX;
+      const eyeDispH = cropSize * scaleY;
+
+      // 1. Subtle smoldering ember contrast mask strictly inside the eye contour
+      const ember = this.scene.add
+        .image(ex, ey, emberKey)
+        .setDisplaySize(eyeDispW, eyeDispH)
+        .setAlpha(0.18);
+
+      // 2. Crisp molten-gold additive glow strictly inside the eye contour (zero bleed outside)
+      const glow = this.scene.add
+        .image(ex, ey, glowKey)
+        .setDisplaySize(eyeDispW, eyeDispH)
+        .setAlpha(0.75)
+        .setBlendMode(Phaser.BlendModes.ADD);
+
+      root.add([ember, glow]);
+      this.dragonEyes.push({
+        ember,
+        glow,
+        phase: idx * 1.45,
+        speed: 1.85 + (idx % 2) * 0.35,
+      });
+    });
+  }
+
+  private addChamberSwordEffects(
+    root: Phaser.GameObjects.Container,
+    cx: number,
+    cy: number,
+    dispW: number,
+    dispH: number
+  ): void {
+    const normScale = dispW / 1920;
+    const toX = (nx: number) => cx + (nx - 0.5) * dispW;
+    const toY = (ny: number) => cy + (ny - 0.5) * dispH;
+
+    // 1. Soft mystical steel-gold aura pulsing gently over the sword blade
+    let auraImg: Phaser.GameObjects.Image | undefined;
+    const auraBaseScale = 1.65 * normScale;
+    if (this.scene.textures.exists('checkpoint_glow')) {
+      auraImg = this.scene.add
+        .image(toX(0.478), toY(0.518), 'checkpoint_glow')
+        .setTint(0xd8f0ff)
+        .setScale(auraBaseScale, auraBaseScale * 0.55)
+        .setAngle(-17)
+        .setAlpha(0.24)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      root.add(auraImg);
+    }
+
+    // 2. Smooth specular glint sweeping strictly along the metallic sword blade
+    if (this.scene.textures.exists(SWORD_GLINT_TEX_KEY)) {
+      const startX = toX(0.402);
+      const startY = toY(0.562);
+      const endX = toX(0.545);
+      const endY = toY(0.483);
+
+      const glintImg = this.scene.add
+        .image(startX, startY, SWORD_GLINT_TEX_KEY)
+        .setScale(1.05 * normScale, 0.92 * normScale)
+        .setAngle(-17)
+        .setAlpha(0)
+        .setVisible(false)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      root.add(glintImg);
+
+      this.swordGlint = {
+        glintImg,
+        auraImg,
+        auraBaseScale,
+        startX,
+        startY,
+        endX,
+        endY,
+        active: false,
+        elapsed: 0,
+        duration: 0.95,
+        cooldown: 0.65,
+        lastProgress: -1,
+      };
+    }
+
+    // 3. Sparkling 4-point stars flashing along the blade edge, ridge, tip, and golden hilt
+    const starKey = this.scene.textures.exists('magic_star_4pt') ? 'magic_star_4pt' : 'sparkle_px';
+    if (this.scene.textures.exists(starKey)) {
+      const starSpots = [
+        { nx: 0.398, ny: 0.563, size: 0.52, tint: 0xffffff, bladeT: 0.12 },
+        { nx: 0.429, ny: 0.542, size: 0.46, tint: 0xe3f6ff, bladeT: 0.28 },
+        { nx: 0.458, ny: 0.526, size: 0.62, tint: 0xffffff, bladeT: 0.43 },
+        { nx: 0.486, ny: 0.506, size: 0.48, tint: 0xfff6d1, bladeT: 0.57 },
+        { nx: 0.517, ny: 0.493, size: 0.58, tint: 0xffffff, bladeT: 0.72 },
+        { nx: 0.544, ny: 0.478, size: 0.45, tint: 0xffe89e, bladeT: 0.85 },
+        { nx: 0.558, ny: 0.492, size: 0.54, tint: 0xffe073, bladeT: 0.93 },
+        { nx: 0.614, ny: 0.451, size: 0.46, tint: 0xffdc6b, bladeT: 1.05 },
+      ];
+
+      starSpots.forEach((spot, i) => {
+        const baseScale = spot.size * normScale;
+        const img = this.scene.add
+          .image(toX(spot.nx), toY(spot.ny), starKey)
+          .setTint(spot.tint)
+          .setScale(baseScale)
+          .setAlpha(0)
+          .setVisible(false)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        root.add(img);
+        this.swordSparkles.push({
+          img,
+          baseScale,
+          bladeT: spot.bladeT,
+          active: false,
+          elapsed: 0,
+          duration: Phaser.Math.FloatBetween(0.62, 0.92),
+          rotSpeed: (i % 2 === 0 ? 1 : -1) * Phaser.Math.FloatBetween(32, 62),
+          cooldown: 0.35 + i * 0.32,
+        });
       });
     }
   }
@@ -1188,17 +2200,18 @@ export class DungeonController {
   ): void {
     const texKey = this.scene.textures.exists('sparkle_px') ? 'sparkle_px' : 'magic_star_4pt';
     if (!this.scene.textures.exists(texKey)) return;
-    const beamHalfW = dispW * 0.11;
-    const minY = cy - dispH * 0.45;
-    const maxY = cy + dispH * 0.08;
-    for (let i = 0; i < 16; i++) {
+    const beamHalfW = dispW * 0.13;
+    const minY = cy - dispH * 0.46;
+    const maxY = cy + dispH * 0.12;
+    for (let i = 0; i < 24; i++) {
       const baseX = cx + Phaser.Math.FloatBetween(-beamHalfW, beamHalfW);
       const startY = Phaser.Math.FloatBetween(minY, maxY);
-      const baseAlpha = Phaser.Math.FloatBetween(0.25, 0.65);
+      const baseAlpha = Phaser.Math.FloatBetween(0.28, 0.72);
+      const tint = i % 4 === 0 ? 0xfff0ba : 0xbbe6ff;
       const img = this.scene.add
         .image(baseX, startY, texKey)
-        .setTint(0xbbe6ff)
-        .setScale(Phaser.Math.FloatBetween(0.18, 0.42))
+        .setTint(tint)
+        .setScale(Phaser.Math.FloatBetween(0.18, 0.46))
         .setAlpha(baseAlpha)
         .setBlendMode(Phaser.BlendModes.ADD);
       root.add(img);
@@ -1207,8 +2220,8 @@ export class DungeonController {
         baseX,
         minY,
         maxY,
-        speedY: Phaser.Math.FloatBetween(18, 42),
-        swayAmp: Phaser.Math.FloatBetween(6, 18),
+        speedY: Phaser.Math.FloatBetween(18, 44),
+        swayAmp: Phaser.Math.FloatBetween(6, 20),
         phase: Math.random() * Math.PI * 2,
         baseAlpha,
       });
@@ -1216,7 +2229,7 @@ export class DungeonController {
   }
 
   // =========================================================================
-  // STAGE 7: 3-PANEL COMIC PLAYBACK (LEFT-TO-RIGHT SEQUENTIAL REVEAL)
+  // STAGE 7: 4-PANEL COMIC PLAYBACK (TAP OR 3s AUTO-ADVANCE; PANEL 4 WAITS FOR TAP)
   // =========================================================================
 
   private startComicSequence(): void {
@@ -1227,15 +2240,14 @@ export class DungeonController {
     this.render(this.hudState, this.vw, this.vh);
   }
 
-  private renderComicViewer(hudState: HudState, vw: number, vh: number): void {
+  private renderComicViewer(_hudState: HudState, vw: number, vh: number): void {
     const root = this.root!;
     const cx = vw * 0.5;
     const cy = vh * 0.5;
     const compact = vw < 640 || vh < 480;
-    const t = getTranslations(hudState.language);
     const insets = getViewportSafeInsets();
 
-    // Deep cinema backdrop
+    // Deep cinema backdrop (tap anywhere to advance / close after panel 4)
     const backdrop = this.scene.add
       .rectangle(cx, cy, vw, vh, 0x09080c, 1)
       .setOrigin(0.5, 0.5)
@@ -1245,7 +2257,7 @@ export class DungeonController {
     // Subtle radial spotlight behind the comic sheet
     if (this.scene.textures.exists('checkpoint_glow')) {
       const spot = this.scene.add
-        .image(cx, cy - vh * 0.02, 'checkpoint_glow')
+        .image(cx, cy, 'checkpoint_glow')
         .setTint(0x5a4c3b)
         .setAlpha(0.24)
         .setScale(Math.max(vw, vh) / 240)
@@ -1253,13 +2265,11 @@ export class DungeonController {
       root.add(spot);
     }
 
-    // Fit 16:9 comic page inside safe viewport above the bottom indicator strip
-    const bottomY = vh - insets.bottom - (compact ? 20 : 28);
-    const dotsY = bottomY - (compact ? 22 : 28);
-    const topPad = insets.top + (compact ? 14 : 24);
-    const bottomReserved = vh - dotsY + (compact ? 18 : 24);
-    const availW = Math.max(220, vw - insets.left - insets.right - (compact ? 24 : 64));
-    const availH = Math.max(160, vh - topPad - bottomReserved);
+    // Center 16:9 comic page cleanly inside safe viewport (no bottom dots or text)
+    const padX = compact ? 16 : 44;
+    const padY = compact ? 14 : 24;
+    const availW = Math.max(220, vw - insets.left - insets.right - padX * 2);
+    const availH = Math.max(160, vh - insets.top - insets.bottom - padY * 2);
 
     const sampleTex = this.scene.textures.exists(COMIC_PANEL_KEYS[0])
       ? this.scene.textures.get(COMIC_PANEL_KEYS[0]).getSourceImage()
@@ -1271,12 +2281,12 @@ export class DungeonController {
     const pageW = nativeW * pageScale;
     const pageH = nativeH * pageScale;
     const pageCx = insets.left + (vw - insets.left - insets.right) * 0.5;
-    const pageCy = topPad + availH * 0.5;
+    const pageCy = insets.top + (vh - insets.top - insets.bottom) * 0.5;
 
     const pageContainer = this.scene.add.container(pageCx, pageCy);
     root.add(pageContainer);
 
-    // Crisp white comic page backdrop with soft drop shadow (matches puzzle_comix.jpeg)
+    // Crisp white comic page backdrop with soft drop shadow
     const pageGfx = this.scene.add.graphics();
     const cornerR = compact ? 6 : 10;
     pageGfx.fillStyle(0x000000, 0.55);
@@ -1285,7 +2295,7 @@ export class DungeonController {
     pageGfx.fillRoundedRect(-pageW * 0.5, -pageH * 0.5, pageW, pageH, cornerR);
     pageContainer.add(pageGfx);
 
-    // Pre-create all 3 full-canvas transparent panel layers aligned identically on the comic page,
+    // Pre-create all 4 full-canvas transparent panel layers aligned identically on the comic page,
     // each pivoted on its own visual panel center so zoom-in scales cleanly in place
     const panelRestPos = COMIC_PANEL_CENTERS.map(({ ox, oy }) => ({
       x: (ox - 0.5) * pageW,
@@ -1306,29 +2316,6 @@ export class DungeonController {
       return img;
     });
 
-    // Bottom progress dots (3 panels) + localized tap-to-continue hint
-    const dotSpacing = compact ? 18 : 22;
-    const dots: Phaser.GameObjects.Arc[] = [];
-    for (let i = 0; i < COMIC_PANEL_KEYS.length; i++) {
-      const dx = cx + (i - 1) * dotSpacing;
-      const dot = this.scene.add.circle(dx, dotsY, compact ? 4.5 : 5.5, 0x6f685e, 0.7);
-      root.add(dot);
-      dots.push(dot);
-    }
-
-    const hintText = this.scene.add
-      .text(cx, bottomY, t.dungeonComicHint, {
-        fontFamily: "'Baloo Cyrillic', sans-serif",
-        fontStyle: '400',
-        fontSize: `${compact ? 14 : 17}px`,
-        color: '#e7dec9',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5, 0.5)
-      .setAlpha(0.82);
-    root.add(hintText);
-
     const revealPanel = (idx: number, animateReveal: boolean): void => {
       if (!pageContainer.active) return;
       this.comicPanelIndex = idx;
@@ -1337,19 +2324,7 @@ export class DungeonController {
         this.comicAutoTimer = undefined;
       }
 
-      // Update progress dots
-      dots.forEach((d, i) => {
-        if (!d.active) return;
-        if (i === idx) {
-          d.setFillStyle(0xffde75, 1).setScale(1.25);
-        } else if (i < idx) {
-          d.setFillStyle(0xc8b282, 0.85).setScale(1);
-        } else {
-          d.setFillStyle(0x5b554e, 0.6).setScale(1);
-        }
-      });
-
-      // Keep earlier panels (0..idx-1) cleanly visible on the left, hide later panels (idx+1..)
+      // Keep earlier panels (0..idx-1) cleanly visible, hide later panels (idx+1..)
       for (let i = 0; i < panelImages.length; i++) {
         const img = panelImages[i];
         if (!img || !img.active) continue;
@@ -1380,7 +2355,7 @@ export class DungeonController {
             scaleX: pageScale,
             scaleY: pageScale,
             alpha: 1,
-            duration: 420,
+            duration: 380,
             ease: 'Back.easeOut',
             easeParams: [1.15],
             onComplete: () => {
@@ -1396,17 +2371,16 @@ export class DungeonController {
         }
       }
 
-      if (idx === 2) {
-        this.callbacks.playSfx('sfx_level_complete', 0.65);
+      if (idx === COMIC_PANEL_KEYS.length - 1) {
+        this.callbacks.playSfx('sfx_sword_fanfare', 0.72);
+        // Panel 4 stays open indefinitely until the player explicitly taps/clicks
       } else {
         this.callbacks.playSfx('sfx_click', 0.35);
+        // Auto-advance to the next panel after 3 seconds if the player does not tap
+        this.comicAutoTimer = this.scene.time.delayedCall(3000, () => {
+          advanceComic();
+        });
       }
-
-      // Auto-advance timer (can be skipped immediately by tap/click/Space/Enter)
-      const holdMs = idx === COMIC_PANEL_KEYS.length - 1 ? 4200 : 3400;
-      this.comicAutoTimer = this.scene.time.delayedCall(holdMs, () => {
-        advanceComic();
-      });
     };
 
     const advanceComic = (): void => {
@@ -1414,7 +2388,7 @@ export class DungeonController {
       if (this.comicPanelIndex + 1 < COMIC_PANEL_KEYS.length) {
         revealPanel(this.comicPanelIndex + 1, true);
       } else {
-        // Finished all 3 panels -> fade out & return to closed bas-relief cave scene
+        // Player tapped after Panel 4 -> slow fade-to-black + heavy stone slab drop SFX -> slow fade-in to closed bas-relief
         this.comicTransitioning = true;
         if (this.comicAutoTimer) {
           this.comicAutoTimer.remove(false);
@@ -1422,29 +2396,40 @@ export class DungeonController {
         }
         const fadeOut = this.scene.add.rectangle(cx, cy, vw, vh, 0x000000, 0).setOrigin(0.5, 0.5);
         root.add(fadeOut);
+
+        const slabSfxTimer = this.scene.time.delayedCall(220, () => {
+          if (!this.root?.active || this.viewMode !== 'comic') return;
+          this.callbacks.playSfx('sfx_stone_slab_drop', 0.95);
+        });
+        this.activeTimers.push(slabSfxTimer);
+
         this.scene.tweens.add({
           targets: fadeOut,
           alpha: 1,
-          duration: 420,
-          ease: 'Quad.easeIn',
+          duration: 1250,
+          ease: 'Sine.easeInOut',
           onComplete: () => {
             if (!this.root?.active || this.viewMode !== 'comic') return;
-            this.viewMode = 'overview';
-            this.overviewFadeInPending = true;
-            this.comicPanelIndex = 0;
-            this.comicTransitioning = false;
-            if (this.hudState) {
-              this.hudState = {
-                ...this.hudState,
-                dungeonPuzzleCompleted: true,
-                dungeonDoorOpened: true,
-                dungeonSwordClaimed: true,
-              };
-            }
-            this.callbacks.onSwordClaimed();
-            if (this.hudState) {
-              this.render(this.hudState, this.vw, this.vh);
-            }
+            const settleTimer = this.scene.time.delayedCall(340, () => {
+              if (!this.root?.active || this.viewMode !== 'comic') return;
+              this.viewMode = 'overview';
+              this.overviewFadeInPending = true;
+              this.comicPanelIndex = 0;
+              this.comicTransitioning = false;
+              if (this.hudState) {
+                this.hudState = {
+                  ...this.hudState,
+                  dungeonPuzzleCompleted: true,
+                  dungeonDoorOpened: true,
+                  dungeonSwordClaimed: true,
+                };
+              }
+              this.callbacks.onSwordClaimed();
+              if (this.hudState) {
+                this.render(this.hudState, this.vw, this.vh);
+              }
+            });
+            this.activeTimers.push(settleTimer);
           },
         });
       }
@@ -1943,16 +2928,28 @@ export class DungeonController {
     this.trayH = TRAY_IN_WIN_H * winScale;
     this.trayCenterY = this.trayTopY + this.trayH * 0.5;
 
+    const trayZoneTop = this.trayTopY - 6;
+    const trayZoneH = Math.max(this.trayH + 12, vh - trayZoneTop);
     const trayBgZone = this.scene.add
-      .zone(this.trayLeftX + this.trayInnerW * 0.5, this.trayCenterY, this.trayInnerW, this.trayH)
+      .zone(
+        this.trayLeftX + this.trayInnerW * 0.5,
+        trayZoneTop + trayZoneH * 0.5,
+        this.trayInnerW,
+        trayZoneH
+      )
       .setOrigin(0.5, 0.5)
       .setInteractive();
     trayBgZone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       const pt = this.getPointerWorldPos(pointer);
+      this.trayScrollVelocity = 0;
+      this.cancelPendingTrayGesture();
       this.trayDragScroll = {
         pointerId: pointer.id,
         startX: pt.x,
         startScrollX: this.trayScrollX,
+        lastX: pt.x,
+        lastTime: performance.now(),
+        velocityX: 0,
       };
     });
     root.add(trayBgZone);
@@ -2125,8 +3122,8 @@ export class DungeonController {
           if (flyImg.active) flyImg.destroy();
           if (this.viewMode === 'assembling' && this.boardLayer?.active) {
             this.addPlacedPieceSprite(pieceId, true);
-            this.spawnSnapSparkles(target.x, target.y);
-            this.callbacks.playSfx('sfx_stone_place', 0.85);
+            this.spawnSnapSparkles(target.x, target.y, pieceId);
+            this.callbacks.playSfx('sfx_stone_place', 1.0);
             if (isFinalPiece) {
               this.triggerPuzzleCompletion();
             }
@@ -2135,8 +3132,8 @@ export class DungeonController {
       });
     } else {
       this.addPlacedPieceSprite(pieceId, true);
-      this.spawnSnapSparkles(target.x, target.y);
-      this.callbacks.playSfx('sfx_stone_place', 0.85);
+      this.spawnSnapSparkles(target.x, target.y, pieceId);
+      this.callbacks.playSfx('sfx_stone_place', 1.0);
       if (isFinalPiece) {
         this.triggerPuzzleCompletion();
       }
@@ -2249,6 +3246,7 @@ export class DungeonController {
   }
 
   private scrollTrayBy(delta: number): void {
+    this.trayScrollVelocity = 0;
     const next = Phaser.Math.Clamp(this.trayScrollX + delta, 0, this.trayMaxScrollX);
     this.trayScrollX = next;
     this.layoutTrayItemPositions(true);
@@ -2291,7 +3289,46 @@ export class DungeonController {
         });
 
       img.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-        this.beginPieceDrag(id, pointer);
+        if (this.dragging || this.completedTriggered) return;
+        this.trayScrollVelocity = 0;
+        this.cancelPendingTrayGesture();
+        if (this.trayMaxScrollX <= 1) {
+          this.beginPieceDrag(id, pointer);
+          return;
+        }
+        const pt = this.getPointerWorldPos(pointer);
+        this.trayDragScroll = null;
+        this.pendingTrayGesture = {
+          id,
+          pointerId: pointer.id,
+          startX: pt.x,
+          startY: pt.y,
+          startScrollX: this.trayScrollX,
+          startTime: performance.now(),
+          wasTouch: Boolean(pointer.wasTouch),
+          pointer,
+        };
+        const holdMs = pointer.wasTouch ? 230 : 170;
+        this.trayHoldTimer = this.scene.time.delayedCall(holdMs, () => {
+          this.trayHoldTimer = undefined;
+          const pending = this.pendingTrayGesture;
+          if (
+            !pending ||
+            pending.pointerId !== pointer.id ||
+            this.viewMode !== 'assembling' ||
+            this.dragging ||
+            this.completedTriggered
+          ) {
+            return;
+          }
+          const activePtr = this.scene.input.manager.pointers.find((p) => p.id === pointer.id);
+          if (activePtr && !activePtr.isDown) {
+            this.cancelPendingTrayGesture();
+            return;
+          }
+          this.cancelPendingTrayGesture();
+          this.beginPieceDrag(pending.id, activePtr ?? pending.pointer);
+        });
       });
 
       container.add(img);
@@ -2440,9 +3477,12 @@ export class DungeonController {
     lp.img = img;
   }
 
-  private computeTouchOffsetY(pointer: Phaser.Input.Pointer): number {
-    if (!pointer.wasTouch) return 0;
-    return -Math.max(24, Math.min(44, CELL_H * this.boardScale * 0.52));
+  private computeTouchDragOffset(pointer: Phaser.Input.Pointer): { x: number; y: number } {
+    if (!pointer.wasTouch) return { x: 0, y: 0 };
+    // Offset slightly above AND to the right of the touch point so the finger does not cover the piece
+    const offsetX = Math.max(24, Math.min(48, CELL_W * this.boardScale * 0.34));
+    const offsetY = -Math.max(38, Math.min(68, CELL_H * this.boardScale * 0.62));
+    return { x: offsetX, y: offsetY };
   }
 
   private beginPieceDrag(id: number, pointer: Phaser.Input.Pointer): void {
@@ -2450,14 +3490,16 @@ export class DungeonController {
     const item = this.trayItems.find((it) => it.id === id);
     if (!item || !item.img.active || !this.dragLayer?.active) return;
 
+    this.cancelPendingTrayGesture();
     this.trayDragScroll = null;
+    this.trayScrollVelocity = 0;
     item.img.setVisible(false);
 
     const worldPos = this.getPointerWorldPos(pointer);
-    const grabOffsetY = this.computeTouchOffsetY(pointer);
+    const touchOffset = this.computeTouchDragOffset(pointer);
 
     const dragImg = this.scene.add
-      .image(worldPos.x, worldPos.y + grabOffsetY, pieceBrightTexKey(id))
+      .image(worldPos.x + touchOffset.x, worldPos.y + touchOffset.y, pieceBrightTexKey(id))
       .setOrigin(PIECE_ORIGIN_X, PIECE_ORIGIN_Y)
       .setScale(this.trayPieceScale);
     this.dragLayer.add(dragImg);
@@ -2475,8 +3517,8 @@ export class DungeonController {
       pointerId: pointer.id,
       img: dragImg,
       source: 'tray',
-      grabOffsetX: 0,
-      grabOffsetY,
+      grabOffsetX: touchOffset.x,
+      grabOffsetY: touchOffset.y,
     };
     this.callbacks.playSfx('sfx_click', 0.35);
   }
@@ -2486,7 +3528,9 @@ export class DungeonController {
     const lp = this.loosePieces.get(id);
     if (!lp || !this.dragLayer?.active) return;
 
+    this.cancelPendingTrayGesture();
     this.trayDragScroll = null;
+    this.trayScrollVelocity = 0;
     const worldPos = this.getPointerWorldPos(pointer);
     const startX = lp.img?.active ? lp.img.x : this.boardX + lp.normX * this.boardW;
     const startY = lp.img?.active ? lp.img.y : this.boardY + lp.normY * this.boardH;
@@ -2497,8 +3541,9 @@ export class DungeonController {
     lp.img = undefined;
 
     const isTouch = pointer.wasTouch;
-    const grabOffsetX = isTouch ? 0 : startX - worldPos.x;
-    const grabOffsetY = isTouch ? this.computeTouchOffsetY(pointer) : startY - worldPos.y;
+    const touchOffset = this.computeTouchDragOffset(pointer);
+    const grabOffsetX = isTouch ? touchOffset.x : startX - worldPos.x;
+    const grabOffsetY = isTouch ? touchOffset.y : startY - worldPos.y;
 
     const dragImg = this.scene.add
       .image(worldPos.x + grabOffsetX, worldPos.y + grabOffsetY, pieceBrightTexKey(id))
@@ -2557,11 +3602,11 @@ export class DungeonController {
         onComplete: () => {
           if (drag.img.active) drag.img.destroy();
           this.addPlacedPieceSprite(pieceId, true);
-          this.spawnSnapSparkles(target.x, target.y);
+          this.spawnSnapSparkles(target.x, target.y, pieceId);
         },
       });
 
-      this.callbacks.playSfx('sfx_stone_place', 0.85);
+      this.callbacks.playSfx('sfx_stone_place', 1.0);
       this.rebuildTrayItems();
 
       if (this.placedSet.size >= DUNGEON_PUZZLE_TOTAL && !this.completedTriggered) {
@@ -2643,30 +3688,149 @@ export class DungeonController {
     });
   }
 
-  private spawnSnapSparkles(x: number, y: number): void {
+  private spawnSnapSparkles(x: number, y: number, pieceId?: number): void {
     if (!this.dragLayer?.active) return;
-    const key = this.scene.textures.exists('magic_star_4pt') ? 'magic_star_4pt' : 'sparkle_px';
-    if (!this.scene.textures.exists(key)) return;
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
-      const dist = Phaser.Math.FloatBetween(18, 48);
+    const scaleFactor = Math.max(0.45, this.boardScale);
+
+    // 1. Bright golden illumination pulse matching the exact puzzle piece silhouette
+    if (pieceId !== undefined) {
+      const brightKey = pieceBrightTexKey(pieceId);
+      if (this.scene.textures.exists(brightKey)) {
+        const pieceFlash = this.scene.add
+          .image(x, y, brightKey)
+          .setOrigin(PIECE_ORIGIN_X, PIECE_ORIGIN_Y)
+          .setScale(this.boardScale * 1.07)
+          .setTint(0xfff1a6)
+          .setAlpha(0.92)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.dragLayer.add(pieceFlash);
+        this.scene.tweens.add({
+          targets: pieceFlash,
+          scaleX: this.boardScale,
+          scaleY: this.boardScale,
+          alpha: 0,
+          duration: 380,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            if (pieceFlash.active) pieceFlash.destroy();
+          },
+        });
+      }
+    }
+
+    // 2. Warm golden radial glow + crisp luminous core flash
+    const glowKey = this.scene.textures.exists('checkpoint_glow')
+      ? 'checkpoint_glow'
+      : this.scene.textures.exists('flame_aura_glow')
+        ? 'flame_aura_glow'
+        : '';
+    if (glowKey) {
+      const outerGlow = this.scene.add
+        .image(x, y, glowKey)
+        .setTint(0xffda66)
+        .setScale(0.75 * scaleFactor)
+        .setAlpha(0.95)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.dragLayer.add(outerGlow);
+      this.scene.tweens.add({
+        targets: outerGlow,
+        scaleX: 2.3 * scaleFactor,
+        scaleY: 2.3 * scaleFactor,
+        alpha: 0,
+        duration: 460,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          if (outerGlow.active) outerGlow.destroy();
+        },
+      });
+
+      const innerCore = this.scene.add
+        .image(x, y, glowKey)
+        .setTint(0xfffbe0)
+        .setScale(0.45 * scaleFactor)
+        .setAlpha(0.95)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.dragLayer.add(innerCore);
+      this.scene.tweens.add({
+        targets: innerCore,
+        scaleX: 1.35 * scaleFactor,
+        scaleY: 1.35 * scaleFactor,
+        alpha: 0,
+        duration: 260,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (innerCore.active) innerCore.destroy();
+        },
+      });
+    }
+
+    // 3. Expanding golden halo ring
+    if (this.scene.textures.exists('flame_ring_tex')) {
+      const ring = this.scene.add
+        .image(x, y, 'flame_ring_tex')
+        .setTint(0xffe88c)
+        .setScale(0.32 * scaleFactor)
+        .setAlpha(0.78)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.dragLayer.add(ring);
+      this.scene.tweens.add({
+        targets: ring,
+        scaleX: 1.75 * scaleFactor,
+        scaleY: 1.75 * scaleFactor,
+        alpha: 0,
+        duration: 380,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (ring.active) ring.destroy();
+        },
+      });
+    }
+
+    // 4. Layered golden & white starburst particles
+    const starKey = this.scene.textures.exists('magic_star_4pt') ? 'magic_star_4pt' : 'sparkle_px';
+    const dustKey = this.scene.textures.exists('sparkle_px') ? 'sparkle_px' : starKey;
+    if (!this.scene.textures.exists(starKey)) return;
+
+    const tints = [0xffffff, 0xfff3b0, 0xffd75e, 0xffe484];
+    const count = 15;
+    for (let i = 0; i < count; i++) {
+      const isPrimaryStar = i < 9;
+      const texKey = isPrimaryStar ? starKey : dustKey;
+      const ang = (i / count) * Math.PI * 2 + Phaser.Math.FloatBetween(-0.22, 0.22);
+      const startR = Phaser.Math.FloatBetween(4, 18) * scaleFactor;
+      const dist = Phaser.Math.FloatBetween(isPrimaryStar ? 38 : 28, isPrimaryStar ? 96 : 74) * scaleFactor;
+      const startScale = (isPrimaryStar ? Phaser.Math.FloatBetween(0.36, 0.68) : Phaser.Math.FloatBetween(0.35, 0.6)) * scaleFactor;
       const sp = this.scene.add
-        .image(x, y, key)
-        .setScale(Phaser.Math.FloatBetween(0.22, 0.44))
+        .image(x + Math.cos(ang) * startR, y + Math.sin(ang) * startR, texKey)
+        .setTint(tints[i % tints.length])
+        .setScale(startScale * 0.45)
+        .setAlpha(1)
         .setBlendMode(Phaser.BlendModes.ADD);
       this.dragLayer.add(sp);
+
       this.scene.tweens.add({
         targets: sp,
         x: x + Math.cos(ang) * dist,
-        y: y + Math.sin(ang) * dist,
-        alpha: 0,
-        scaleX: 0.05,
-        scaleY: 0.05,
-        angle: Phaser.Math.FloatBetween(-90, 90),
-        duration: Phaser.Math.Between(280, 460),
+        y: y + Math.sin(ang) * dist - Phaser.Math.FloatBetween(4, 16) * scaleFactor,
+        scaleX: startScale,
+        scaleY: startScale,
+        angle: Phaser.Math.FloatBetween(-120, 120),
+        duration: Phaser.Math.Between(140, 210),
         ease: 'Quad.easeOut',
         onComplete: () => {
-          if (sp.active) sp.destroy();
+          if (!sp.active) return;
+          this.scene.tweens.add({
+            targets: sp,
+            alpha: 0,
+            scaleX: 0.04,
+            scaleY: 0.04,
+            angle: sp.angle + Phaser.Math.FloatBetween(-60, 60),
+            duration: Phaser.Math.Between(220, 380),
+            ease: 'Quad.easeIn',
+            onComplete: () => {
+              if (sp.active) sp.destroy();
+            },
+          });
         },
       });
     }
@@ -2736,8 +3900,66 @@ export class DungeonController {
         );
         return;
       }
+
+      // Disambiguate horizontal tray swipe-scroll vs pulling a puzzle piece up out of the tray
+      if (this.pendingTrayGesture && this.pendingTrayGesture.pointerId === pointer.id) {
+        const pending = this.pendingTrayGesture;
+        const worldPos = this.getPointerWorldPos(pointer);
+        const dx = worldPos.x - pending.startX;
+        const dy = worldPos.y - pending.startY;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+        const threshold = pending.wasTouch ? 10 : 8;
+
+        // 1. Predominantly horizontal movement -> lock into smooth tray scroll immediately, canceling piece pickup
+        if (this.trayMaxScrollX > 1 && absDx >= threshold && absDx > absDy * 0.9) {
+          this.cancelPendingTrayGesture();
+          const now = performance.now();
+          const dtSec = Math.max(0.008, (now - pending.startTime) / 1000);
+          this.trayDragScroll = {
+            pointerId: pointer.id,
+            startX: pending.startX,
+            startScrollX: pending.startScrollX,
+            lastX: worldPos.x,
+            lastTime: now,
+            velocityX: -dx / dtSec,
+          };
+          this.trayScrollX = Phaser.Math.Clamp(
+            pending.startScrollX - dx,
+            0,
+            this.trayMaxScrollX
+          );
+          this.layoutTrayItemPositions(false);
+          return;
+        }
+
+        // 2. Predominantly upward movement toward the puzzle board -> pick up the piece immediately
+        if (dy <= -threshold && absDy >= absDx * 1.1) {
+          this.cancelPendingTrayGesture();
+          this.beginPieceDrag(pending.id, pointer);
+          return;
+        }
+
+        // 3. Downward slide away from the board -> cancel hold timer so it won't accidentally grab a piece
+        if (dy >= threshold * 1.35 && absDy > absDx) {
+          if (this.trayHoldTimer) {
+            this.trayHoldTimer.remove(false);
+            this.trayHoldTimer = undefined;
+          }
+        }
+        return;
+      }
+
       if (this.trayDragScroll && this.trayDragScroll.pointerId === pointer.id) {
         const worldPos = this.getPointerWorldPos(pointer);
+        const now = performance.now();
+        const dtSec = Math.max(0.006, (now - this.trayDragScroll.lastTime) / 1000);
+        const stepDx = worldPos.x - this.trayDragScroll.lastX;
+        const instVel = -stepDx / dtSec;
+        this.trayDragScroll.velocityX = this.trayDragScroll.velocityX * 0.45 + instVel * 0.55;
+        this.trayDragScroll.lastX = worldPos.x;
+        this.trayDragScroll.lastTime = now;
+
         const dx = worldPos.x - this.trayDragScroll.startX;
         this.trayScrollX = Phaser.Math.Clamp(
           this.trayDragScroll.startScrollX - dx,
@@ -2757,10 +3979,18 @@ export class DungeonController {
           this.pulseOverviewIcon(true);
         }
       }
+      if (this.pendingTrayGesture && this.pendingTrayGesture.pointerId === pointer.id) {
+        this.cancelPendingTrayGesture();
+      }
       if (this.dragging && this.dragging.pointerId === pointer.id) {
         this.finishPieceDrag(pointer);
       }
       if (this.trayDragScroll && this.trayDragScroll.pointerId === pointer.id) {
+        const elapsedSinceMove = performance.now() - this.trayDragScroll.lastTime;
+        this.trayScrollVelocity =
+          elapsedSinceMove < 140
+            ? Phaser.Math.Clamp(this.trayDragScroll.velocityX, -2400, 2400)
+            : 0;
         this.trayDragScroll = null;
       }
     };
@@ -2769,6 +3999,7 @@ export class DungeonController {
       if (this.viewMode !== 'assembling') return;
       const d = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
       if (Math.abs(d) > 0.5) {
+        this.trayScrollVelocity = 0;
         this.trayScrollX = Phaser.Math.Clamp(this.trayScrollX + d * 0.7, 0, this.trayMaxScrollX);
         this.layoutTrayItemPositions(false);
       }
@@ -2776,12 +4007,15 @@ export class DungeonController {
 
     this.gameOutListener = () => {
       this.cancelIconCheat();
+      this.cancelPendingTrayGesture();
       this.trayDragScroll = null;
     };
 
     this.domCancelListener = () => {
       this.cancelIconCheat();
+      this.cancelPendingTrayGesture();
       this.trayDragScroll = null;
+      this.trayScrollVelocity = 0;
       if (this.dragging) {
         this.finishPieceDrag();
       }

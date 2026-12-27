@@ -18,8 +18,13 @@ import {
   buildCharacterUpgradePanel,
   type CharacterUpgradeTab,
 } from './CharacterUpgradePanel';
-import { playProceduralStonePlace } from '../audio';
+import {
+  playProceduralStonePlace,
+  playProceduralStoneSlabDrop,
+  playProceduralSwordFanfare,
+} from '../audio';
 import { DungeonController } from './DungeonController';
+import { LevelEditorController } from './LevelEditorController';
 import { StoriesController } from './StoriesController';
 
 const SCREEN_DIM_COLOR = 0x061016;
@@ -412,6 +417,7 @@ export class HudScene extends Phaser.Scene {
   private overlayContainer!: Phaser.GameObjects.Container;
   private storiesController?: StoriesController;
   private dungeonController?: DungeonController;
+  private editorController?: LevelEditorController;
   private toastText!: Phaser.GameObjects.Text;
 
   // Center-screen Level Title Intro
@@ -699,6 +705,15 @@ export class HudScene extends Phaser.Scene {
       onSwordClaimed: () => gameBus.emit('ui:dungeon-sword-claimed'),
       onBackToTitle: () => gameBus.emit('ui:back-to-title'),
     });
+    this.editorController = new LevelEditorController(this, this.overlayContainer, {
+      makeBackButton: (vw, vh, compact, onClick) =>
+        this.makeSelectorGlassBackButton(vw, vh, compact, onClick),
+      computeTopHudMetrics: (vw, vh, compact) => this.computeSelectorTopHudMetrics(vw, vh, compact),
+      playSfx: (key, volume = 0.5) => this.playUiSfx(key, volume),
+      showToast: (msg, color) => this.onHudToast(msg, color),
+      onTestLevel: (level) => gameBus.emit('ui:test-custom-level', level),
+      onBackToSelector: () => gameBus.emit('ui:open-selector'),
+    });
 
     this.createTopHud();
     this.createLevelIntro();
@@ -783,6 +798,8 @@ export class HudScene extends Phaser.Scene {
       this.storiesController = undefined;
       this.dungeonController?.resetSessionOnExit();
       this.dungeonController = undefined;
+      this.editorController?.destroy();
+      this.editorController = undefined;
       this.titleAnimState = null;
       this.levelCompleteAnimState = null;
       this.selectorDizzyAnim = null;
@@ -798,6 +815,11 @@ export class HudScene extends Phaser.Scene {
     this.refreshHudValues();
     this.relayout();
     this.renderOverlay();
+    const refreshEditor = (key: string) => {
+      if (key.startsWith('bg_level_') && this.hudState.screen === 'editor') this.editorController?.refreshBackground();
+    };
+    this.textures.on(Phaser.Textures.Events.ADD, refreshEditor);
+    this.events.once('shutdown', () => this.textures.off(Phaser.Textures.Events.ADD, refreshEditor));
     performance.mark('menu-ready');
     this.game.events.once(Phaser.Core.Events.POST_RENDER, this.preloadExtraEpisodeBosses, this);
     this.events.once('shutdown', () => {
@@ -825,6 +847,10 @@ export class HudScene extends Phaser.Scene {
     }
     if (this.hudState.screen === 'dungeon') {
       this.dungeonController?.update(dt);
+      return;
+    }
+    if (this.hudState.screen === 'editor') {
+      this.editorController?.update(dt);
       return;
     }
 
@@ -1139,35 +1165,45 @@ export class HudScene extends Phaser.Scene {
     ctx.clearRect(0, 0, w, h);
 
     ctx.save();
-    // Clip strictly to the sword blade polygon mapped from 1920x1080 [800..1064] x [594..732]
+    // Clip strictly to the new sword blade polygon mapped from 2600x1440 [1154..1414] x [777..911]
     ctx.beginPath();
-    ctx.moveTo(8, 96); // hilt top
-    ctx.lineTo(207, 3); // tip shoulder top
-    ctx.lineTo(252, 7); // blade tip
-    ctx.lineTo(218, 53); // tip shoulder bottom
-    ctx.lineTo(22, 124); // hilt bottom
+    ctx.moveTo(2.0, 97.4); // hilt top (1156, 879)
+    ctx.lineTo(202.8, 1.9); // top shoulder (1360, 779)
+    ctx.lineTo(254.0, 1.9); // blade tip (1412, 779)
+    ctx.lineTo(222.5, 38.2); // bottom shoulder (1380, 817)
+    ctx.lineTo(15.8, 126.1); // hilt bottom (1170, 909)
+    ctx.lineTo(21.7, 113.7); // crossguard lower edge (1176, 896)
+    ctx.lineTo(27.6, 102.2); // crossguard center point (1182, 884)
+    ctx.lineTo(14.8, 101.3); // crossguard upper edge (1169, 883)
     ctx.closePath();
     ctx.clip();
 
-    // Sweep diagonal specular glint from hilt (bottom-left) to tip (top-right)
-    const bandX = -48 + progress * (w + 96);
-    const bandY = h * 0.78 - progress * (h * 0.56);
-    ctx.translate(bandX, bandY);
-    ctx.rotate(0.45);
+    // Sweep crisp specular glint along the blade axis from hilt (bottom-left) to tip (top-right)
+    const startX = -34;
+    const startY = 128;
+    const endX = 294;
+    const endY = -16;
+    const bandX = startX + progress * (endX - startX);
+    const bandY = startY + progress * (endY - startY);
 
-    const mainHalfW = 28;
+    ctx.save();
+    ctx.translate(bandX, bandY);
+    // Perpendicular-angled across the -24 deg up-right blade
+    ctx.rotate(-0.36);
+
+    const mainHalfW = 26;
     const mainGrad = ctx.createLinearGradient(-mainHalfW, 0, mainHalfW, 0);
     mainGrad.addColorStop(0, 'rgba(220, 248, 255, 0)');
-    mainGrad.addColorStop(0.3, 'rgba(235, 252, 255, 0.45)');
+    mainGrad.addColorStop(0.28, 'rgba(235, 252, 255, 0.48)');
     mainGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.98)');
-    mainGrad.addColorStop(0.7, 'rgba(235, 252, 255, 0.45)');
+    mainGrad.addColorStop(0.72, 'rgba(235, 252, 255, 0.48)');
     mainGrad.addColorStop(1, 'rgba(220, 248, 255, 0)');
     ctx.fillStyle = mainGrad;
     ctx.fillRect(-mainHalfW, -h * 1.4, mainHalfW * 2, h * 2.8);
 
     // Secondary narrow specular streak trailing behind the main glint
-    const trailOffset = -30;
-    const trailHalfW = 7;
+    const trailOffset = -28;
+    const trailHalfW = 6.5;
     const trailGrad = ctx.createLinearGradient(
       trailOffset - trailHalfW,
       0,
@@ -1175,10 +1211,23 @@ export class HudScene extends Phaser.Scene {
       0
     );
     trailGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    trailGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.65)');
+    trailGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.68)');
     trailGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = trailGrad;
     ctx.fillRect(trailOffset - trailHalfW, -h * 1.4, trailHalfW * 2, h * 2.8);
+    ctx.restore();
+
+    // Subtle specular catch-light along the central diamond bevel ridge
+    const ridgeGlow = ctx.createRadialGradient(bandX, bandY, 2, bandX, bandY, 52);
+    ridgeGlow.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+    ridgeGlow.addColorStop(0.5, 'rgba(225, 250, 255, 0.25)');
+    ridgeGlow.addColorStop(1, 'rgba(225, 250, 255, 0)');
+    ctx.strokeStyle = ridgeGlow;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(27.6, 102.2);
+    ctx.lineTo(254.0, 1.9);
+    ctx.stroke();
 
     ctx.restore();
     sheenTex.refresh();
@@ -1598,7 +1647,11 @@ export class HudScene extends Phaser.Scene {
     gameBus.emit('ui:unlock-audio');
     const eff = this.getScaledSfxVolume(volume);
     if (this.hudState.muted || eff <= 0.001) return;
-    if (key === 'sfx_stone_place') {
+    if (
+      key === 'sfx_stone_place' ||
+      key === 'sfx_sword_fanfare' ||
+      key === 'sfx_stone_slab_drop'
+    ) {
       const ctx = (this.sound as unknown as { context?: AudioContext }).context;
       if (ctx) {
         if (ctx.state === 'suspended') {
@@ -1606,7 +1659,13 @@ export class HudScene extends Phaser.Scene {
         }
         if (ctx.state === 'running') {
           try {
-            playProceduralStonePlace(ctx, eff);
+            if (key === 'sfx_sword_fanfare') {
+              playProceduralSwordFanfare(ctx, eff);
+            } else if (key === 'sfx_stone_slab_drop') {
+              playProceduralStoneSlabDrop(ctx, eff);
+            } else {
+              playProceduralStonePlace(ctx, eff);
+            }
           } catch {
             // Ignore audio synthesis errors before unlock
           }
@@ -4028,6 +4087,9 @@ export class HudScene extends Phaser.Scene {
     if (this.hudState.screen !== 'dungeon') {
       this.dungeonController?.resetSessionOnExit();
     }
+    if (this.hudState.screen !== 'editor') {
+      this.editorController?.resetViewOnClose();
+    }
     this.overlayContainer.removeAll(true);
     const s = this.hudState;
     if (s.screen === 'playing') return;
@@ -4046,6 +4108,11 @@ export class HudScene extends Phaser.Scene {
 
     if (s.screen === 'dungeon') {
       this.dungeonController?.render(s, vw, vh);
+      return;
+    }
+
+    if (s.screen === 'editor') {
+      this.editorController?.render(vw, vh, compact, s);
       return;
     }
 
@@ -4215,9 +4282,9 @@ export class HudScene extends Phaser.Scene {
           }
         }
         if (this.textures.exists('title_sword_sheen')) {
-          // Matches sword blade bounding box [1140..1392] x [789..921] in 2600x1440 image space
-          const swCenterNx = 1266 / 2600;
-          const swCenterNy = 855 / 1440;
+          // Matches new sword blade bounding box [1154..1414] x [777..911] in 2600x1440 image space
+          const swCenterNx = 1284 / 2600;
+          const swCenterNy = 844 / 1440;
           swordSheenImg = this.add
             .image(
               (swCenterNx - 0.5) * dispW,
@@ -4225,7 +4292,7 @@ export class HudScene extends Phaser.Scene {
               'title_sword_sheen'
             )
             .setOrigin(0.5)
-            .setDisplaySize((252 / 2600) * dispW, (132 / 1440) * dispH)
+            .setDisplaySize((260 / 2600) * dispW, (134 / 1440) * dispH)
             .setBlendMode(Phaser.BlendModes.ADD)
             .setAlpha(0)
             .setVisible(false);
@@ -4240,8 +4307,8 @@ export class HudScene extends Phaser.Scene {
         if (swordFlashKey) {
           const isStarTex = swordFlashKey === 'title_star_flash';
           swordFlashBaseScale = (isStarTex ? 0.88 : 1.35) * bgScale;
-          const tipNx = 1427 / 2658;
-          const tipNy = 806 / 1472;
+          const tipNx = 1413 / 2600;
+          const tipNy = 779 / 1440;
           swordFlashImg = this.add
             .image((tipNx - 0.5) * dispW, (tipNy - 0.5) * dispH, swordFlashKey)
             .setTint(0xf2ffff)
@@ -4562,7 +4629,7 @@ export class HudScene extends Phaser.Scene {
 
       const verFontSize = compact ? 13 : 15;
       const versionLabel = this.add
-        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 1.09', {
+        .text(compact ? 14 : 20, vh - (compact ? 8 : 14), 'ver 1.15', {
           fontFamily: "'Baloo Cyrillic', sans-serif",
           fontStyle: '400',
           fontSize: `${verFontSize}px`,
@@ -5960,8 +6027,100 @@ export class HudScene extends Phaser.Scene {
         children.push(makeEpisodeArrow(1, rightArrowX, arrowY, arrowH));
       }
 
-      // Top-right HUD (coin pill + back button) added last so it stays above everything
-      children.push(coinHudContainer, backContainer);
+      // Level Editor button ("Редактор" / "Editor") anchored cleanly to the top HUD row
+      const editorBtnH = Math.max(44, Math.round(hudControlH * 0.88));
+      const coinPillActualW = Math.max(Math.round(220 * pillScale), Math.round((pillBg.width || 343) * pillScale));
+      const coinPillLeftX = coinPillRight - coinPillActualW;
+      const editorGap = Math.max(10, Math.round(coinBarGap * 0.8));
+      let editorBtnW = Math.max(108, Math.min(compact ? 132 : 186, Math.round(editorBtnH * 2.55)));
+      let editorBtnX: number;
+      if (!portrait) {
+        const minClearLeft = sx(1182) + 10;
+        const maxRight = coinPillLeftX - editorGap;
+        const availSlotW = maxRight - minClearLeft;
+        if (availSlotW >= 96) {
+          editorBtnW = Math.min(editorBtnW, Math.floor(availSlotW));
+          editorBtnX = Math.round(maxRight - editorBtnW * 0.5);
+        } else {
+          editorBtnX = Math.round(insets.left + Math.max(12, Math.round(vw * 0.02)) + editorBtnW * 0.5);
+        }
+      } else {
+        const leftEdge = insets.left + Math.max(10, Math.round(vw * 0.024));
+        const maxAvailW = Math.max(96, coinPillLeftX - editorGap - leftEdge);
+        editorBtnW = Math.min(editorBtnW, Math.floor(maxAvailW));
+        editorBtnX = Math.round(leftEdge + editorBtnW * 0.5);
+      }
+
+      const editorBtn = this.add.container(editorBtnX, hudRowY);
+      if (this.textures.exists('settings_btn_orange')) {
+        const btnImg = this.add
+          .image(0, 0, 'settings_btn_orange')
+          .setOrigin(0.5)
+          .setDisplaySize(editorBtnW, editorBtnH);
+        editorBtn.add(btnImg);
+      } else {
+        const btnGfx = this.add.graphics();
+        btnGfx.fillStyle(0xd97b1e, 0.96);
+        btnGfx.fillRoundedRect(-editorBtnW * 0.5, -editorBtnH * 0.5, editorBtnW, editorBtnH, Math.round(editorBtnH * 0.32));
+        btnGfx.lineStyle(2, 0xffe49e, 1);
+        btnGfx.strokeRoundedRect(-editorBtnW * 0.5, -editorBtnH * 0.5, editorBtnW, editorBtnH, Math.round(editorBtnH * 0.32));
+        editorBtn.add(btnGfx);
+      }
+      const editorFontPx = Math.max(14, Math.min(24, Math.round(editorBtnH * 0.42)));
+      const editorLbl = this.add
+        .text(0, -1, t.selectorEditorBtn, {
+          fontFamily: "'Baloo Cyrillic', sans-serif",
+          fontStyle: '400',
+          fontSize: `${editorFontPx}px`,
+          color: '#ffffff',
+          stroke: '#4e2208',
+          strokeThickness: Math.max(2, Math.round(editorFontPx * 0.16)),
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setShadow(0, 2, 'rgba(0, 0, 0, 0.48)', 3, false, true);
+      if (editorLbl.width > editorBtnW - 18 && editorLbl.width > 0) {
+        editorLbl.setScale((editorBtnW - 18) / editorLbl.width);
+      }
+      editorBtn.add(editorLbl);
+      editorBtn.setSize(Math.max(44, editorBtnW), Math.max(44, editorBtnH));
+      editorBtn.setInteractive({ useHandCursor: true });
+
+      let editorPressed = false;
+      let editorNavigating = false;
+      editorBtn.on('pointerover', () => {
+        if (editorPressed || editorNavigating) return;
+        this.tweens.killTweensOf(editorBtn);
+        this.tweens.add({ targets: editorBtn, scaleX: 1.06, scaleY: 1.06, duration: 85, ease: 'Quad.easeOut' });
+      });
+      editorBtn.on('pointerout', () => {
+        editorPressed = false;
+        if (editorNavigating) return;
+        this.tweens.killTweensOf(editorBtn);
+        this.tweens.add({ targets: editorBtn, scaleX: 1, scaleY: 1, duration: 95, ease: 'Quad.easeOut' });
+      });
+      editorBtn.on('pointerdown', () => {
+        if (editorNavigating) return;
+        editorPressed = true;
+        this.touchInputBlockUntil = Math.max(this.touchInputBlockUntil, performance.now() + 260);
+        this.tweens.killTweensOf(editorBtn);
+        this.tweens.add({ targets: editorBtn, scaleX: 0.88, scaleY: 0.88, duration: 55, ease: 'Quad.easeOut' });
+      });
+      editorBtn.on('pointerup', () => {
+        if (!editorPressed || editorNavigating) return;
+        editorPressed = false;
+        editorNavigating = true;
+        this.tweens.killTweensOf(editorBtn);
+        this.tweens.add({ targets: editorBtn, scaleX: 1, scaleY: 1, duration: 85, ease: 'Back.easeOut' });
+        this.time.delayedCall(80, () => {
+          if (this.hudState.screen === 'selector') {
+            gameBus.emit('ui:open-editor');
+          }
+        });
+      });
+
+      // Top-right HUD (editor button + coin pill + back button) added last so it stays above everything
+      children.push(editorBtn, coinHudContainer, backContainer);
 
       this.overlayContainer.add(children);
 
@@ -6304,8 +6463,8 @@ export class HudScene extends Phaser.Scene {
         cx - btnSpacing,
         btnRowY,
         'pause_btn_selector',
-        t.levelSettingsSelector,
-        () => gameBus.emit('ui:exit-to-selector')
+        s.isCustomLevel ? t.editorReturnBtn : t.levelSettingsSelector,
+        () => gameBus.emit(s.isCustomLevel ? 'ui:return-to-editor' : 'ui:exit-to-selector')
       );
       buildCircularActionBtn(
         cx,
@@ -6332,7 +6491,8 @@ export class HudScene extends Phaser.Scene {
     if (s.screen === 'level_clear') {
       this.ensureLevelCompleteEffectTextures();
 
-      const isBossLevel = Boolean(getLevelDef(s.episodeIndex, s.levelIndex)?.boss) || s.levelIndex + 1 === 15;
+      const isBossLevel =
+        !s.isCustomLevel && (Boolean(getLevelDef(s.episodeIndex, s.levelIndex)?.boss) || s.levelIndex + 1 === 15);
 
       const dim = this.add
         .rectangle(cx, cy, vw, vh, LEVEL_COMPLETE_DIM_COLOR, LEVEL_COMPLETE_DIM_ALPHA)
@@ -7071,16 +7231,16 @@ export class HudScene extends Phaser.Scene {
         790,
         982,
         'pause_btn_selector',
-        t.modalClearSelectorBtn,
-        () => gameBus.emit('ui:exit-to-selector')
+        s.isCustomLevel ? t.editorReturnBtn : t.modalClearSelectorBtn,
+        () => gameBus.emit(s.isCustomLevel ? 'ui:return-to-editor' : 'ui:exit-to-selector')
       );
       buildCircularLevelCompleteButton(
         1476,
         790,
         982,
-        'pause_btn_resume',
-        t.modalClearNextBtn,
-        () => gameBus.emit('ui:next-level')
+        s.isCustomLevel ? 'lf_btn_restart' : 'pause_btn_resume',
+        s.isCustomLevel ? t.editorReplayBtn : t.modalClearNextBtn,
+        () => gameBus.emit(s.isCustomLevel ? 'ui:restart-game' : 'ui:next-level')
       );
 
       // Smooth subtle entrance for the whole window
@@ -7412,8 +7572,8 @@ export class HudScene extends Phaser.Scene {
         790,
         982,
         'pause_btn_selector',
-        t.modalFailSelectorBtn,
-        () => gameBus.emit('ui:exit-to-selector')
+        s.isCustomLevel ? t.editorReturnBtn : t.modalFailSelectorBtn,
+        () => gameBus.emit(s.isCustomLevel ? 'ui:return-to-editor' : 'ui:exit-to-selector')
       );
       buildCircularFailButton(
         1476,

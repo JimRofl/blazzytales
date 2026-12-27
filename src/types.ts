@@ -3,6 +3,7 @@ import type { Language } from './i18n';
 export type ScreenState =
   | 'title'
   | 'selector'
+  | 'editor'
   | 'settings'
   | 'stories'
   | 'dungeon'
@@ -95,6 +96,7 @@ export interface HudState {
   levelClearRunId?: number;
   levelFailPose?: number;
   levelFailRunId?: number;
+  isCustomLevel?: boolean;
 }
 
 export interface GameHandle {
@@ -142,6 +144,7 @@ export interface GameHandle {
   loadLevel(index: number): void;
   selectEpisode(episodeIndex: number): void;
   openSelector(): void;
+  openEditor?(): void;
   openSettings(): void;
   openLevelSettings?(): void;
   openStories(): void;

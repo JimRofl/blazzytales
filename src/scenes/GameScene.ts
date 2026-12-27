@@ -254,6 +254,19 @@ interface SecretWallRuntime {
   currentAlpha: number;
 }
 
+interface ClimbRopeRuntime {
+  x: number;
+  topY: number;
+  bottomY: number;
+}
+
+interface ThornPitRuntime {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 interface HeartDropRuntime {
   sprite: Phaser.Physics.Arcade.Image;
   age: number;
@@ -445,6 +458,9 @@ export class GameScene extends Phaser.Scene {
   private runStepAlt = false;
   private landAnimTimer = 0;
   private runStopping = false;
+  private isClimbingRope = false;
+  private activeRope: ClimbRopeRuntime | null = null;
+  private ropeReleaseCooldown = 0;
 
   // Input
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -452,6 +468,7 @@ export class GameScene extends Phaser.Scene {
     a: Phaser.Input.Keyboard.Key;
     d: Phaser.Input.Keyboard.Key;
     w: Phaser.Input.Keyboard.Key;
+    s: Phaser.Input.Keyboard.Key;
     space: Phaser.Input.Keyboard.Key;
     f: Phaser.Input.Keyboard.Key;
     x: Phaser.Input.Keyboard.Key;
@@ -473,6 +490,9 @@ export class GameScene extends Phaser.Scene {
   private platformGroup?: Phaser.Physics.Arcade.StaticGroup;
   private solidWallGroup?: Phaser.Physics.Arcade.StaticGroup;
   private secretWalls: SecretWallRuntime[] = [];
+  private climbRopes: ClimbRopeRuntime[] = [];
+  private thornPits: ThornPitRuntime[] = [];
+  private staticCoinGroup?: Phaser.Physics.Arcade.Group;
   private startPlatformImgs: Phaser.GameObjects.Image[] = [];
   private startPlatformCollider?: Phaser.GameObjects.Zone;
   private startPlatformBounds?: { minX: number; maxX: number; y: number };
@@ -512,12 +532,17 @@ export class GameScene extends Phaser.Scene {
 
   // Resize & event handlers
   private resizeHandler?: () => void;
+  private customLevelDef: LevelDef | null = null;
+  private isCustomLevel = false;
 
   constructor() {
     super({ key: 'GameScene' });
   }
 
   private getCurrentLevel(idx = this.levelIndex): LevelDef {
+    if (this.isCustomLevel && this.customLevelDef) {
+      return this.customLevelDef;
+    }
     return getLevelDef(this.episodeIndex, idx);
   }
 
@@ -644,6 +669,9 @@ export class GameScene extends Phaser.Scene {
     this.runStepAlt = false;
     this.landAnimTimer = 0;
     this.runStopping = false;
+    this.isClimbingRope = false;
+    this.activeRope = null;
+    this.ropeReleaseCooldown = 0;
 
     this.bgImage = undefined;
     this.bgSky = undefined;
@@ -655,6 +683,9 @@ export class GameScene extends Phaser.Scene {
     this.platformGroup = undefined;
     this.solidWallGroup = undefined;
     this.secretWalls = [];
+    this.climbRopes = [];
+    this.thornPits = [];
+    this.staticCoinGroup = undefined;
     this.startPlatformImgs = [];
     this.startPlatformCollider = undefined;
     this.startPlatformBounds = undefined;
@@ -777,6 +808,12 @@ export class GameScene extends Phaser.Scene {
     this.platformGroup = undefined;
     this.solidWallGroup = undefined;
     this.secretWalls = [];
+    this.climbRopes = [];
+    this.thornPits = [];
+    this.staticCoinGroup = undefined;
+    this.isClimbingRope = false;
+    this.activeRope = null;
+    this.ropeReleaseCooldown = 0;
     this.startPlatformImgs = [];
     this.startPlatformCollider = undefined;
     this.startPlatformBounds = undefined;
@@ -1245,6 +1282,7 @@ export class GameScene extends Phaser.Scene {
       a: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
       d: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
       w: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      s: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
       space: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
       f: kb.addKey(Phaser.Input.Keyboard.KeyCodes.F),
       x: kb.addKey(Phaser.Input.Keyboard.KeyCodes.X),
@@ -1591,9 +1629,29 @@ export class GameScene extends Phaser.Scene {
     this.buyFlameUpgrade(id);
   };
 
+  private onUiOpenEditor = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.55);
+    this.openEditor();
+  };
+
+  private onUiTestCustomLevel = (level: LevelDef): void => {
+    this.audio.unlockAndStartBgm();
+    this.testCustomLevel(level);
+  };
+
+  private onUiReturnToEditor = (): void => {
+    this.audio.unlockAndStartBgm();
+    this.audio.playSfx('sfx_click', 0.5);
+    this.openEditor();
+  };
+
   private bindUiEvents(): void {
     gameBus.on('ui:start', this.onUiStart);
     gameBus.on('ui:open-selector', this.onUiOpenSelector);
+    gameBus.on('ui:open-editor', this.onUiOpenEditor);
+    gameBus.on('ui:test-custom-level', this.onUiTestCustomLevel);
+    gameBus.on('ui:return-to-editor', this.onUiReturnToEditor);
     gameBus.on('ui:open-settings', this.onUiOpenSettings);
     gameBus.on('ui:open-stories', this.onUiOpenStories);
     gameBus.on('ui:open-dungeon', this.onUiOpenDungeon);
@@ -1631,6 +1689,9 @@ export class GameScene extends Phaser.Scene {
   private unbindUiEvents(): void {
     gameBus.off('ui:start', this.onUiStart);
     gameBus.off('ui:open-selector', this.onUiOpenSelector);
+    gameBus.off('ui:open-editor', this.onUiOpenEditor);
+    gameBus.off('ui:test-custom-level', this.onUiTestCustomLevel);
+    gameBus.off('ui:return-to-editor', this.onUiReturnToEditor);
     gameBus.off('ui:open-settings', this.onUiOpenSettings);
     gameBus.off('ui:open-stories', this.onUiOpenStories);
     gameBus.off('ui:open-dungeon', this.onUiOpenDungeon);
@@ -1669,7 +1730,11 @@ export class GameScene extends Phaser.Scene {
     if (this.screen === 'title') {
       this.onUiOpenSelector();
     } else if (this.screen === 'level_clear') {
-      this.onUiNextLevel();
+      if (this.isCustomLevel) {
+        this.restartCurrentLevel();
+      } else {
+        this.onUiNextLevel();
+      }
     } else if (this.screen === 'victory') {
       if (this.episodeIndex + 1 < EPISODE_COUNT) {
         this.onUiNextLevel();
@@ -1701,7 +1766,7 @@ export class GameScene extends Phaser.Scene {
       this.audio.setBgmTrack('bgm_stories', 0.26, 420);
       return;
     }
-    if (this.screen === 'selector') {
+    if (this.screen === 'selector' || this.screen === 'editor') {
       this.audio.setBgmTrack('bgm_selector', 0.36, 360);
       return;
     }
@@ -1863,6 +1928,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private openSelector(): void {
+    this.isCustomLevel = false;
     if (!this.ensurePack('selector', () => this.openSelector())) return;
     const epProg = this.getEpisodeProgress();
     if (getEpisodeCollectedStars(epProg) >= EPISODE_STARS_TOTAL && !epProg.chestOpened) {
@@ -1871,6 +1937,23 @@ export class GameScene extends Phaser.Scene {
     this.setScreen('selector');
     const levelFiles = this.packFiles.get('level');
     if (levelFiles?.keys.size) this.prioritize(levelFiles.keys);
+  }
+
+  private openEditor(): void {
+    if (!this.ensurePack('level', () => this.openEditor())) return;
+    this.isCustomLevel = false;
+    this.setScreen('editor');
+  }
+
+  private testCustomLevel(level: LevelDef): void {
+    if (!this.ensurePack('level', () => this.testCustomLevel(level))) return;
+    if (!this.bgImage) this.createParallaxBackground();
+    this.customLevelDef = level;
+    this.isCustomLevel = true;
+    this.lives = this.maxLives;
+    this.enemiesDefeated = 0;
+    this.buildLevel(0);
+    this.setScreen('playing');
   }
 
   private openSettings(): void {
@@ -2026,6 +2109,7 @@ export class GameScene extends Phaser.Scene {
 
   private exitToSelector(): void {
     // Discard current level run state (persisted stars & coins stay saved) and return to selector
+    this.isCustomLevel = false;
     this.lives = this.maxLives;
     this.hasKey = false;
     this.starsCollected = 0;
@@ -2042,12 +2126,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startNewRun(): void {
+    this.isCustomLevel = false;
     this.selectLevel(0);
   }
 
   private selectLevel(idx: number): void {
     if (!this.ensurePack('level', () => this.selectLevel(idx))) return;
     if (!this.bgImage) this.createParallaxBackground();
+    this.isCustomLevel = false;
     const clamped = Phaser.Math.Clamp(idx, 0, LEVELS.length - 1);
     this.lives = this.maxLives;
     this.enemiesDefeated = 0;
@@ -2061,10 +2147,20 @@ export class GameScene extends Phaser.Scene {
     this.lives = this.maxLives;
     this.buildLevel(this.levelIndex);
     this.setScreen('playing');
-    gameBus.emit('hud:level-intro', this.getCurrentLevel().id, this.episodeIndex + 1);
+    if (!this.isCustomLevel) {
+      gameBus.emit('hud:level-intro', this.getCurrentLevel().id, this.episodeIndex + 1);
+    }
   }
 
   private completeCurrentLevel(): void {
+    if (this.isCustomLevel) {
+      this.starsCollected = countStarMaskBits(this.runStarMask & 0b111);
+      this.lastLevelClearPrevStars = 0;
+      this.lastLevelClearTotalStars = this.starsCollected;
+      this.lastLevelClearPose = drawNextLevelCompletePose(this.saveData);
+      this.levelClearRunId += 1;
+      return;
+    }
     const levelNum = this.levelIndex + 1;
     const epProg = this.getEpisodeProgress();
     if (!epProg.completedLevels.includes(levelNum)) {
@@ -2108,6 +2204,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private advanceToNextLevel(): void {
+    if (this.isCustomLevel) {
+      this.restartCurrentLevel();
+      return;
+    }
     const nextIdx = this.levelIndex + 1;
     if (nextIdx >= LEVELS.length) {
       if (this.episodeIndex + 1 < EPISODE_COUNT) {
@@ -2144,6 +2244,11 @@ export class GameScene extends Phaser.Scene {
     this.echidnaNeedles = [];
     this.retractableSpikes = [];
     this.secretWalls = [];
+    this.climbRopes = [];
+    this.thornPits = [];
+    this.isClimbingRope = false;
+    this.activeRope = null;
+    this.ropeReleaseCooldown = 0;
     this.checkpoints = [];
     this.rockDroppers = [];
     this.heartDrops = [];
@@ -2172,6 +2277,7 @@ export class GameScene extends Phaser.Scene {
     if (this.solidWallGroup?.children) this.solidWallGroup.clear(true, true);
     if (this.rockGroup?.children) this.rockGroup.clear(true, true);
     if (this.starGroup?.children) this.starGroup.clear(true, true);
+    if (this.staticCoinGroup?.children) this.staticCoinGroup.clear(true, true);
     this.clearAllActiveFlames();
     if (this.flameMouthGlow?.active) this.flameMouthGlow.destroy();
     this.flameMouthGlow = undefined;
@@ -2189,7 +2295,7 @@ export class GameScene extends Phaser.Scene {
 
     this.hasKey = false;
     const epProg = this.getEpisodeProgress();
-    const savedStarMask = (epProg.levelStarMasks[String(level.id)] ?? 0) & 0b111;
+    const savedStarMask = this.isCustomLevel ? 0 : (epProg.levelStarMasks[String(level.id)] ?? 0) & 0b111;
     this.levelStartStarMask = savedStarMask;
     this.runStarMask = savedStarMask;
     this.starsCollected = countStarMaskBits(savedStarMask);
@@ -2218,6 +2324,9 @@ export class GameScene extends Phaser.Scene {
     this.runStepAlt = false;
     this.landAnimTimer = 0;
     this.runStopping = false;
+    this.isClimbingRope = false;
+    this.activeRope = null;
+    this.ropeReleaseCooldown = 0;
     this.playerPlatformId = null;
     this.playerSamePlatformTimer = 0;
 
@@ -2242,6 +2351,7 @@ export class GameScene extends Phaser.Scene {
     const solidWallGroup = this.physics.add.staticGroup();
     const rockGroup = this.physics.add.group({ allowGravity: true, immovable: false });
     const starGroup = this.physics.add.group({ allowGravity: false, immovable: true });
+    const staticCoinGroup = this.physics.add.group({ allowGravity: false, immovable: true });
     const flameGroup = this.physics.add.group({ allowGravity: false, immovable: false });
     const heartDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
     const coinDropGroup = this.physics.add.group({ allowGravity: true, immovable: false });
@@ -2250,15 +2360,31 @@ export class GameScene extends Phaser.Scene {
     this.solidWallGroup = solidWallGroup;
     this.rockGroup = rockGroup;
     this.starGroup = starGroup;
+    this.staticCoinGroup = staticCoinGroup;
     this.flameGroup = flameGroup;
     this.heartDropGroup = heartDropGroup;
     this.coinDropGroup = coinDropGroup;
     this.needleGroup = needleGroup;
 
-    // 1. Floating Earth Platforms (one-way pass-through from below)
+    // 0. Decorative Scenery Props (ancient shrine arches, hollow tree trunk, etc.)
+    for (const prop of level.sceneryProps ?? []) {
+      if (!this.textures.exists(prop.key)) continue;
+      const img = this.add
+        .image(prop.x, prop.y, prop.key)
+        .setOrigin(prop.originX ?? 0.5, prop.originY ?? 1)
+        .setScale(prop.scale)
+        .setFlipX(Boolean(prop.flipX))
+        .setAlpha(prop.alpha ?? 1)
+        .setDepth(prop.depth ?? 4.5);
+      levelGroup.add(img);
+    }
+
+    // 1. Floating Earth / Stone Ruin / One-Way Wooden Platforms (one-way pass-through from below)
     for (const plat of level.platforms) {
+      const style = plat.style ?? 'earth';
       const blockSpan = 118;
-      const totalWidth = plat.blocks * blockSpan + 6;
+      const totalWidth =
+        style === 'wood' && plat.widthPx ? plat.widthPx : plat.blocks * blockSpan + 6;
       const startX = plat.x - (plat.blocks - 1) * blockSpan * 0.5;
       const blockImgs: Phaser.GameObjects.Image[] = [];
 
@@ -2266,10 +2392,10 @@ export class GameScene extends Phaser.Scene {
       if (plat.extendGroundFill) {
         const leftEdge = plat.x - totalWidth * 0.5 + 4;
         const fillW = totalWidth - 8;
-        const fillTop = plat.y + 44;
+        const fillTop = plat.y + (style === 'ruin' ? 68 : 44);
         const fillH = Math.max(64, level.worldHeight - fillTop + 80);
         const subRect = this.add
-          .rectangle(leftEdge, fillTop, fillW, fillH, 0x3b2a20, 1)
+          .rectangle(leftEdge, fillTop, fillW, fillH, style === 'ruin' ? 0x2a2f2b : 0x3b2a20, 1)
           .setOrigin(0, 0)
           .setDepth(4.2);
         levelGroup.add(subRect);
@@ -2281,24 +2407,56 @@ export class GameScene extends Phaser.Scene {
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
             const tile = this.add
-              .image(leftEdge + c * tileStepX + tileStepX * 0.5, fillTop + r * WALL_TILE_SIZE + WALL_TILE_SIZE * 0.5, 'stone_wall_block')
+              .image(
+                leftEdge + c * tileStepX + tileStepX * 0.5,
+                fillTop + r * WALL_TILE_SIZE + WALL_TILE_SIZE * 0.5,
+                'stone_wall_block'
+              )
               .setOrigin(0.5, 0.5)
               .setScale(tileScaleX, WALL_TILE_SCALE)
-              .setTint(0x7c6a5e)
+              .setTint(style === 'ruin' ? 0x627065 : 0x7c6a5e)
               .setDepth(4.4);
             levelGroup.add(tile);
           }
         }
       }
 
-      for (let i = 0; i < plat.blocks; i++) {
-        const bx = startX + i * blockSpan;
-        const img = this.add.image(bx, plat.y - 8, 'earth_block').setOrigin(0.5, 0).setScale(0.25).setDepth(5);
+      if (style === 'wood' && this.textures.exists('wood_platform')) {
+        const scaleX = totalWidth / 490;
+        const scaleY = Phaser.Math.Clamp(scaleX * 0.88, 0.28, 0.44);
+        const img = this.add
+          .image(plat.x, plat.y - 6, 'wood_platform')
+          .setOrigin(0.5, 0)
+          .setScale(scaleX, scaleY)
+          .setDepth(5.2);
         levelGroup.add(img);
         blockImgs.push(img);
+      } else if (style === 'ruin' && this.textures.exists('ruin_stone_block')) {
+        for (let i = 0; i < plat.blocks; i++) {
+          const bx = startX + i * blockSpan;
+          const img = this.add
+            .image(bx, plat.y - 6, 'ruin_stone_block')
+            .setOrigin(0.5, 0)
+            .setScale(0.285, 0.235)
+            .setDepth(5);
+          levelGroup.add(img);
+          blockImgs.push(img);
+        }
+      } else {
+        for (let i = 0; i < plat.blocks; i++) {
+          const bx = startX + i * blockSpan;
+          const img = this.add
+            .image(bx, plat.y - 8, 'earth_block')
+            .setOrigin(0.5, 0)
+            .setScale(0.25)
+            .setDepth(5);
+          levelGroup.add(img);
+          blockImgs.push(img);
+        }
       }
 
-      const collider = this.add.zone(plat.x, plat.y + 18, totalWidth - 8, 36);
+      const colliderH = style === 'wood' ? 24 : 36;
+      const collider = this.add.zone(plat.x, plat.y + colliderH * 0.5, totalWidth - 8, colliderH);
       this.physics.add.existing(collider, true);
       const body = collider.body as Phaser.Physics.Arcade.StaticBody;
       body.checkCollision.down = false;
@@ -2317,6 +2475,100 @@ export class GameScene extends Phaser.Scene {
           y: plat.y,
         };
       }
+    }
+
+    // 1a. Wooden Suspension Bridges (one-way walkable top)
+    for (const br of level.suspensionBridges ?? []) {
+      if (this.textures.exists('suspension_bridge')) {
+        const sx = br.width / 478;
+        const sy = Phaser.Math.Clamp(sx * 0.85, 0.45, 0.72);
+        const img = this.add
+          .image(br.x, br.y - 18, 'suspension_bridge')
+          .setOrigin(0.5, 0.5)
+          .setScale(sx, sy)
+          .setDepth(5.3);
+        levelGroup.add(img);
+      }
+      const bZone = this.add.zone(br.x, br.y + 12, br.width - 14, 24);
+      this.physics.add.existing(bZone, true);
+      const bBody = bZone.body as Phaser.Physics.Arcade.StaticBody;
+      bBody.checkCollision.down = false;
+      bBody.checkCollision.left = false;
+      bBody.checkCollision.right = false;
+      bBody.checkCollision.up = true;
+      platformGroup.add(bZone);
+      levelGroup.add(bZone);
+    }
+
+    // 1a-2. Climbable Ropes / Vines (scaffolding & hollow tree)
+    for (const rope of level.climbRopes ?? []) {
+      const gfx = this.add.graphics().setDepth(5.8);
+      const topY = rope.topY;
+      const botY = rope.bottomY;
+      // Subtle dark outline
+      gfx.lineStyle(9, 0x3b2412, 0.92);
+      gfx.beginPath();
+      gfx.moveTo(rope.x, topY);
+      gfx.lineTo(rope.x, botY);
+      gfx.strokePath();
+      // Warm braided hemp rope core
+      gfx.lineStyle(5, 0xd8a860, 1);
+      gfx.beginPath();
+      gfx.moveTo(rope.x, topY);
+      gfx.lineTo(rope.x, botY);
+      gfx.strokePath();
+      // Knots & small forest vine leaves every 28px
+      for (let ry = topY + 14; ry < botY - 8; ry += 28) {
+        gfx.fillStyle(0x9a6b32, 1);
+        gfx.fillRoundedRect(rope.x - 5, ry - 3, 10, 6, 2);
+        gfx.fillStyle(0xf0c97e, 0.9);
+        gfx.fillRect(rope.x - 3, ry - 2, 4, 2);
+        if (Math.floor((ry - topY) / 28) % 2 === 0) {
+          const leafDir = Math.floor((ry - topY) / 56) % 2 === 0 ? 1 : -1;
+          gfx.fillStyle(0x52a846, 0.95);
+          gfx.fillEllipse(rope.x + leafDir * 8, ry, 9, 4.5);
+        }
+      }
+      // Top wooden anchor peg
+      gfx.fillStyle(0x5b391e, 1);
+      gfx.fillRoundedRect(rope.x - 10, topY - 4, 20, 8, 3);
+      levelGroup.add(gfx);
+
+      this.climbRopes.push({
+        x: rope.x,
+        topY,
+        bottomY: botY,
+      });
+    }
+
+    // 1a-3. Lower Danger Chasm Thorny Brambles
+    for (const pit of level.thornPits ?? []) {
+      const tileW = 240;
+      const count = Math.max(1, Math.ceil(pit.width / tileW));
+      const actualTileW = pit.width / count;
+      const scaleX = actualTileW / 512;
+      const scaleY = 0.56;
+      const mist = this.add
+        .rectangle(pit.x + pit.width * 0.5, pit.y - 26, pit.width + 24, 92, 0x3b1f4c, 0.34)
+        .setDepth(11.1);
+      levelGroup.add(mist);
+      for (let i = 0; i < count; i++) {
+        const tx = pit.x + i * actualTileW + actualTileW * 0.5;
+        if (this.textures.exists('thorn_bramble')) {
+          const bramble = this.add
+            .image(tx, pit.y + 10, 'thorn_bramble')
+            .setOrigin(0.5, 1)
+            .setScale(scaleX * 1.03, scaleY)
+            .setDepth(11.5);
+          levelGroup.add(bramble);
+        }
+      }
+      this.thornPits.push({
+        left: pit.x + 8,
+        right: pit.x + pit.width - 8,
+        top: pit.y - 46,
+        bottom: pit.y + 40,
+      });
     }
 
     // 1b. Solid Stone/Earth Walls (full 4-sided collision)
@@ -2409,14 +2661,24 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // 3. Bouncy Mushroom Pads
+    // 3. Bouncy Mushroom Pads (classic or glowing forest ruins cluster)
     for (const m of level.mushrooms) {
-      const sprite = this.physics.add.image(m.x, m.y, 'mushroom_pad').setOrigin(0.5, 1).setScale(0.27).setDepth(7);
+      const useGlow = m.style === 'glow' && this.textures.exists('glow_mushroom_pad');
+      const sprite = this.physics.add
+        .image(m.x, m.y + (useGlow ? 4 : 0), useGlow ? 'glow_mushroom_pad' : 'mushroom_pad')
+        .setOrigin(0.5, 1)
+        .setScale(useGlow ? 0.205 : 0.27)
+        .setDepth(7);
       const body = sprite.body as Phaser.Physics.Arcade.Body;
       body.setAllowGravity(false);
       body.setImmovable(true);
-      body.setSize(190, 110);
-      body.setOffset(33, 24);
+      if (useGlow) {
+        body.setSize(320, 210);
+        body.setOffset(96, 185);
+      } else {
+        body.setSize(190, 110);
+        body.setOffset(33, 24);
+      }
       body.updateFromGameObject();
       levelGroup.add(sprite);
 
@@ -2582,6 +2844,31 @@ export class GameScene extends Phaser.Scene {
         scaleX: 0.72,
         scaleY: 0.72,
         duration: 1050 + Math.random() * 200,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    });
+
+    // 7b. Placed Coins in Jump Arcs (using existing hud_coin sprite & pickup flow)
+    (level.coins ?? []).forEach((c, coinIdx) => {
+      const coin = this.physics.add
+        .image(c.x, c.y, 'hud_coin')
+        .setOrigin(0.5, 0.5)
+        .setScale(0.46)
+        .setDepth(8);
+      staticCoinGroup.add(coin);
+      coin.setData('coinValue', 1);
+      const cBody = coin.body as Phaser.Physics.Arcade.Body;
+      cBody.setAllowGravity(false);
+      cBody.setImmovable(true);
+      cBody.setSize(52, 52);
+      cBody.setOffset(5, 5);
+      cBody.updateFromGameObject();
+      this.tweens.add({
+        targets: coin,
+        y: c.y - 5,
+        duration: 820 + (coinIdx % 5) * 90,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut',
@@ -3001,6 +3288,9 @@ export class GameScene extends Phaser.Scene {
       this.handleHeartDropPickup(heartObj as Phaser.Physics.Arcade.Image);
     });
     this.physics.add.overlap(this.player, coinDropGroup, (_p, coinObj) => {
+      this.handleCoinDropPickup(coinObj as Phaser.Physics.Arcade.Image);
+    });
+    this.physics.add.overlap(this.player, staticCoinGroup, (_p, coinObj) => {
       this.handleCoinDropPickup(coinObj as Phaser.Physics.Arcade.Image);
     });
 
@@ -3438,17 +3728,21 @@ export class GameScene extends Phaser.Scene {
 
   private pollInputs(): {
     moveX: number;
+    moveY: number;
     jumpDown: boolean;
     jumpJustPressed: boolean;
     flameJustPressed: boolean;
     pauseJustPressed: boolean;
   } {
     let moveX = 0;
+    let moveY = 0;
     let jumpDown = false;
     let flameDown = false;
 
     if (this.cursors?.left.isDown || this.keys?.a.isDown) moveX -= 1;
     if (this.cursors?.right.isDown || this.keys?.d.isDown) moveX += 1;
+    if (this.cursors?.up.isDown || this.keys?.w.isDown) moveY -= 1;
+    if (this.cursors?.down.isDown || this.keys?.s.isDown) moveY += 1;
     if (this.cursors?.up.isDown || this.keys?.w.isDown || this.keys?.space.isDown) {
       jumpDown = true;
     }
@@ -3472,11 +3766,17 @@ export class GameScene extends Phaser.Scene {
       for (const pad of pads) {
         if (!pad) continue;
         const axisX = pad.axes[0] ?? 0;
+        const axisY = pad.axes[1] ?? 0;
         if (Math.abs(axisX) > 0.25) {
           moveX = Phaser.Math.Clamp(moveX + (axisX > 0 ? 1 : -1), -1, 1);
         }
+        if (Math.abs(axisY) > 0.35) {
+          moveY = Phaser.Math.Clamp(moveY + (axisY > 0 ? 1 : -1), -1, 1);
+        }
         if (pad.buttons[14]?.pressed) moveX = -1;
         if (pad.buttons[15]?.pressed) moveX = 1;
+        if (pad.buttons[12]?.pressed) moveY = -1;
+        if (pad.buttons[13]?.pressed) moveY = 1;
         if (pad.buttons[0]?.pressed || pad.buttons[1]?.pressed || pad.buttons[12]?.pressed) {
           jumpDown = true;
         }
@@ -3496,7 +3796,7 @@ export class GameScene extends Phaser.Scene {
     const pauseJustPressed = pauseDown && !this.lastPausePressed;
     this.lastPausePressed = pauseDown;
 
-    return { moveX, jumpDown, jumpJustPressed, flameJustPressed, pauseJustPressed };
+    return { moveX, moveY, jumpDown, jumpJustPressed, flameJustPressed, pauseJustPressed };
   }
 
   private stepSimulation(dt: number): void {
@@ -3649,8 +3949,98 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // 8. Player Platformer Movement with Coyote Time & Jump Buffer
+    // 8. Player Platformer Movement with Climbable Ropes, Coyote Time & Jump Buffer
     const body = this.player.body as Phaser.Physics.Arcade.Body;
+    if (this.ropeReleaseCooldown > 0) {
+      this.ropeReleaseCooldown = Math.max(0, this.ropeReleaseCooldown - dt);
+    }
+
+    // Check if player can grab or is currently climbing a rope/vine
+    let overlappingRope: ClimbRopeRuntime | null = null;
+    if (this.climbRopes.length > 0) {
+      for (const rope of this.climbRopes) {
+        if (
+          Math.abs(this.player.x - rope.x) <= 28 &&
+          this.player.y >= rope.topY - 8 &&
+          this.player.y <= rope.bottomY + 26
+        ) {
+          overlappingRope = rope;
+          break;
+        }
+      }
+    }
+
+    const touchClimbUp = touchInputState.jumpDown && !this.wasOnGround;
+    const wantsGrabRope =
+      !this.isClimbingRope &&
+      this.ropeReleaseCooldown <= 0 &&
+      overlappingRope !== null &&
+      (input.moveY < 0 ||
+        (input.moveY > 0 && this.player.y < overlappingRope.bottomY - 6) ||
+        touchClimbUp);
+
+    if (wantsGrabRope && overlappingRope) {
+      this.isClimbingRope = true;
+      this.activeRope = overlappingRope;
+      this.activeMovingPlatform = null;
+      this.jumpHeld = false;
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
+      body.setAllowGravity(false);
+      body.setVelocity(0, 0);
+    }
+
+    if (this.isClimbingRope && this.activeRope) {
+      const rope = this.activeRope;
+      const climbInputY = input.moveY !== 0 ? input.moveY : touchInputState.jumpDown ? -1 : 0;
+      const climbSpeed = 205;
+      const spaceJumpOff = this.keys?.space.isDown && input.moveY === 0;
+
+      // Gently pull toward rope center while allowing slight horizontal steer-off
+      if (Math.abs(input.moveX) > 0.1) {
+        body.setVelocityX(input.moveX * 155);
+        this.facingDir = input.moveX > 0 ? 1 : -1;
+        this.player.setFlipX(this.facingDir > 0);
+      } else {
+        const pullDx = rope.x - this.player.x;
+        body.setVelocityX(Phaser.Math.Clamp(pullDx * 10, -140, 140));
+      }
+
+      body.setVelocityY(climbInputY * climbSpeed);
+
+      if (this.player.y < rope.topY) {
+        this.shiftPlayer(0, rope.topY - this.player.y);
+        if (body.velocity.y < 0) body.setVelocityY(0);
+      } else if (this.player.y > rope.bottomY + 18) {
+        this.isClimbingRope = false;
+        this.activeRope = null;
+        this.ropeReleaseCooldown = 0.2;
+        body.setAllowGravity(true);
+      }
+
+      const steppedOffX = Math.abs(this.player.x - rope.x) > 32;
+      if (spaceJumpOff || steppedOffX) {
+        this.isClimbingRope = false;
+        this.activeRope = null;
+        this.ropeReleaseCooldown = 0.22;
+        body.setAllowGravity(true);
+        if (spaceJumpOff) {
+          body.setVelocityY(JUMP_VY * 0.92);
+          this.jumpHeld = true;
+          this.audio.playSfx('sfx_jump', 0.55);
+          this.spawnDustBurst(this.player.x, this.player.y, 5);
+        }
+      }
+
+      if (input.flameJustPressed && this.flameCooldown <= 0 && this.flameInputSuppressTimer <= 0) {
+        this.fireFlame();
+      }
+      this.updateDragonAnimation(dt, false, body.velocity.x, body.velocity.y, input.moveX);
+      this.recordPlayerPrevBounds();
+      this.updateParallaxScroll();
+      return;
+    }
+
     let ridingMovingPlatform = false;
     if (this.activeMovingPlatform && this.activeMovingPlatform.sprite.active) {
       const mpBody = this.activeMovingPlatform.sprite.body as Phaser.Physics.Arcade.Body;
@@ -3794,8 +4184,20 @@ export class GameScene extends Phaser.Scene {
     // 9. Player Animations
     this.updateDragonAnimation(dt, onGround, body.velocity.x, body.velocity.y, input.moveX);
 
-    // 10. Fall off bottom of level -> respawn at last activated checkpoint
-    if (this.player.y > level.worldHeight + 90) {
+    // 10. Lower chasm thorny brambles & fall off bottom -> respawn at last activated checkpoint
+    let hitThornPit = false;
+    for (const pit of this.thornPits) {
+      if (
+        body.right > pit.left &&
+        body.left < pit.right &&
+        body.bottom > pit.top &&
+        body.top < pit.bottom
+      ) {
+        hitThornPit = true;
+        break;
+      }
+    }
+    if (hitThornPit || this.player.y > level.worldHeight + 90) {
       this.handlePlayerHurt(true);
     }
 
@@ -6308,6 +6710,13 @@ export class GameScene extends Phaser.Scene {
     if (!fellOff && this.invulnTimer > 0) return;
 
     this.lives -= 1;
+    if (this.isClimbingRope) {
+      this.isClimbingRope = false;
+      this.activeRope = null;
+      this.ropeReleaseCooldown = 0.25;
+      const pBody = this.player?.body as Phaser.Physics.Arcade.Body | undefined;
+      pBody?.setAllowGravity(true);
+    }
     this.audio.playSfx('sfx_hurt', 0.72);
     this.cameras.main.shake(160, 0.008);
 
@@ -6511,6 +6920,7 @@ export class GameScene extends Phaser.Scene {
       levelClearRunId: this.levelClearRunId,
       levelFailPose: this.lastLevelFailPose,
       levelFailRunId: this.levelFailRunId,
+      isCustomLevel: this.isCustomLevel,
     };
     gameBus.emit('hud:update', payload);
   }
@@ -6646,6 +7056,9 @@ export class GameScene extends Phaser.Scene {
       openSelector() {
         scene.openSelector();
       },
+      openEditor() {
+        scene.openEditor();
+      },
       openSettings() {
         scene.openSettings();
       },
@@ -6703,7 +7116,15 @@ export class GameScene extends Phaser.Scene {
           scene.saveData.dungeonPuzzleCompleted = true;
           scene.saveData.dungeonDoorOpened = false;
           scene.saveData.dungeonSwordClaimed = false;
-        } else if (stage === 'corridor' || stage === 'chamber' || stage === 'comic' || stage === 'comic1' || stage === 'comic2' || stage === 'comic3') {
+        } else if (
+          stage === 'corridor' ||
+          stage === 'chamber' ||
+          stage === 'comic' ||
+          stage === 'comic1' ||
+          stage === 'comic2' ||
+          stage === 'comic3' ||
+          stage === 'comic4'
+        ) {
           scene.saveData.dungeonPuzzles = 40;
           scene.saveData.dungeonPuzzleCompleted = true;
           scene.saveData.dungeonDoorOpened = true;
